@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hptunnel.vpn.R
 import com.hptunnel.vpn.data.ServerConfig
+import androidx.compose.animation.core.animateFloat
 
 // ─── Palette (frosted glass + user accent) ─────────────────────────────────
 private val Background = Color(0xFF0A111D)
