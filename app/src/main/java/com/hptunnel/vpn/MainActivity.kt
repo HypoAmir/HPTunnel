@@ -1,0 +1,221 @@
+package com.hptunnel.vpn
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import java.net.URL
+import java.net.InetAddress
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.ui.graphics.Color
+import com.hptunnel.vpn.ui.HPTunnelApp
+
+class MainActivity : ComponentActivity() {
+    private lateinit var wireGuard: WireGuardController
+    private val secureConfigStore by lazy { SecureConfigStore(this) }
+    private var pendingConfig: String? = null
+    private var pendingProtocol: TunnelProtocol = TunnelProtocol.AUTO
+    private var pendingCallback: ((Result<Unit>) -> Unit)? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        wireGuard = WireGuardController(this)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(
+                primary = Color(0xFFA9D7F5), onPrimary = Color(0xFF10253A),
+                background = Color(0xFF0A111D), surface = Color(0xFF172638),
+                onSurface = Color(0xFFEAF4FF)
+            )) { HPTunnelApp() }
+        }
+    }
+
+    fun connectWireGuard(config: String, protocol: TunnelProtocol = TunnelProtocol.AUTO, callback: (Result<Unit>) -> Unit) {
+        val permissionIntent = android.net.VpnService.prepare(this)
+        if (permissionIntent != null) {
+            pendingConfig = config
+            pendingProtocol = protocol
+            pendingCallback = callback
+            @Suppress("DEPRECATION")
+            startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST)
+        } else {
+            wireGuard.connect(config, protocol, callback)
+        }
+    }
+
+    fun disconnectWireGuard(callback: (Result<Unit>) -> Unit) = wireGuard.disconnect(callback)
+    fun saveConfig(config: String) = secureConfigStore.save(config)
+    fun loadConfig(): String? = secureConfigStore.load()
+    fun clearConfig() = secureConfigStore.clear()
+    fun saveProfile(id: String, config: String, displayName: String? = null) = secureConfigStore.saveProfile(id, config, displayName)
+    fun loadProfiles(): List<StoredProfile> = secureConfigStore.listProfiles()
+    fun deleteProfile(id: String) = secureConfigStore.deleteProfile(id)
+    fun setActiveProfile(id: String) = secureConfigStore.setActiveProfileId(id)
+    fun setProfileProtocol(id: String, protocol: TunnelProtocol) = secureConfigStore.setProfileProtocol(id, protocol)
+    fun saveLatencies(map: Map<String, Long>) = secureConfigStore.saveLatencies(map)
+
+    fun pingAllProfiles(profiles: List<StoredProfile>, callback: (Result<Map<String, Long?>>) -> Unit) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = runCatching {
+                val values = linkedMapOf<String, Long?>()
+                profiles.forEach { profile ->
+                    val endpoint = profile.endpoint.substringAfter("@", profile.endpoint)
+                    val hostPort = endpoint.substringBefore("/")
+                    val host = if (hostPort.startsWith("[")) hostPort.substringAfter("[").substringBefore("]") else hostPort.substringBeforeLast(":", hostPort)
+                    val latency = runCatching {
+                        val address = InetAddress.getByName(host)
+                        val started = System.nanoTime()
+                        if (address.isReachable(1800)) ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L) else null
+                    }.getOrNull()
+                    values[profile.id] = latency
+                }
+                secureConfigStore.saveLatencies(values)
+                values
+            }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+    fun readTunnelStats(callback: (Result<TunnelStats>) -> Unit) = wireGuard.readStats(callback)
+    fun runProfileComparison(profiles: List<StoredProfile>, restoreConfig: String, callback: (Result<ProfileComparisonReport>) -> Unit) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = runCatching {
+                require(profiles.size >= 2) { "At least two saved profiles are required." }
+                require(restoreConfig.isNotBlank()) { "Original profile config is missing; comparison was not started." }
+                val rows = mutableListOf<ProfileComparison>()
+                var restored = false
+                var restoreError: String? = null
+                var comparisonError: Throwable? = null
+
+                // Each candidate is isolated: a failed candidate is recorded and does not stop later tests.
+                try {
+                    awaitDisconnect()
+                    for (profile in profiles) {
+                        val rounds = mutableListOf<DiagnosticsResult>()
+                        try {
+                            val connectStartedAt = System.currentTimeMillis()
+                            awaitConnect(profile.config, runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.AUTO))
+                            delay(1500) // Allow WireGuard routes and DNS to settle.
+                            repeat(2) { round ->
+                                val measurement = TunnelDiagnostics.run()
+                                val freshHandshake = awaitFreshHandshake(connectStartedAt, 12_000L)
+                                rounds += if (freshHandshake) measurement else measurement.copy(
+                                    latencyMs = null,
+                                    score = 0,
+                                    notes = measurement.notes + "No fresh WireGuard peer handshake observed; this round is excluded from ranking."
+                                )
+                                if (round == 0) delay(1500)
+                            }
+                        } catch (e: Exception) {
+                            if (rounds.isEmpty()) {
+                                rows += ProfileComparison(
+                                    profile.id, profile.name, profile.endpoint,
+                                    null, null, null, null, null, null, 0, 2,
+                                    listOf("Tunnel/test failed: ${e.message ?: e.javaClass.simpleName}")
+                                )
+                            } else {
+                                rounds += DiagnosticsResult(
+                                    null, null, 100, null, null, 0, System.currentTimeMillis(),
+                                    listOf("Second test round failed: ${e.message ?: e.javaClass.simpleName}")
+                                )
+                            }
+                        } finally {
+                            runCatching { awaitDisconnect() }
+                        }
+                        if (rounds.isNotEmpty()) {
+                            rows += ProfileComparisonEngine.combine(profile.id, profile.name, profile.endpoint, rounds)
+                        }
+                    }
+                } catch (e: Exception) {
+                    comparisonError = e
+                } finally {
+                    // Always attempt to put the original user-selected tunnel back, even after an unexpected failure.
+                    try {
+                        awaitDisconnect()
+                        val active = secureConfigStore.listProfiles().firstOrNull { it.config == restoreConfig }
+                        awaitConnect(restoreConfig, active?.let { runCatching { TunnelProtocol.valueOf(it.protocolOverride) }.getOrDefault(TunnelProtocol.AUTO) } ?: TunnelProtocol.AUTO)
+                        restored = true
+                    } catch (e: Exception) {
+                        restoreError = e.message ?: "Could not restore the original tunnel"
+                    }
+                }
+
+                if (comparisonError != null && rows.isEmpty()) throw comparisonError!!
+                val ranked = ProfileComparisonEngine.rank(rows)
+                val latencyMap = ranked.mapNotNull { row ->
+                    row.latencyMs?.let { row.profileId to it }
+                }.toMap()
+                if (latencyMap.isNotEmpty()) secureConfigStore.saveLatencies(latencyMap)
+                ProfileComparisonReport(
+                    ranked,
+                    ranked.firstOrNull { it.score != null }?.profileId,
+                    restored,
+                    listOfNotNull(restoreError, comparisonError?.let { "Comparison interrupted: ${it.message ?: it.javaClass.simpleName}" }).joinToString("; ").ifBlank { null }
+                )
+            }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
+    private suspend fun awaitConnect(config: String, protocol: TunnelProtocol = TunnelProtocol.AUTO) = suspendCancellableCoroutine<Unit> { continuation ->
+        wireGuard.connect(config, protocol) { result ->
+            if (continuation.isActive) result.fold({ continuation.resume(Unit) }, { continuation.resumeWith(Result.failure(it)) })
+        }
+    }
+
+    private suspend fun awaitDisconnect() = suspendCancellableCoroutine<Unit> { continuation ->
+        wireGuard.disconnect { result ->
+            if (continuation.isActive) result.fold({ continuation.resume(Unit) }, { continuation.resumeWith(Result.failure(it)) })
+        }
+    }
+
+    private suspend fun awaitFreshHandshake(connectStartedAt: Long, timeoutMillis: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            val stats = suspendCancellableCoroutine<TunnelStats?> { continuation ->
+                wireGuard.readStats { result ->
+                    if (continuation.isActive) continuation.resume(result.getOrNull())
+                }
+            }
+            if ((stats?.lastHandshakeMillis ?: 0L) >= connectStartedAt) return true
+            delay(500)
+        }
+        return false
+    }
+
+    fun runTunnelDiagnostics(callback: (Result<DiagnosticsResult>) -> Unit) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = runCatching { TunnelDiagnostics.run() }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+    fun fetchPublicIp(callback: (Result<String>) -> Unit) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = runCatching { URL("https://api.ipify.org").openConnection().apply { connectTimeout = 5000; readTimeout = 5000 }.getInputStream().bufferedReader().use { it.readText().trim() } }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for WireGuard VPN consent flow")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VPN_PERMISSION_REQUEST) {
+            val config = pendingConfig
+            val callback = pendingCallback
+            pendingConfig = null
+            pendingCallback = null
+            if (resultCode == Activity.RESULT_OK && config != null && callback != null) {
+                wireGuard.connect(config, pendingProtocol, callback)
+            } else callback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
+        }
+    }
+
+    companion object { private const val VPN_PERMISSION_REQUEST = 7401 }
+}

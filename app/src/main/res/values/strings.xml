@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">HPTunnel</string>
+    <string name="app_description">WireGuard VPN client with manual server diagnostics</string>
+</resources>

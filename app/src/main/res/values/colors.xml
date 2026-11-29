@@ -1,0 +1,7 @@
+<resources>
+    <color name="hptunnel_ice_blue">#A9D7F5</color>
+    <color name="hptunnel_navy">#0A111D</color>
+    <color name="hptunnel_surface">#172638</color>
+    <color name="hptunnel_white">#EAF4FF</color>
+    <color name="hptunnel_icon_background">#0A111D</color>
+</resources>
