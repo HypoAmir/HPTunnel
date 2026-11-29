@@ -43,11 +43,10 @@ class WireGuardController(context: Context) {
         override fun onStateChange(newState: com.wireguard.android.backend.Tunnel.State) {}
     }
 
-    private val awgTunnel = object : org.amnezia.awg.backend.Tunnel {
-        override fun getName(): String = "hptunnel"
-        override fun onStateChange(newState: org.amnezia.awg.backend.Tunnel.State) {}
-        override fun isIpv4ResolutionPreferred(): Boolean = true
-        override fun isMetered(): Boolean = false
+private val awgTunnel = object : org.amnezia.awg.backend.Tunnel {
+    override fun getName(): String = "hptunnel"
+    override fun onStateChange(newState: org.amnezia.awg.backend.Tunnel.State) {}
+}
     }
 
     @Volatile private var activeFamily: AmneziaConfig.Family? = null
