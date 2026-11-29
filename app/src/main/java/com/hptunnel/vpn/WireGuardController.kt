@@ -21,8 +21,9 @@ class WireGuardController(context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     // Standard WireGuard backend
-    private val wgBackend: com.wireguard.android.backend.Backend =
-        com.wireguard.android.backend.GoBackend(appContext)
+    private val awgBackend: org.amnezia.awg.backend.Backend by lazy {
+    org.amnezia.awg.backend.GoBackend(appContext)
+}
 
     // AmneziaWG backend (full obfuscation via awg-go)
     private val awgBackend: org.amnezia.awg.backend.Backend by lazy {
