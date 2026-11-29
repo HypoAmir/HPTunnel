@@ -1,0 +1,11 @@
+.gradle/
+.idea/
+local.properties
+/build/
+*/build/
+*.iml
+.DS_Store
+.cxx/
+*.apk
+# Official AmneziaWG source is downloaded by scripts/prepare-awg31.* (locally and in CI)
+vendor/amneziawg-android/
