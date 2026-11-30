@@ -497,8 +497,7 @@ private val Fa = Strings(
     testing = "در حال تست…",
     diagnosticsHint = "نیاز به تونل فعال دارد. خطای پروب HTTPS معادل packet loss واقعی نیست.",
     bestComparison = "مقایسه بهترین سرور",
-    comparisonDesc = "هر پروفایل ذخیره‌شده را پشت سر هم تست می‌کند، دو دور برای هر کدام، میانه می‌گیرد و تونل قبلی را بازمی‌گرداند.",
-    compareAll = "مقایسه همه پروفایل‌ها",
+    comparisonDesc = "هر پروفایل ذخیره‌شده را پشت سر هم تست می‌کند، دو دور برای هر کدام، میانه می‌گیرد و تونل قبلی را بازمی‌گرداند.",    compareAll = "مقایسه همه پروفایل‌ها",
     comparing = "در حال مقایسه…",
     recommendationOnly = "فقط پیشنهاد — تعویض خودکار انجام نمی‌شود.",
     selectRecommended = "انتخاب پروفایل پیشنهادی",
@@ -718,16 +717,8 @@ fun HPTunnelApp() {
         LocalGlassIntensity provides glassIntensity
     ) {
         Box(Modifier.fillMaxSize()) {
-        // Record only the scrolling app surface. The glass capsule samples this layer
-        // and blurs the pixels directly beneath it, while its icons stay sharp.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .drawWithContent {
-                    backdropLayer.record { this@drawWithContent.drawContent() }
-                    drawContent()
-                }
-        ) {
+        // Main app content. The floating capsule keeps its translucent glass finish.
+        Box(Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = SoftWhite
@@ -997,8 +988,7 @@ fun HPTunnelApp() {
                                                     else
                                                         "${s.comparisonRestoreFail}: ${report.restoreError ?: "—"}"
                                                 }.onFailure {
-                                                    comparisonMessage = it.message ?: s.comparisonFailed
-                                                }
+                                                    comparisonMessage = it.message ?: s.comparisonFailed                                                }
                                             } ?: run {
                                                 comparisonRunning = false
                                                 comparisonMessage = s.comparisonFailed
@@ -1497,8 +1487,7 @@ private fun ServersScreen(
         } else {
             Text(
                 "${s.savedProfiles}  •  ${profiles.size}",
-                color = LocalPalette.current.accent,
-                fontSize = 11.sp,
+                color = LocalPalette.current.accent,                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
@@ -1997,8 +1986,7 @@ private fun StatCard(label: String, value: String, unit: String, modifier: Modif
         )
         Spacer(Modifier.height(6.dp))
         if (fitValue) {
-            FitValueText(value)
-        } else {
+            FitValueText(value)        } else {
             Text(
                 value,
                 color = SoftWhite,
