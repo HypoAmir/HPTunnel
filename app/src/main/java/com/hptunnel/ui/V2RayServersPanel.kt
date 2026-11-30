@@ -76,23 +76,19 @@ fun V2RayServersPanel(language: String) {
     var profiles by remember { mutableStateOf(emptyList<V2RayProfile>()) }
     var selectedId by remember { mutableStateOf("") }
     var connected by remember { mutableStateOf(false) }
-    var subscriptionName by remember { mutableStateOf("") }
-    var subscriptionUrl by remember { mutableStateOf("") }
-    var subscriptionInfo by remember { mutableStateOf(SubscriptionInfo()) }
+    var subscriptions by remember { mutableStateOf(emptyList<V2RaySubscription>()) }
     var showTextDialog by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
     LaunchedEffect(store) {
         profiles = withContext(Dispatchers.IO) { store.loadProfiles() }
-        subscriptionName = store.subscriptionName()
-        subscriptionUrl = store.subscriptionUrl()
-        subscriptionInfo = store.subscriptionInfo()
+        subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
         connected = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
             .getBoolean("connected", false)
     }
 
-    fun saveImported(text: String, sourceName: String? = null, url: String = "") {
+    fun saveImported(text: String, sourceName: String? = null, url: String = "", info: SubscriptionInfo? = null) {
         scope.launch {
             busy = true
             val result = withContext(Dispatchers.IO) {
@@ -104,13 +100,10 @@ fun V2RayServersPanel(language: String) {
                 val merged = (baseProfiles + imported).distinctBy { it.id }
                 withContext(Dispatchers.IO) {
                     store.saveProfiles(merged)
-                    if (url.isNotBlank() || sourceName != null) {
+                    if (url.isNotBlank()) {
                         val finalName = sourceName?.takeIf { it.isNotBlank() } ?: if (isFa) "اشتراک V2Ray" else "V2Ray Subscription"
-                        val savedInfo = if (url.isBlank()) SubscriptionInfo() else subscriptionInfo
-                        store.saveSubscription(finalName, url, savedInfo)
-                        subscriptionName = finalName
-                        subscriptionUrl = url
-                        subscriptionInfo = savedInfo
+                        store.saveSubscriptionRecord(V2RaySubscription(url.hashCode().toUInt().toString(16), finalName, url, info ?: SubscriptionInfo()))
+                        subscriptions = store.loadSubscriptions()
                     }
                 }
                 profiles = merged
@@ -149,8 +142,7 @@ fun V2RayServersPanel(language: String) {
                 }
             }
             result.onSuccess { (body, info, title) ->
-                subscriptionInfo = info
-                saveImported(body, title, urlText.trim())
+                saveImported(body, title, urlText.trim(), info)
             }.onFailure {
                 Toast.makeText(context, it.message ?: if (isFa) "دریافت اشتراک ناموفق بود" else "Subscription download failed", Toast.LENGTH_LONG).show()
                 busy = false
