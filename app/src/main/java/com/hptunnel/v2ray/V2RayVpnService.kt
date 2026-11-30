@@ -27,12 +27,13 @@ class V2RayVpnService : VpnService() {
     private var dialerController: Any? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
+        val commandIntent = intent ?: return START_NOT_STICKY
+        when (commandIntent.action) {
             ACTION_STOP -> stopTunnel()
             ACTION_START -> {
                 startForeground(NOTIFICATION_ID, buildNotification())
                 Thread {
-                    runCatching { startTunnel(intent) }
+                    runCatching { startTunnel(commandIntent) }
                         .onSuccess { sendStatus(true, null) }
                         .onFailure { error ->
                             sendStatus(false, error.message ?: "V2Ray failed to start.")
