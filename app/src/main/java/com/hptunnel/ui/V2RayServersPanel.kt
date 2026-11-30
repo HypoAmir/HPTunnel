@@ -282,7 +282,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 val subscriptionProfiles = profiles.filter { it.sourceUrl == subscription.url }
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
-                        .background(Color(0xFF172638))
+                        .background(LocalPalette.current.accent.copy(alpha = 0.13f))
                         .border(1.dp, LocalPalette.current.accent.copy(alpha = 0.28f), RoundedCornerShape(17.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
@@ -348,7 +348,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         val manualProfiles = profiles.filter { it.sourceUrl.isNullOrBlank() }
         Text(if (isFa) "کانفیگ‌های عادی" else "MANUAL CONFIGS", color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
         if (manualProfiles.isEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF172638)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(LocalPalette.current.accent.copy(alpha = 0.13f)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Link, null, tint = LocalPalette.current.accentBright, modifier = Modifier.size(25.dp))
                 Text(if (isFa) "کانفیگ دستی‌ای اضافه نشده" else "No manual configs yet", color = V2Text, fontWeight = FontWeight.Bold)
             }
@@ -394,7 +394,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     if (editingProfile != null) {
         AlertDialog(
             onDismissRequest = { editingProfile = null },
-            containerColor = Color(0xFF172638),
+            containerColor = LocalPalette.current.accent.copy(alpha = 0.13f),
             titleContentColor = V2Text,
             textContentColor = V2Text,
             title = { Text(if (isFa) "ویرایش کانفیگ V2Ray" else "Edit V2Ray configuration") },
@@ -424,7 +424,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         var input by remember { mutableStateOf(pastedText) }
         AlertDialog(
             onDismissRequest = { showTextDialog = false },
-            containerColor = Color(0xFF172638),
+            containerColor = LocalPalette.current.accent.copy(alpha = 0.13f),
             titleContentColor = V2Text,
             textContentColor = V2Text,
             title = { Text(if (isFa) "افزودن کانفیگ یا اشتراک" else "Import V2Ray config / subscription") },
@@ -466,7 +466,7 @@ private fun V2RayProfileRow(
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFF1D3043))
+            .background(LocalPalette.current.accent.copy(alpha = 0.17f))
             .border(1.dp, if (selected) LocalPalette.current.accent.copy(alpha = 0.7f) else Color(0x223B536B), RoundedCornerShape(14.dp))
             .clickable(onClick = onSelect).padding(11.dp),
         verticalAlignment = Alignment.CenterVertically
