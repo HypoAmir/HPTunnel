@@ -707,20 +707,24 @@ fun HPTunnelApp() {
             } else {
                 connectionMessage = s.requestingPermission
                 val selectedApps = enginePrefs.getStringSet("apps_$engineKey", emptySet()).orEmpty()
-                val appMode = enginePrefs.getString("app_mode_$engineKey", "include") ?: "include"
-                val tunnelOptions = TunnelOptions(
-                    dnsServers = enginePrefs.getString("dns_$engineKey", "").orEmpty(),
-                    mtu = mtuValue,
-                    includedApplications = if (appMode == "include") selectedApps else emptySet(),
-                    excludedApplications = if (appMode == "exclude") selectedApps else emptySet()
-                )
-                activity?.connectWireGuard(importedConfig, protocolChoice, tunnelOptions) { result ->
-                    result.onSuccess {
-                        connected = true
-                        connectionMessage = s.tunnelUp
-                    }.onFailure { err ->
-                        connected = false
-                        connectionMessage = err.message?.takeIf { it.isNotBlank() } ?: s.connectionFailed
+                val appMode = enginePrefs.getString("app_mode_$engineKey", "all") ?: "all"
+                if (appMode == "include" && selectedApps.isEmpty()) {
+                    connectionMessage = if (language == "فارسی") "برای حالت فقط برنامه‌های انتخاب‌شده، حداقل یک برنامه انتخاب کن." else "Select at least one app for Only selected mode."
+                } else {
+                    val tunnelOptions = TunnelOptions(
+                        dnsServers = enginePrefs.getString("dns_$engineKey", "").orEmpty(),
+                        mtu = mtuValue,
+                        includedApplications = if (appMode == "include") selectedApps else emptySet(),
+                        excludedApplications = if (appMode == "exclude") selectedApps else emptySet()
+                    )
+                    activity?.connectWireGuard(importedConfig, protocolChoice, tunnelOptions) { result ->
+                        result.onSuccess {
+                            connected = true
+                            connectionMessage = s.tunnelUp
+                        }.onFailure { err ->
+                            connected = false
+                            connectionMessage = err.message?.takeIf { it.isNotBlank() } ?: s.connectionFailed
+                        }
                     }
                 }
             }
@@ -2138,7 +2142,7 @@ private fun MinimalEngineSettingsSection(
     val key = protocol.name
     var dns by remember(protocol) { mutableStateOf(prefs.getString("dns_$key", "") ?: "") }
     var mtu by remember(protocol) { mutableStateOf(prefs.getString("mtu_$key", "") ?: "") }
-    var appMode by remember(protocol) { mutableStateOf(prefs.getString("app_mode_$key", "include") ?: "include") }
+    var appMode by remember(protocol) { mutableStateOf(prefs.getString("app_mode_$key", "all") ?: "all") }
     var selectedApps by remember(protocol) { mutableStateOf(prefs.getStringSet("apps_$key", emptySet()).orEmpty()) }
     var search by remember(protocol) { mutableStateOf("") }
 
@@ -2220,19 +2224,27 @@ private fun MinimalEngineSettingsSection(
             Spacer(Modifier.height(5.dp))
             Text(if (fa) "تعیین کن کدام برنامه‌ها از VPN استفاده کنند." else "Choose which installed apps use the VPN tunnel.", color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = appMode == "include",
-                    onClick = { appMode = "include"; prefs.edit().putString("app_mode_$key", appMode).apply() },
-                    label = { Text(if (fa) "فقط انتخاب‌شده‌ها" else "Only selected", fontSize = 10.sp) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MinimalCyan.copy(alpha = 0.18f), selectedLabelColor = MinimalCyan)
-                )
-                FilterChip(
-                    selected = appMode == "exclude",
-                    onClick = { appMode = "exclude"; prefs.edit().putString("app_mode_$key", appMode).apply() },
-                    label = { Text(if (fa) "به‌جز انتخاب‌شده‌ها" else "Exclude selected", fontSize = 10.sp) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MinimalCyan.copy(alpha = 0.18f), selectedLabelColor = MinimalCyan)
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                listOf(
+                    "all" to if (fa) "همه برنامه‌ها از VPN" else "All apps use VPN",
+                    "include" to if (fa) "فقط برنامه‌های انتخاب‌شده" else "Only selected apps",
+                    "exclude" to if (fa) "همه به‌جز انتخاب‌شده‌ها" else "All except selected"
+                ).forEach { (mode, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                            appMode = mode
+                            prefs.edit().putString("app_mode_$key", mode).apply()
+                        }.padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = appMode == mode,
+                            onClick = { appMode = mode; prefs.edit().putString("app_mode_$key", mode).apply() },
+                            colors = RadioButtonDefaults.colors(selectedColor = MinimalCyan)
+                        )
+                        Text(label, color = if (appMode == mode) SoftWhite else Muted, fontSize = 12.sp)
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
