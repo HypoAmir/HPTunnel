@@ -96,7 +96,7 @@ fun V2RayServersPanel(language: String) {
                 runCatching { V2RayImportParser.parse(text) }
             }
             result.onSuccess { parsed ->
-                val imported = if (url.isNotBlank()) parsed.map { it.copy(sourceUrl = url) } else parsed
+                val imported = if (url.isNotBlank()) parsed.map { it.copy(id = "${url.hashCode()}-${it.id}", sourceUrl = url) } else parsed
                 val baseProfiles = if (url.isNotBlank()) profiles.filterNot { it.sourceUrl == url } else profiles
                 val merged = (baseProfiles + imported).distinctBy { it.id }
                 withContext(Dispatchers.IO) {
