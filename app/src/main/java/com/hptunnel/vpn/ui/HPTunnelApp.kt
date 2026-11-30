@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import android.content.Intent
@@ -2404,33 +2405,39 @@ private fun MinimalEngineSettingsSection(
             )
             Spacer(Modifier.height(6.dp))
             Text(if (fa) "${selectedApps.size} برنامه انتخاب شده" else "${selectedApps.size} apps selected", color = MinimalCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
-            installedApps.filter { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }.forEach { app ->
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
-                        val updated = selectedApps.toMutableSet()
-                        if (!updated.add(app.packageName)) updated.remove(app.packageName)
-                        selectedApps = updated
-                        prefs.edit().putStringSet("apps_$key", updated).apply()
-                    }.padding(vertical = 5.dp, horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = app.packageName in selectedApps,
-                        onCheckedChange = { checked ->
+            val filteredApps = remember(installedApps, search) {
+                installedApps.filter { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }
+            }
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                items(filteredApps, key = { it.packageName }) { app ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
                             val updated = selectedApps.toMutableSet()
-                            if (checked) updated.add(app.packageName) else updated.remove(app.packageName)
+                            if (!updated.add(app.packageName)) updated.remove(app.packageName)
                             selectedApps = updated
                             prefs.edit().putStringSet("apps_$key", updated).apply()
-                        },
-                        colors = CheckboxDefaults.colors(checkedColor = MinimalCyan)
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(app.label, color = SoftWhite, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(app.packageName, color = Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }.padding(vertical = 5.dp, horizontal = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = app.packageName in selectedApps,
+                            onCheckedChange = { checked ->
+                                val updated = selectedApps.toMutableSet()
+                                if (checked) updated.add(app.packageName) else updated.remove(app.packageName)
+                                selectedApps = updated
+                                prefs.edit().putStringSet("apps_$key", updated).apply()
+                            },
+                            colors = CheckboxDefaults.colors(checkedColor = MinimalCyan)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(app.label, color = SoftWhite, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(app.packageName, color = Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
-            }
             }
             }
         }
