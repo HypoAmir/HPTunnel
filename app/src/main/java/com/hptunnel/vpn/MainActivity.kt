@@ -57,12 +57,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wireGuard = WireGuardController(this)
         val statusFilter = IntentFilter(V2RayVpnService.ACTION_STATUS)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(v2RayStatusReceiver, statusFilter)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(v2RayStatusReceiver, statusFilter)
+        }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFA9D7F5), onPrimary = Color(0xFF10253A),
