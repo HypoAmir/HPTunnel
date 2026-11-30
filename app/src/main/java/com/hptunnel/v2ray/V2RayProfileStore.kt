@@ -33,6 +33,7 @@ class V2RayProfileStore(context: Context) {
                 put("server", profile.server)
                 put("port", profile.port ?: JSONObject.NULL)
                 put("raw", profile.raw)
+                put("sourceUrl", profile.sourceUrl ?: JSONObject.NULL)
             })
         }
         prefs.edit().putString(profilesKey, encrypt(array.toString())).commit()
@@ -50,7 +51,8 @@ class V2RayProfileStore(context: Context) {
                 protocol = item.optString("protocol"),
                 server = item.optString("server"),
                 port = if (item.isNull("port")) null else item.optInt("port").takeIf { it in 1..65535 },
-                raw = item.optString("raw")
+                raw = item.optString("raw"),
+                sourceUrl = if (item.isNull("sourceUrl")) null else item.optString("sourceUrl").takeIf { it.isNotBlank() }
             ).takeIf { it.id.isNotBlank() && it.raw.isNotBlank() }
         }
     }.getOrDefault(emptyList())
