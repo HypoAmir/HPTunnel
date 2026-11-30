@@ -796,28 +796,23 @@ fun HPTunnelApp() {
                                     )
                             )
                         }
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                s.appTitle,
-                                color = SoftWhite,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = if (isRtl) 0.sp else 1.8.sp
-                            )
-                            Text(
-                                s.tagline,
-                                color = Muted,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = if (isRtl) 0.sp else 1.1.sp
-                            )
-                        }
+                        Text(
+                            "HPTunnel",
+                            color = SoftWhite,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.2.sp,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            softWrap = false
+                        )
                         val badgeTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                         val badgeAccent = LocalPalette.current.accent
                         // Glass capsule (same tint/border as before) that always wraps the full time text:
@@ -855,6 +850,7 @@ fun HPTunnelApp() {
                                 )
                             }
                         }
+                    }
                     }
                     }
 
