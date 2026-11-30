@@ -2626,27 +2626,29 @@ private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.com
 
 @Composable
 private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
+    val palette = LocalPalette.current
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
-    Surface(color = Color(0xFF121214), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = Modifier.fillMaxWidth().height(76.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-            MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME) { onTab(Tab.HOME) }
-            MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS) { onTab(Tab.SERVERS) }
+    Surface(color = Color(0xFF121214), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME, Modifier.weight(1f)) { onTab(Tab.HOME) }
+            MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS, Modifier.weight(1f)) { onTab(Tab.SERVERS) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7)))).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright))).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
                     BoltGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp))
                 }
             }
-            MinimalNavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS) { onTab(Tab.SETTINGS) }
+            MinimalNavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS, Modifier.weight(1f)) { onTab(Tab.SETTINGS) }
         }
     }
 }
 
 @Composable
-private fun MinimalNavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit) {
-    Column(Modifier.width(62.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), modifier = Modifier.size(21.dp))
+private fun MinimalNavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val accent = LocalPalette.current.accent
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = label, tint = if (selected) accent else Color(0xFF9AA0B4), modifier = Modifier.size(21.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = if (selected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = if (selected) accent else Color(0xFF9AA0B4), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
