@@ -34,7 +34,7 @@ class V2RayVpnService : VpnService() {
                         .onSuccess { sendStatus(true, null) }
                         .onFailure { error ->
                             sendStatus(false, error.message ?: "V2Ray failed to start.")
-                            stopTunnel()
+                            stopTunnel(notify = false)
                         }
                 }.start()
             }
@@ -144,12 +144,12 @@ class V2RayVpnService : VpnService() {
         }
     }
 
-    private fun stopTunnel() {
+    private fun stopTunnel(notify: Boolean = true) {
         stopCoreOnly()
         runCatching { tun?.close() }
         tun = null
         stopForeground(STOP_FOREGROUND_REMOVE)
-        sendStatus(false, null)
+        if (notify) sendStatus(false, null)
         stopSelf()
     }
 
