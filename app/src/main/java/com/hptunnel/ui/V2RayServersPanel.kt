@@ -484,6 +484,8 @@ private fun V2RayProfileRow(
 }
 @Composable
 private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalBytes: Long?, unlimited: Boolean, isFa: Boolean, showDetails: Boolean, onClick: () -> Unit) {
+    val accent = LocalPalette.current.accent
+    val accentBright = LocalPalette.current.accentBright
     val animatedFraction by animateFloatAsState(usedFraction.coerceIn(0f, 1f), tween(850), label = "subscription-used-water")
     val wave = rememberInfiniteTransition(label = "subscription-water-wave")
     val phase by wave.animateFloat(0f, (2f * PI).toFloat(),
@@ -493,7 +495,7 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
             val circle = Path().apply { addOval(Rect(0f, 0f, size.width, size.height)) }
             clipPath(circle) {
                 drawCircle(Color(0xFFE7F4FF))
-                if (unlimited || animatedFraction >= 0.995f) drawCircle(V2Blue)
+                if (unlimited || animatedFraction >= 0.995f) drawCircle(accent)
                 else if (animatedFraction > 0f) {
                     val waterY = size.height * (1f - animatedFraction)
                     val amplitude = size.height * 0.035f
@@ -507,10 +509,10 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
                         }
                         lineTo(size.width, size.height); lineTo(0f, size.height); close()
                     }
-                    drawPath(path, V2Blue)
+                    drawPath(path, accent)
                 }
             }
-            drawCircle(LocalPalette.current.accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            drawCircle(accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else formatV2Bytes(usedBytes),
