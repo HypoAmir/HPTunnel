@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import android.content.Intent
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -46,6 +49,7 @@ import com.hptunnel.vpn.StoredProfile
 import com.hptunnel.vpn.TunnelProtocol
 import com.hptunnel.vpn.DiagnosticsResult
 import com.hptunnel.vpn.ProfileComparisonReport
+import com.hptunnel.vpn.TunnelOptions
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
@@ -106,6 +110,8 @@ private val Muted = Color(0xFF9FB3C8)
 private val SoftWhite = Color(0xFFEAF4FF)
 private val Danger = Color(0xFFFF8B8B)
 private val Success = Color(0xFF7DFFB3)
+
+private data class InstalledApp(val packageName: String, val label: String)
 
 data class AppPalette(
     val id: String,
@@ -605,6 +611,18 @@ fun HPTunnelApp() {
     var importedConfig by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<ServerConfig?>(null) }
     var protocolChoice by remember { mutableStateOf(TunnelProtocol.AUTO) }
+    val enginePrefs = remember { context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE) }
+    val installedApps = remember(context) {
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        context.packageManager.queryIntentActivities(launcher, 0)
+            .mapNotNull { info ->
+                val packageName = info.activityInfo?.packageName ?: return@mapNotNull null
+                if (packageName == context.packageName) return@mapNotNull null
+                InstalledApp(packageName, info.loadLabel(context.packageManager).toString())
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase() }
+    }
     var startupDataLoaded by remember { mutableStateOf(false) }
 
     LaunchedEffect(activity) {
@@ -682,7 +700,16 @@ fun HPTunnelApp() {
             connectionMessage = s.needConfig
         } else {
             connectionMessage = s.requestingPermission
-            activity?.connectWireGuard(importedConfig, protocolChoice) { result ->
+            val engineKey = protocolChoice.name
+            val selectedApps = enginePrefs.getStringSet("apps_$engineKey", emptySet()).orEmpty()
+            val appMode = enginePrefs.getString("app_mode_$engineKey", "include") ?: "include"
+            val tunnelOptions = TunnelOptions(
+                dnsServers = enginePrefs.getString("dns_$engineKey", "").orEmpty(),
+                mtu = enginePrefs.getString("mtu_$engineKey", "")?.toIntOrNull(),
+                includedApplications = if (appMode == "include") selectedApps else emptySet(),
+                excludedApplications = if (appMode == "exclude") selectedApps else emptySet()
+            )
+            activity?.connectWireGuard(importedConfig, protocolChoice, tunnelOptions) { result ->
                 result.onSuccess {
                     connected = true
                     connectionMessage = s.tunnelUp
@@ -1101,7 +1128,11 @@ fun HPTunnelApp() {
                                         themePrefs.edit().putInt("glass_intensity", (glassIntensity * 100).toInt()).apply()
                                     },
                                     designMode = designMode,
-                                    onSwitchDesign = switchDesign
+                                    onSwitchDesign = switchDesign,
+                                    protocolChoice = protocolChoice,
+                                    onProtocolChange = { protocolChoice = it },
+                                    enginePrefs = enginePrefs,
+                                    installedApps = installedApps
                                 )
                             }
                             }
@@ -1806,7 +1837,11 @@ private fun SettingsScreen(
     glassIntensity: Float,
     onGlassIntensity: (Float) -> Unit,
     designMode: Boolean,
-    onSwitchDesign: (Boolean) -> Unit
+    onSwitchDesign: (Boolean) -> Unit,
+    protocolChoice: TunnelProtocol,
+    onProtocolChange: (TunnelProtocol) -> Unit,
+    enginePrefs: android.content.SharedPreferences,
+    installedApps: List<InstalledApp>
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
         Text(s.settings, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
@@ -1857,6 +1892,15 @@ private fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        if (designMode) {
+            MinimalEngineSettingsSection(
+                protocol = protocolChoice,
+                onProtocolChange = onProtocolChange,
+                prefs = enginePrefs,
+                installedApps = installedApps,
+                language = language
+            )
+        } else {
         GlassCard {
             Text(s.glassStyle, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -2020,6 +2064,8 @@ private fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        }
+
         GlassCard(Modifier.fillMaxWidth()) {
             Text("DESIGN LANGUAGE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
@@ -2063,6 +2109,163 @@ private fun SettingsScreen(
             Text(s.aboutVersion, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(4.dp))
             Text(s.aboutDeveloper, color = LocalPalette.current.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+    }
+}
+
+
+private val MinimalCyan = Color(0xFF22D3EE)
+
+@Composable
+private fun MinimalEngineSettingsSection(
+    protocol: TunnelProtocol,
+    onProtocolChange: (TunnelProtocol) -> Unit,
+    prefs: android.content.SharedPreferences,
+    installedApps: List<InstalledApp>,
+    language: String
+) {
+    val fa = language == "فارسی"
+    val key = protocol.name
+    var dns by remember(protocol) { mutableStateOf(prefs.getString("dns_$key", "") ?: "") }
+    var mtu by remember(protocol) { mutableStateOf(prefs.getString("mtu_$key", "") ?: "") }
+    var appMode by remember(protocol) { mutableStateOf(prefs.getString("app_mode_$key", "include") ?: "include") }
+    var selectedApps by remember(protocol) { mutableStateOf(prefs.getStringSet("apps_$key", emptySet()).orEmpty()) }
+    var search by remember(protocol) { mutableStateOf("") }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text(if (fa) "تنظیمات موتور تونل" else "TUNNEL ENGINE", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(if (fa) "تنظیمات هر موتور جداگانه ذخیره می‌شود." else "Settings are saved separately for each engine.", color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    TunnelProtocol.AUTO to "Auto",
+                    TunnelProtocol.WIREGUARD to "WireGuard",
+                    TunnelProtocol.AMNEZIAWG to "AmneziaWG"
+                ).forEach { (engine, label) ->
+                    FilterChip(
+                        selected = protocol == engine,
+                        onClick = { onProtocolChange(engine) },
+                        label = { Text(label, maxLines = 1, fontSize = 10.sp) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MinimalCyan.copy(alpha = 0.18f),
+                            selectedLabelColor = MinimalCyan
+                        )
+                    )
+                }
+            }
+        }
+
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text(if (fa) "DNS اختصاصی" else "CUSTOM DNS", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(if (fa) "چند DNS را با ویرگول جدا کن؛ خالی = DNS کانفیگ." else "Separate multiple DNS addresses with commas. Blank keeps the profile DNS.", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = dns,
+                onValueChange = { dns = it; prefs.edit().putString("dns_$key", it).apply() },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("1.1.1.1, 1.0.0.1") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MinimalCyan,
+                    unfocusedBorderColor = Color(0xFF3A3A40),
+                    focusedTextColor = SoftWhite,
+                    unfocusedTextColor = SoftWhite
+                )
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("MTU", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (fa) "مقدار مجاز: 576 تا 9000؛ خالی = مقدار کانفیگ." else "Valid range: 576–9000. Blank keeps the profile value.", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = mtu,
+                onValueChange = { value ->
+                    val clean = value.filter(Char::isDigit).take(4)
+                    mtu = clean
+                    prefs.edit().putString("mtu_$key", clean).apply()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("1420") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = mtu.isNotBlank() && (mtu.toIntOrNull() !in 576..9000),
+                supportingText = {
+                    if (mtu.isNotBlank() && (mtu.toIntOrNull() !in 576..9000))
+                        Text(if (fa) "MTU باید بین 576 و 9000 باشد." else "Enter a value from 576 to 9000.")
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MinimalCyan,
+                    unfocusedBorderColor = Color(0xFF3A3A40),
+                    focusedTextColor = SoftWhite,
+                    unfocusedTextColor = SoftWhite
+                )
+            )
+        }
+
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text(if (fa) "مسیریابی برنامه‌ها" else "APP-BASED ROUTING", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(if (fa) "تعیین کن کدام برنامه‌ها از VPN استفاده کنند." else "Choose which installed apps use the VPN tunnel.", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = appMode == "include",
+                    onClick = { appMode = "include"; prefs.edit().putString("app_mode_$key", appMode).apply() },
+                    label = { Text(if (fa) "فقط انتخاب‌شده‌ها" else "Only selected", fontSize = 10.sp) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MinimalCyan.copy(alpha = 0.18f), selectedLabelColor = MinimalCyan)
+                )
+                FilterChip(
+                    selected = appMode == "exclude",
+                    onClick = { appMode = "exclude"; prefs.edit().putString("app_mode_$key", appMode).apply() },
+                    label = { Text(if (fa) "به‌جز انتخاب‌شده‌ها" else "Exclude selected", fontSize = 10.sp) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MinimalCyan.copy(alpha = 0.18f), selectedLabelColor = MinimalCyan)
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(if (fa) "جستجوی برنامه..." else "Search apps...") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MinimalCyan,
+                    unfocusedBorderColor = Color(0xFF3A3A40),
+                    focusedTextColor = SoftWhite,
+                    unfocusedTextColor = SoftWhite
+                )
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(if (fa) "${selectedApps.size} برنامه انتخاب شده" else "${selectedApps.size} apps selected", color = MinimalCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            installedApps.filter { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }.forEach { app ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
+                        val updated = selectedApps.toMutableSet()
+                        if (!updated.add(app.packageName)) updated.remove(app.packageName)
+                        selectedApps = updated
+                        prefs.edit().putStringSet("apps_$key", updated).apply()
+                    }.padding(vertical = 5.dp, horizontal = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = app.packageName in selectedApps,
+                        onCheckedChange = { checked ->
+                            val updated = selectedApps.toMutableSet()
+                            if (checked) updated.add(app.packageName) else updated.remove(app.packageName)
+                            selectedApps = updated
+                            prefs.edit().putStringSet("apps_$key", updated).apply()
+                        },
+                        colors = CheckboxDefaults.colors(checkedColor = MinimalCyan)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(app.label, color = SoftWhite, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(app.packageName, color = Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }
