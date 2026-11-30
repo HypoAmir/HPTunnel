@@ -2444,6 +2444,8 @@ private fun MinimalEngineSettingsSection(
     }
 }
 
+}
+
 // ─── Minimal design system ──────────────────────────────────────────────────
 @Composable
 private fun MinimalHeader(connected: Boolean, connectedSeconds: Long, onSwitchOriginal: () -> Unit) {
