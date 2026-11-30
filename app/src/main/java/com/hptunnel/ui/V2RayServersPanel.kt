@@ -270,11 +270,15 @@ fun V2RayServersPanel(language: String) {
                             val dns = prefs.getString("dns_V2RAY", "").orEmpty().ifBlank { "1.1.1.1" }
                             val mode = prefs.getString("app_mode_V2RAY", "all") ?: "all"
                             val apps = prefs.getStringSet("apps_V2RAY", emptySet()).orEmpty().toList()
-                            activity?.connectV2Ray(profile.raw, dns, mtu, mode, apps) { result ->
-                                result.onSuccess { connected = true }
-                                result.onFailure {
-                                    connected = false
-                                    Toast.makeText(context, it.message ?: "V2Ray connection failed", Toast.LENGTH_LONG).show()
+                            if (mode == "include" && apps.isEmpty()) {
+                                Toast.makeText(context, if (isFa) "برای این حالت حداقل یک برنامه انتخاب کن." else "Select at least one app for this routing mode.", Toast.LENGTH_LONG).show()
+                            } else {
+                                activity?.connectV2Ray(profile.raw, dns, mtu, mode, apps) { result ->
+                                    result.onSuccess { connected = true }
+                                    result.onFailure {
+                                        connected = false
+                                        Toast.makeText(context, it.message ?: "V2Ray connection failed", Toast.LENGTH_LONG).show()
+                                    }
                                 }
                             }
                         }
