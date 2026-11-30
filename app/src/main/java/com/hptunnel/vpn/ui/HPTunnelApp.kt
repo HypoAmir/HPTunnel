@@ -674,6 +674,8 @@ fun HPTunnelApp() {
     val designMode = true
     LaunchedEffect(Unit) { themePrefs.edit().putString("design_mode", "minimal").apply() }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
+    var customPrimaryHex by remember { mutableStateOf(themePrefs.getString("custom_primary", "#2196F3") ?: "#2196F3") }
+    var customSecondaryHex by remember { mutableStateOf(themePrefs.getString("custom_secondary", "#F44336") ?: "#F44336") }
     var glassStyle by remember {
         mutableStateOf(
             if ((themePrefs.getString("glass_style", "matte") ?: "matte") in setOf("glassy", "ios")) GlassStyle.GLASSY else GlassStyle.MATTE
@@ -682,7 +684,7 @@ fun HPTunnelApp() {
     var glassIntensity by remember {
         mutableStateOf(themePrefs.getInt("glass_intensity", 72).coerceIn(0, 100) / 100f)
     }
-    val palette = ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
+    val palette = if (themeId == "custom") AppPalette("custom", Color(android.graphics.Color.parseColor(customPrimaryHex)), Color(android.graphics.Color.parseColor(customSecondaryHex)), Color(android.graphics.Color.parseColor(customPrimaryHex)).copy(alpha = 0.88f)) else ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
     var diagnostics by remember { mutableStateOf<DiagnosticsResult?>(null) }
     var diagnosticsRunning by remember { mutableStateOf(false) }
     var diagnosticsMessage by remember { mutableStateOf("") }
@@ -1059,7 +1061,14 @@ fun HPTunnelApp() {
                                     language = language,
                                     engineKey = settingsEngineKey,
                                     serverCategory = serverCategory,
-                                    onV2RayProfileSelected = { profile -> selectedV2RayProfile = profile },
+                                    onV2RayProfileSelected = { profile ->
+                                        selectedV2RayProfile = profile
+                                        if (profile != null) {
+                                            settingsEngineKey = "V2RAY"
+                                            serverCategory = "v2ray"
+                                            enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
+                                        }
+                                    },
                                     onServerCategoryChange = { key ->
                                         serverCategory = key
                                         val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") protocolChoice.name else settingsEngineKey
@@ -1076,6 +1085,8 @@ fun HPTunnelApp() {
                                         importedConfig = config
                                         protocolChoice = TunnelProtocol.WIREGUARD
                                         settingsEngineKey = "WIREGUARD"
+                                        serverCategory = "wireguard"
+                                        enginePrefs.edit().putString("settings_engine_key", "WIREGUARD").apply()
                                         connectionMessage = s.importSuccess
                                     },
                                     profiles = profiles,
@@ -1160,6 +1171,9 @@ fun HPTunnelApp() {
                                         selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
                                         importedConfig = profile.config
                                         protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.WIREGUARD)
+                                        settingsEngineKey = protocolChoice.name
+                                        serverCategory = "wireguard"
+                                        enginePrefs.edit().putString("settings_engine_key", protocolChoice.name).apply()
                                     },
                                     onDelete = { id ->
                                         activity?.deleteProfile(id)
@@ -1191,6 +1205,10 @@ fun HPTunnelApp() {
                                     language = language,
                                     onLanguage = { language = it },
                                     themeId = themeId,
+                                    customPrimaryHex = customPrimaryHex,
+                                    customSecondaryHex = customSecondaryHex,
+                                    onCustomPrimary = { hex -> customPrimaryHex = hex; themeId = "custom"; themePrefs.edit().putString("custom_primary", hex).putString("theme_id", "custom").apply() },
+                                    onCustomSecondary = { hex -> customSecondaryHex = hex; themeId = "custom"; themePrefs.edit().putString("custom_secondary", hex).putString("theme_id", "custom").apply() },
                                     onTheme = { id ->
                                         themeId = id
                                         themePrefs.edit().putString("theme_id", id).apply()
@@ -1224,6 +1242,9 @@ fun HPTunnelApp() {
                                     },
                                     onProtocolChange = {
                                         protocolChoice = it
+                                        settingsEngineKey = it.name
+                                        serverCategory = "wireguard"
+                                        enginePrefs.edit().putString("settings_engine_key", it.name).apply()
                                         selected?.id?.let { id -> activity?.setProfileProtocol(id, it) }
                                         profiles = activity?.loadProfiles().orEmpty()
                                     },
@@ -1983,6 +2004,10 @@ private fun SettingsScreen(
     language: String,
     onLanguage: (String) -> Unit,
     themeId: String,
+    customPrimaryHex: String,
+    customSecondaryHex: String,
+    onCustomPrimary: (String) -> Unit,
+    onCustomSecondary: (String) -> Unit,
     onTheme: (String) -> Unit,
     glassStyle: GlassStyle,
     onGlassStyle: (GlassStyle) -> Unit,
@@ -2104,6 +2129,9 @@ private fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        }
+        }
+
         GlassCard {
             Text(s.themeColor, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -2130,10 +2158,35 @@ private fun SettingsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
             }
+
+            var colorTarget by rememberSaveable { mutableStateOf("primary") }
+            Spacer(Modifier.height(10.dp))
+            Text(if (language == "فارسی") "ترکیب دلخواه دو رنگ" else "CUSTOM TWO-COLOR COMBINATION", color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("primary" to (if (language == "فارسی") "رنگ اول" else "COLOR 1"), "secondary" to (if (language == "فارسی") "رنگ دوم" else "COLOR 2")).forEach { (target, label) ->
+                    val active = colorTarget == target
+                    Surface(Modifier.weight(1f).clickable { colorTarget = target }, color = if (active) LocalPalette.current.accent.copy(alpha = 0.20f) else Color.Transparent, shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (active) LocalPalette.current.accentBright else GlassBorder)) {
+                        Text(label, Modifier.padding(vertical = 10.dp), color = if (active) LocalPalette.current.accentBright else Muted, textAlign = TextAlign.Center, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            val colorChoices = listOf("#EF4444", "#F97316", "#EAB308", "#84CC16", "#22C55E", "#14B8A6", "#38BDF8", "#0EA5E9", "#075BCE", "#6366F1", "#A855F7", "#EC4899", "#FFFFFF", "#9CA3AF", "#202020")
+            colorChoices.chunked(5).forEach { colors ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    colors.forEach { hex ->
+                        val selected = if (colorTarget == "primary") customPrimaryHex.equals(hex, true) else customSecondaryHex.equals(hex, true)
+                        Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(Color(android.graphics.Color.parseColor(hex))).border(if (selected) 3.dp else 1.dp, if (selected) LocalPalette.current.accentBright else GlassBorder, CircleShape).clickable { if (colorTarget == "primary") onCustomPrimary(hex) else onCustomSecondary(hex) })
+                    }
+                    repeat(5 - colors.size) { Spacer(Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
+            Text(if (language == "فارسی") "رنگ اول: $customPrimaryHex  •  رنگ دوم: $customSecondaryHex" else "Color 1: $customPrimaryHex  •  Color 2: $customSecondaryHex", color = Muted, fontSize = 10.sp)
         }
 
         Spacer(Modifier.height(12.dp))
 
+        if (!designMode) {
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -2543,7 +2596,7 @@ private fun MinimalHomeScreen(
                     TunnelProtocol.WIREGUARD to s.protocolWg,
                     TunnelProtocol.AMNEZIAWG to s.protocolAwg
                 ).forEach { (value, label) ->
-                    val active = protocol == value
+                    val active = engineKey == value.name
                     Surface(
                         modifier = Modifier.weight(1f).clickable(enabled = !connected) { onProtocolChange(value) },
                         color = if (active) palette.accent.copy(alpha = 0.16f) else Color.Transparent,
