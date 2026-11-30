@@ -90,7 +90,10 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
-    // Xray-core Android binding (built from the pinned official libXray source in CI).\n    implementation(files("libs/libXray.aar"))\n\n    // Standard WireGuard userspace tunnel
+    // Xray-core Android binding (built from the pinned official libXray source in CI).
+    implementation(files("libs/libXray.aar"))
+
+    // Standard WireGuard userspace tunnel
     implementation("com.wireguard.android:tunnel:1.0.20250531")
     // Full AmneziaWG embeddable tunnel
     implementation(project(":awg-tunnel"))
