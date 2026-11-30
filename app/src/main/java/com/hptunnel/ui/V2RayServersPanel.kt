@@ -182,6 +182,40 @@ fun V2RayServersPanel(language: String) {
             Text("V2Ray", color = V2Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Text("Xray Engine", color = V2BlueLight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { filePicker.launch(arrayOf("*/*")) },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = V2BlueLight)
+            ) {
+                Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (isFa) "ورود فایل" else "Import file", fontSize = 12.sp)
+            }
+            OutlinedButton(
+                onClick = { showTextDialog = true },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = V2BlueLight)
+            ) {
+                Icon(Icons.Default.Add, null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (isFa) "ورود متن / لینک" else "Import text", fontSize = 12.sp)
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${if (isFa) "سرورهای V2Ray" else "V2Ray SERVERS"}  •  ${profiles.size}",
+                color = V2BlueLight, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.weight(1f)
+            )
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = V2Blue, strokeWidth = 2.dp)
+        }
+
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(
                 Modifier.weight(1f)
@@ -223,40 +257,6 @@ fun V2RayServersPanel(language: String) {
                 isFa = isFa,
                 quotaKnown = subscriptionInfo.remainingFraction != null
             )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { filePicker.launch(arrayOf("*/*")) },
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = V2BlueLight)
-            ) {
-                Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isFa) "ورود فایل" else "Import file", fontSize = 12.sp)
-            }
-            OutlinedButton(
-                onClick = { showTextDialog = true },
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = V2BlueLight)
-            ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isFa) "ورود متن / لینک" else "Import text", fontSize = 12.sp)
-            }
-        }
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${if (isFa) "سرورهای V2Ray" else "V2Ray SERVERS"}  •  ${profiles.size}",
-                color = V2BlueLight, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.weight(1f)
-            )
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = V2Blue, strokeWidth = 2.dp)
         }
 
         if (profiles.isEmpty()) {
