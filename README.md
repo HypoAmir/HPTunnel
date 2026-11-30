@@ -1,4 +1,4 @@
-##HPTunnel🇺🇸
+## HPTunnel🇺🇸
 
 HPTunnel is a modern Android VPN application designed with a strong focus on performance, flexibility, customization, and an intuitive user experience.
 
@@ -29,7 +29,7 @@ Developed with Love by HypoAmir
 ---------------------------------------
 
 
-##HPTunnel🇮🇷
+## HPTunnel🇮🇷
 
 HPTunnel یک اپلیکیشن اندرویدی برای مدیریت و برقراری اتصال امن VPN است که با تمرکز بر عملکرد، انعطاف‌پذیری، تجربه کاربری مدرن و طراحی زیبا توسعه داده شده است.
 
