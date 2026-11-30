@@ -683,16 +683,41 @@ fun HPTunnelApp() {
     val isRtl = language == "فارسی"
     val toggleConnection: () -> Unit = {
         if (connected) {
-            activity?.disconnectWireGuard { result ->
-                result.onSuccess {
-                    connected = false
-                    connectionMessage = s.disconnected
-                }.onFailure {
-                    connectionMessage = it.message ?: s.disconnectFailed
+            if (activeConnectionEngine == "V2RAY") {
+                activity?.disconnectV2Ray { result ->
+                    result.onSuccess { connected = false; activeConnectionEngine = ""; connectionMessage = s.disconnected }
+                    result.onFailure { connectionMessage = it.message ?: s.disconnectFailed }
+                }
+            } else {
+                activity?.disconnectWireGuard { result ->
+                    result.onSuccess { connected = false; activeConnectionEngine = ""; connectionMessage = s.disconnected }
+                    result.onFailure { connectionMessage = it.message ?: s.disconnectFailed }
+                }
+            }
+        } else if (settingsEngineKey == "V2RAY") {
+            val profile = selectedV2RayProfile
+            if (profile == null) {
+                connectionMessage = if (language == "فارسی") "ابتدا یک سرور V2Ray انتخاب کن." else "Select a V2Ray server first."
+                serverCategory = "v2ray"
+                tab = Tab.SERVERS
+            } else {
+                val key = "V2RAY"
+                val mtu = enginePrefs.getString("mtu_$key", "")?.toIntOrNull() ?: 1400
+                val mode = enginePrefs.getString("app_mode_$key", "all") ?: "all"
+                val apps = enginePrefs.getStringSet("apps_$key", emptySet()).orEmpty().toList()
+                if (mode == "include" && apps.isEmpty()) {
+                    connectionMessage = if (language == "فارسی") "برای حالت فقط برنامه‌های انتخاب‌شده، حداقل یک برنامه انتخاب کن." else "Select at least one app for Only selected mode."
+                } else {
+                    connectionMessage = s.requestingPermission
+                    activity?.connectV2Ray(profile.raw, enginePrefs.getString("dns_$key", "").orEmpty().ifBlank { "1.1.1.1" }, mtu, mode, apps) { result ->
+                        result.onSuccess { connected = true; activeConnectionEngine = "V2RAY"; connectionMessage = s.tunnelUp }
+                        result.onFailure { connected = false; connectionMessage = it.message ?: s.connectionFailed }
+                    }
                 }
             }
         } else if (importedConfig.isBlank()) {
             connectionMessage = s.needConfig
+            serverCategory = "wireguard"
             tab = Tab.SERVERS
         } else {
             val engineKey = protocolChoice.name
@@ -714,13 +739,8 @@ fun HPTunnelApp() {
                         excludedApplications = if (appMode == "exclude") selectedApps else emptySet()
                     )
                     activity?.connectWireGuard(importedConfig, protocolChoice, tunnelOptions) { result ->
-                        result.onSuccess {
-                            connected = true
-                            connectionMessage = s.tunnelUp
-                        }.onFailure { err ->
-                            connected = false
-                            connectionMessage = err.message?.takeIf { it.isNotBlank() } ?: s.connectionFailed
-                        }
+                        result.onSuccess { connected = true; activeConnectionEngine = engineKey; connectionMessage = s.tunnelUp }
+                        result.onFailure { connected = false; connectionMessage = it.message?.takeIf { msg -> msg.isNotBlank() } ?: s.connectionFailed }
                     }
                 }
             }
@@ -1021,7 +1041,7 @@ fun HPTunnelApp() {
                                         selected = profile?.let { ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config) }
                                         importedConfig = config
                                         protocolChoice = TunnelProtocol.WIREGUARD
-                                        settingsEngineKey = "AUTO"
+                                        settingsEngineKey = "WIREGUARD"
                                         connectionMessage = s.importSuccess
                                     },
                                     profiles = profiles,
@@ -1513,7 +1533,6 @@ private fun HomeScreen(
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    TunnelProtocol.WIREGUARD to s.protocolAuto,
                     TunnelProtocol.WIREGUARD to s.protocolWg,
                     TunnelProtocol.AMNEZIAWG to s.protocolAwg
                 ).forEach { (value, label) ->
@@ -1576,21 +1595,7 @@ private fun HomeScreen(
             fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(14.dp))
-        Button(
-            onClick = onSwitchMinimal,
-            modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF22D3EE),
-                contentColor = Color(0xFF071015)
-            )
-        ) {
-            Text(
-                if (s.lastHandshake == "آخرین دست‌دهی") "ورود به طراحی Minimal" else "Open Minimal",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp
-            )
-        }
+        // The Minimal design is the only supported interface.
     }
 }
 
@@ -2182,24 +2187,7 @@ private fun SettingsScreen(
 
         }
 
-        if (designMode) GlassCard(Modifier.fillMaxWidth()) {
-            Text("DESIGN LANGUAGE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                if (designMode) "You are using Minimal. Switch back to the original HPTunnel design anytime."
-                else "Try a different interface while keeping your VPN profiles and connection engine.",
-                color = SoftWhite, fontSize = 13.sp, lineHeight = 19.sp
-            )
-            Spacer(Modifier.height(12.dp))
-            Button(
-                onClick = { onSwitchDesign(!designMode) },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22D3EE), contentColor = Color(0xFF071015))
-            ) {
-                Text(if (designMode) "Switch to Original" else "Open Minimal", fontWeight = FontWeight.ExtraBold)
-            }
-        }
+        // Design switching is no longer available.
 
         Spacer(Modifier.height(12.dp))
 
@@ -2258,7 +2246,6 @@ private fun MinimalEngineSettingsSection(
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    "AUTO" to if (fa) "خودکار" else "Auto",
                     "WIREGUARD" to "WireGuard",
                     "AMNEZIAWG" to "AmneziaWG",
                     "V2RAY" to "V2Ray"
@@ -2532,7 +2519,6 @@ private fun MinimalHomeScreen(
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    TunnelProtocol.WIREGUARD to s.protocolAuto,
                     TunnelProtocol.WIREGUARD to s.protocolWg,
                     TunnelProtocol.AMNEZIAWG to s.protocolAwg
                 ).forEach { (value, label) ->
