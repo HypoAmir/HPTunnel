@@ -47,8 +47,12 @@ class MainActivity : ComponentActivity() {
             val callback = pendingV2RayCallback
             pendingV2RayCallback = null
             if (callback != null) {
-                if (error != null) callback(Result.failure(IllegalStateException(error)))
-                else callback(Result.success(Unit))
+                when {
+                    error != null -> callback(Result.failure(IllegalStateException(error)))
+                    connected || pendingV2RayDisconnect -> callback(Result.success(Unit))
+                    else -> callback(Result.failure(IllegalStateException("V2Ray disconnected before the connection was established.")))
+                }
+                pendingV2RayDisconnect = false
             }
         }
     }
@@ -103,6 +107,7 @@ class MainActivity : ComponentActivity() {
         pendingV2RayAppMode = appMode
         pendingV2RayPackages = ArrayList(packages)
         pendingV2RayCallback = callback
+        pendingV2RayDisconnect = false
         val permission = android.net.VpnService.prepare(this)
         if (permission != null) {
             @Suppress("DEPRECATION")
