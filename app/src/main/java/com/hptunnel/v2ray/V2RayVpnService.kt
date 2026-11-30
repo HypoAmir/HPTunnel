@@ -233,7 +233,7 @@ class V2RayVpnService : VpnService() {
             val tunLines = lines.drop(2).mapNotNull { line ->
                 val parts = line.trim().split(Regex("\\s+"))
                 val name = parts.firstOrNull()?.removeSuffix(":") ?: return@mapNotNull null
-                if (!name.startsWith("tun")) return@mapNotNull null
+                if (name != "hptunnel0" && !name.startsWith("tun")) return@mapNotNull null
                 val values = parts.drop(1).mapNotNull { it.toLongOrNull() }
                 if (values.size < 9) null else values[0] to values[8]
             }
