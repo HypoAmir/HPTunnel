@@ -50,6 +50,14 @@ object V2RayImportParser {
         val lines = source.lineSequence().map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("//") }.toList()
         val direct = lines.filter { it.substringBefore("://").lowercase() in supportedSchemes }
+        if (direct.isEmpty()) {
+            val decoded = runCatching { decodeBase64(source) }.getOrNull()?.trim()
+            if (!decoded.isNullOrBlank() && decoded.startsWith("{")) {
+                val json = JSONObject(decoded)
+                require(json.has("outbounds") || json.has("outbound")) { "Base64 content is not an Xray JSON configuration." }
+                return listOf(V2RayProfile("xray-json-" + stableId(decoded), "Xray JSON", "json", "Custom config", null, decoded))
+            }
+        }
         val candidates = if (direct.isNotEmpty()) direct else decodeSubscription(source)
         require(candidates.isNotEmpty()) { "No supported V2Ray links found. Supported schemes: vless, vmess, trojan, ss." }
         return candidates.distinct().mapIndexed { index, link -> parseLink(link, index) }
