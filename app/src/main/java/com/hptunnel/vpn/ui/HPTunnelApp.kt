@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import com.hptunnel.vpn.R
 import com.hptunnel.vpn.data.ServerConfig
 import com.hptunnel.vpn.v2ray.V2RayProfile
+import com.hptunnel.vpn.v2ray.V2RayProfileStore
 
 // ─── Palette (frosted glass + user accent) ─────────────────────────────────
 private val Background = Color(0xFF0A111D)
@@ -645,6 +646,11 @@ fun HPTunnelApp() {
         protocolChoice = profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
             ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.WIREGUARD) }
             ?: TunnelProtocol.WIREGUARD
+        selectedV2RayProfile = withContext(Dispatchers.IO) {
+            val selectedV2RayId = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                .getString("selected_profile_id", "").orEmpty()
+            V2RayProfileStore(context).loadProfiles().firstOrNull { it.id == selectedV2RayId }
+        }
         startupDataLoaded = true
     }
     var downloadMbps by remember { mutableStateOf(0.0) }
@@ -1038,7 +1044,7 @@ fun HPTunnelApp() {
                                     serverCategory = serverCategory,
                                     onServerCategoryChange = { key ->
                                         serverCategory = key
-                                        val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") "WIREGUARD" else settingsEngineKey
+                                        val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") protocolChoice.name else settingsEngineKey
                                         settingsEngineKey = nextEngine
                                         enginePrefs.edit().putString("settings_engine_key", nextEngine).apply()
                                     },
