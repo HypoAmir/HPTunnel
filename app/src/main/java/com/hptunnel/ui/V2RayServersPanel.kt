@@ -106,9 +106,11 @@ fun V2RayServersPanel(language: String) {
                     store.saveProfiles(merged)
                     if (url.isNotBlank() || sourceName != null) {
                         val finalName = sourceName?.takeIf { it.isNotBlank() } ?: if (isFa) "اشتراک V2Ray" else "V2Ray Subscription"
-                        store.saveSubscription(finalName, url, subscriptionInfo)
+                        val savedInfo = if (url.isBlank()) SubscriptionInfo() else subscriptionInfo
+                        store.saveSubscription(finalName, url, savedInfo)
                         subscriptionName = finalName
                         subscriptionUrl = url
+                        subscriptionInfo = savedInfo
                     }
                 }
                 profiles = merged
