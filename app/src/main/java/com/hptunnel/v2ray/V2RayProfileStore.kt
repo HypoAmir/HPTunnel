@@ -67,13 +67,15 @@ class V2RayProfileStore(context: Context) {
         }
         prefs.edit()
             .putString(subscriptionNameKey, name)
-            .putString(subscriptionUrlKey, url)
+            .putString(subscriptionUrlKey, if (url.isBlank()) "" else encrypt(url))
             .putString(subscriptionInfoKey, encrypt(json.toString()))
             .apply()
     }
 
     fun subscriptionName(): String = prefs.getString(subscriptionNameKey, "").orEmpty()
-    fun subscriptionUrl(): String = prefs.getString(subscriptionUrlKey, "").orEmpty()
+    fun subscriptionUrl(): String = runCatching {
+        prefs.getString(subscriptionUrlKey, "").orEmpty().takeIf { it.isNotBlank() }?.let(::decrypt).orEmpty()
+    }.getOrDefault("")
 
     fun subscriptionInfo(): SubscriptionInfo = runCatching {
         val value = prefs.getString(subscriptionInfoKey, null) ?: return SubscriptionInfo()
