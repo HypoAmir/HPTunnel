@@ -338,12 +338,29 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         } else {
             manualProfiles.forEach { profile ->
                 V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
+                    pingResults[profile.id], profile.id in pingingIds,
                     {
                         selectedId = profile.id
                         context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
                             .edit().putString("selected_profile_id", profile.id).apply()
                         onProfileSelected(profile)
                     }, { connectProfile(profile) }, {
+                        editingProfile = profile
+                        editText = profile.raw
+                    }, {
+                        pingingIds = pingingIds + profile.id
+                        scope.launch(Dispatchers.IO) {
+                            val started = System.nanoTime()
+                            val result = runCatching {
+                                Socket().use { socket -> socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3500) }
+                                ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
+                            }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
+                            withContext(Dispatchers.Main) {
+                                pingResults = pingResults + (profile.id to result)
+                                pingingIds = pingingIds - profile.id
+                            }
+                        }
+                    }, {
                         val next = profiles.filterNot { it.id == profile.id }
                         store.saveProfiles(next); profiles = next
                         if (selectedId == profile.id) {
