@@ -1540,17 +1540,17 @@ private fun HomeScreen(
         }
         Spacer(Modifier.height(12.dp))
         Text(
-            "${s.lastHandshake}: $handshake",
-            color = Muted,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
             s.manualNote,
             color = Muted.copy(alpha = 0.8f),
             fontSize = 11.sp,
             textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "${s.lastHandshake}: $handshake",
+            color = Muted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.height(14.dp))
         Button(
@@ -1563,7 +1563,7 @@ private fun HomeScreen(
             )
         ) {
             Text(
-                if (LocalMinimalDesign.current) "Switch design" else "Open Minimal",
+                if (s.lastHandshake == "آخرین دست‌دهی") "ورود به طراحی Minimal" else "Open Minimal",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 14.sp
             )
