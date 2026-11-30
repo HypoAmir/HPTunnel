@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.CompareArrows
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import android.content.Intent
@@ -344,6 +346,7 @@ private data class Strings(
     val protocolAuto: String,
     val protocolWg: String,
     val protocolAwg: String,
+    val protocolV2Ray: String,
     val protocolHint: String
 )
 
@@ -469,6 +472,7 @@ private val En = Strings(
     protocolAuto = "AUTO",
     protocolWg = "WIREGUARD",
     protocolAwg = "AMNEZIAWG",
+    protocolV2Ray = "V2RAY",
     protocolHint = "Choose AmneziaWG if this profile connects only in the Amnezia app."
 )
 
@@ -594,6 +598,7 @@ private val Fa = Strings(
     protocolAuto = "خودکار",
     protocolWg = "وایرگارد",
     protocolAwg = "امنزیا",
+    protocolV2Ray = "V2Ray",
     protocolHint = "اگر این پروفایل فقط در اپ Amnezia وصل می‌شود، گزینه امنزیا را انتخاب کن."
 )
 
@@ -984,8 +989,17 @@ fun HPTunnelApp() {
                                     connected = connected,
                                     server = selected,
                                     protocol = protocolChoice,
+                                    engineKey = settingsEngineKey,
+                                    onEngineChange = { key ->
+                                        settingsEngineKey = key
+                                        enginePrefs.edit().putString("settings_engine_key", key).apply()
+                                        if (key == "V2RAY") tab = Tab.SERVERS
+                                        else protocolChoice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.AUTO)
+                                    },
                                     onProtocolChange = { choice ->
                                         protocolChoice = choice
+                                        settingsEngineKey = choice.name
+                                        enginePrefs.edit().putString("settings_engine_key", choice.name).apply()
                                         selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
                                         profiles = activity?.loadProfiles().orEmpty()
                                     },
@@ -1011,6 +1025,19 @@ fun HPTunnelApp() {
                                 Tab.SERVERS -> ServersScreen(
                                     s = s,
                                     language = language,
+                                    engineKey = settingsEngineKey,
+                                    onImportConfig = { config, fileName ->
+                                        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+                                        activity?.saveProfile(id, config, fileName)
+                                        activity?.setActiveProfile(id)
+                                        profiles = activity?.loadProfiles().orEmpty()
+                                        val profile = profiles.firstOrNull { it.id == id }
+                                        selected = profile?.let { ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config) }
+                                        importedConfig = config
+                                        protocolChoice = TunnelProtocol.AUTO
+                                        settingsEngineKey = "AUTO"
+                                        connectionMessage = s.importSuccess
+                                    },
                                     profiles = profiles,
                                     selectedId = selected?.id,
                                     connected = connected,
@@ -1325,6 +1352,8 @@ private fun HomeScreen(
     connected: Boolean,
     server: ServerConfig?,
     protocol: TunnelProtocol,
+    engineKey: String,
+    onEngineChange: (String) -> Unit,
     onProtocolChange: (TunnelProtocol) -> Unit,
     onToggle: () -> Unit,
     onChooseServer: () -> Unit,
@@ -1341,7 +1370,7 @@ private fun HomeScreen(
 ) {
     if (LocalMinimalDesign.current) {
         MinimalHomeScreen(
-            s = s, connected = connected, server = server, protocol = protocol, onProtocolChange = onProtocolChange, message = message,
+            s = s, connected = connected, server = server, protocol = protocol, engineKey = engineKey, onEngineChange = onEngineChange, onProtocolChange = onProtocolChange, message = message,
             download = download, upload = upload, received = received, sent = sent,
             onToggle = onToggle, onChooseServer = onChooseServer
         )
@@ -1525,6 +1554,14 @@ private fun HomeScreen(
                         Text(label, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (active) LocalPalette.current.accent else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
+                Surface(
+                    modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange("V2RAY") },
+                    color = if (engineKey == "V2RAY") LocalPalette.current.accent.copy(alpha = 0.24f) else Color.Transparent,
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") LocalPalette.current.accent else GlassBorder)
+                ) {
+                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") LocalPalette.current.accent else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                }
             }
             Spacer(Modifier.height(6.dp))
             Text(s.protocolHint, color = Muted, fontSize = 10.sp, lineHeight = 13.sp)
@@ -1589,6 +1626,8 @@ private fun HomeScreen(
 private fun ServersScreen(
     s: Strings,
     language: String,
+    engineKey: String,
+    onImportConfig: (String, String?) -> Unit,
     profiles: List<StoredProfile>,
     selectedId: String?,
     connected: Boolean,
@@ -1607,7 +1646,9 @@ private fun ServersScreen(
     onSelect: (StoredProfile) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    var serverCategory by rememberSaveable { mutableStateOf("wireguard") }
+    var serverCategory by rememberSaveable { mutableStateOf(if (engineKey == "V2RAY") "v2ray" else "wireguard") }
+    var showWireGuardImport by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(engineKey) { serverCategory = if (engineKey == "V2RAY") "v2ray" else "wireguard" }
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF101D2D)).padding(4.dp),
@@ -1641,8 +1682,25 @@ private fun ServersScreen(
             V2RayServersPanel(language)
         } else {
         Column(Modifier.fillMaxWidth()) {
-        Text(s.yourServers, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Text(s.profilesEncrypted, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(s.yourServers, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                Text(s.profilesEncrypted, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            Button(onClick = { showWireGuardImport = !showWireGuardImport }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087FE5)), contentPadding = PaddingValues(horizontal = 13.dp, vertical = 9.dp)) {
+                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(if (language == "فارسی") "افزودن کانفیگ" else "Add config", fontSize = 11.sp)
+            }
+        }
+        AnimatedVisibility(visible = showWireGuardImport, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            GlassCard(Modifier.fillMaxWidth()) {
+                ImportScreen(s = s) { config, fileName ->
+                    onImportConfig(config, fileName)
+                    showWireGuardImport = false
+                }
+            }
+        }
         Spacer(Modifier.height(14.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -2296,10 +2354,17 @@ private fun MinimalEngineSettingsSection(
             )
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text(if (fa) "مسیریابی برنامه‌ها" else "APP-BASED ROUTING", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(5.dp))
-            Text(if (fa) "تعیین کن کدام برنامه‌ها از VPN استفاده کنند." else "Choose which installed apps use the VPN tunnel.", color = Muted, fontSize = 11.sp)
+        var tunnelAppsExpanded by rememberSaveable { mutableStateOf(false) }
+        GlassCard(Modifier.fillMaxWidth().clickable { tunnelAppsExpanded = !tunnelAppsExpanded }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (fa) "مسیریابی برنامه‌ها" else "APP-BASED ROUTING", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(if (fa) "تعیین کن کدام برنامه‌ها از VPN استفاده کنند." else "Choose which installed apps use the VPN tunnel.", color = Muted, fontSize = 11.sp)
+                }
+                Icon(if (tunnelAppsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = MinimalCyan)
+            }
+            AnimatedVisibility(visible = tunnelAppsExpanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            Column {
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 listOf(
@@ -2339,6 +2404,7 @@ private fun MinimalEngineSettingsSection(
             )
             Spacer(Modifier.height(6.dp))
             Text(if (fa) "${selectedApps.size} برنامه انتخاب شده" else "${selectedApps.size} apps selected", color = MinimalCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).verticalScroll(rememberScrollState())) {
             installedApps.filter { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }.forEach { app ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
@@ -2364,6 +2430,8 @@ private fun MinimalEngineSettingsSection(
                         Text(app.packageName, color = Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+            }
+            }
             }
         }
     }
@@ -2418,6 +2486,7 @@ private fun MinimalArrowGlyph(fill: Float, modifier: Modifier = Modifier, tint: 
 @Composable
 private fun MinimalHomeScreen(
     s: Strings, connected: Boolean, server: ServerConfig?, protocol: TunnelProtocol,
+    engineKey: String, onEngineChange: (String) -> Unit,
     onProtocolChange: (TunnelProtocol) -> Unit, message: String,
     download: Double, upload: Double, received: Long, sent: Long,
     onToggle: () -> Unit, onChooseServer: () -> Unit
@@ -2496,6 +2565,14 @@ private fun MinimalHomeScreen(
                         Text(label, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (active) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
+                Surface(
+                    modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange("V2RAY") },
+                    color = if (engineKey == "V2RAY") Color(0xFF22D3EE).copy(alpha = 0.16f) else Color.Transparent,
+                    shape = RoundedCornerShape(12.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") Color(0xFF22D3EE) else Color(0xFF38383D))
+                ) {
+                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                }
             }
             Spacer(Modifier.height(7.dp))
             Text(s.protocolHint, color = Color(0xFF9AA0B4), fontSize = 10.sp, lineHeight = 14.sp)
@@ -2529,7 +2606,6 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
                     MinimalArrowGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp), tint = Color.White)
                 }
             }
-            MinimalNavItem(s.navImport, Icons.Default.Add, tab == Tab.IMPORT) { onTab(Tab.IMPORT) }
             MinimalNavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS) { onTab(Tab.SETTINGS) }
         }
     }
@@ -2739,7 +2815,6 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
         ) {
             NavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME) { onTab(Tab.HOME) }
             NavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS) { onTab(Tab.SERVERS) }
-            NavItem(s.navImport, Icons.Default.Add, tab == Tab.IMPORT) { onTab(Tab.IMPORT) }
             NavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS) { onTab(Tab.SETTINGS) }
         }
     }
