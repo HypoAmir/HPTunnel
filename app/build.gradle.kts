@@ -91,7 +91,7 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     // Xray-core Android binding (built from the pinned official libXray source in CI).
-    implementation(files("libs/libXray.aar"))
+    implementation(files("libs/libxray.aar"))
 
     // Standard WireGuard userspace tunnel
     implementation("com.wireguard.android:tunnel:1.0.20250531")
