@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != V2RayVpnService.ACTION_STATUS) return
             val connected = intent.getBooleanExtra(V2RayVpnService.EXTRA_CONNECTED, false)
-            getSharedPreferences("hptunnel_v2ray_state", MODE_PRIVATE).edit().putBoolean("connected", connected).apply()
+            getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit().putBoolean("connected", connected).apply()
             val error = intent.getStringExtra(V2RayVpnService.EXTRA_ERROR)
             val callback = pendingV2RayCallback
             pendingV2RayCallback = null
