@@ -2091,7 +2091,8 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
                     .background(
                         Brush.verticalGradient(
                             listOf(Color(0x55FFFFFF), Color(0x15FFFFFF))
-                        )                    )
+                        )
+                    )
             )
         }
         Row(
