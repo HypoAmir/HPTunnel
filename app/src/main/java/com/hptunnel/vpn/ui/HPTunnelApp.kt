@@ -234,6 +234,7 @@ private val LocalGlassIntensity = staticCompositionLocalOf { 0.72f }
 private val LocalMinimalDesign = staticCompositionLocalOf { false }
 private val LocalDarkGlass = staticCompositionLocalOf { false }
 private val LocalDarkGlassMotion = staticCompositionLocalOf { 0.82f }
+private val LocalDarkGlassGloss = staticCompositionLocalOf { 0.68f }
 
 private enum class Tab { HOME, SERVERS, IMPORT, SETTINGS }
 
@@ -678,6 +679,7 @@ fun HPTunnelApp() {
     var visualTheme by remember { mutableStateOf(themePrefs.getString("visual_theme", "minimal") ?: "minimal") }
     val darkGlassMode = visualTheme == "dark_glass"
     var darkGlassMotionLevel by remember { mutableStateOf(themePrefs.getInt("dark_glass_motion", 82).coerceIn(0, 100) / 100f) }
+    var darkGlassGloss by remember { mutableStateOf(themePrefs.getInt("dark_glass_gloss", 68).coerceIn(0, 100) / 100f) }
     LaunchedEffect(Unit) { themePrefs.edit().putString("design_mode", "minimal").apply() }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var customPrimaryHex by remember { mutableStateOf(themePrefs.getString("custom_primary", "#2196F3") ?: "#2196F3") }
@@ -857,7 +859,8 @@ fun HPTunnelApp() {
         LocalGlassIntensity provides if (designMode) 0.12f else glassIntensity,
         LocalMinimalDesign provides designMode,
         LocalDarkGlass provides darkGlassMode,
-        LocalDarkGlassMotion provides darkGlassMotionLevel
+        LocalDarkGlassMotion provides darkGlassMotionLevel,
+        LocalDarkGlassGloss provides darkGlassGloss
     ) {
         Box(Modifier.fillMaxSize()) {
         // Main app content. The floating capsule keeps its translucent glass finish.
@@ -1251,6 +1254,8 @@ fun HPTunnelApp() {
                                     onVisualTheme = { value -> visualTheme = value; themePrefs.edit().putString("visual_theme", value).apply() },
                                     darkGlassMotionLevel = darkGlassMotionLevel,
                                     onDarkGlassMotionLevel = { value -> darkGlassMotionLevel = value.coerceIn(0f, 1f); themePrefs.edit().putInt("dark_glass_motion", (darkGlassMotionLevel * 100).toInt()).apply() },
+                                    darkGlassGloss = darkGlassGloss,
+                                    onDarkGlassGloss = { value -> darkGlassGloss = value.coerceIn(0f, 1f); themePrefs.edit().putInt("dark_glass_gloss", (darkGlassGloss * 100).toInt()).apply() },
                                     protocolChoice = protocolChoice,
                                     settingsEngineKey = settingsEngineKey,
                                     onSettingsEngineChange = { key ->
@@ -2043,6 +2048,8 @@ private fun SettingsScreen(
     onVisualTheme: (String) -> Unit,
     darkGlassMotionLevel: Float,
     onDarkGlassMotionLevel: (Float) -> Unit,
+    darkGlassGloss: Float,
+    onDarkGlassGloss: (Float) -> Unit,
     protocolChoice: TunnelProtocol,
     settingsEngineKey: String,
     onSettingsEngineChange: (String) -> Unit,
@@ -2080,9 +2087,19 @@ private fun SettingsScreen(
         if (visualTheme == "dark_glass") {
             Spacer(Modifier.height(12.dp))
             GlassCard(Modifier.fillMaxWidth()) {
-                Text(if (language == "فارسی") "میزان انیمیشن و افکت‌ها" else "MOTION & EFFECT INTENSITY", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (language == "فارسی") "میزان براقیت شیشه" else "GLASS GLOSSINESS", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(5.dp))
-                Text(if (language == "فارسی") "شدت حرکت ذرات، نورهای محیطی و جلوه‌های بصری Dark Glass را تنظیم کن." else "Tune ambient particles, light movement and visual effects.", color = Muted, fontSize = 12.sp)
+                Text(if (language == "فارسی") "از شیشه مات و کم‌انعکاس تا سطح براق با هایلایت‌های درخشان." else "From soft frosted glass to glossy surfaces with bright reflections.", color = Muted, fontSize = 12.sp)
+                Slider(value = darkGlassGloss, onValueChange = onDarkGlassGloss, valueRange = 0f..1f, colors = SliderDefaults.colors(thumbColor = LocalPalette.current.accentBright, activeTrackColor = LocalPalette.current.accent, inactiveTrackColor = GlassBorder))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (language == "فارسی") "مات" else "MATTE", color = Muted, fontSize = 10.sp)
+                    Text("${(darkGlassGloss * 100).toInt()}%", color = LocalPalette.current.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(if (language == "فارسی") "براق" else "GLOSSY", color = Muted, fontSize = 10.sp)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(if (language == "فارسی") "شدت انیمیشن و افکت‌ها" else "MOTION & EFFECT INTENSITY", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(5.dp))
+                Text(if (language == "فارسی") "سرعت حرکت نورها و جلوه‌های محیطی را تنظیم کن." else "Tune ambient light movement and visual effects.", color = Muted, fontSize = 12.sp)
                 Slider(value = darkGlassMotionLevel, onValueChange = onDarkGlassMotionLevel, valueRange = 0.15f..1f, colors = SliderDefaults.colors(thumbColor = LocalPalette.current.accentBright, activeTrackColor = LocalPalette.current.accent, inactiveTrackColor = GlassBorder))
                 Text("${(darkGlassMotionLevel * 100).toInt()}%", color = LocalPalette.current.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
             }
@@ -2840,15 +2857,40 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
     Box(
         modifier.clip(shape).then(
             when {
-                darkGlass -> Modifier.background(Brush.linearGradient(listOf(Color(0xD91B3048), Color(0xB8091424), Color(0xD9162940)))).border(1.2.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.72f), Color.White.copy(alpha = 0.16f), accent.copy(alpha = 0.30f))), shape)
+                darkGlass -> {
+                    val gloss = LocalDarkGlassGloss.current.coerceIn(0f, 1f)
+                    Modifier
+                        .background(Brush.linearGradient(listOf(
+                            Color(0xFF1B3048).copy(alpha = 0.72f + 0.20f * gloss),
+                            Color(0xFF091424).copy(alpha = 0.84f + 0.12f * gloss),
+                            Color(0xFF162940).copy(alpha = 0.72f + 0.20f * gloss)
+                        )))
+                        .border((0.8f + 0.8f * gloss).dp, Brush.linearGradient(listOf(
+                            Color.White.copy(alpha = 0.18f + 0.62f * gloss),
+                            accent.copy(alpha = 0.16f + 0.34f * gloss),
+                            Color.White.copy(alpha = 0.10f + 0.42f * gloss)
+                        )), shape)
+                }
                 minimal -> Modifier.background(Color(0xFF1A1A1B)).border(1.dp, Color(0xFF2E2E32), shape)
                 else -> Modifier.background(Brush.linearGradient(listOf(tokens.cardTop, tokens.cardBottom, accent.copy(alpha = 0.10f)))).border(tokens.cardBorderWidth, tokens.cardBorder, shape)
             }
         )
     ) {
         if (darkGlass) {
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.105f), Color.Transparent, accent.copy(alpha = 0.055f)))))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.38f), Color.Transparent))))
+            val gloss = LocalDarkGlassGloss.current.coerceIn(0f, 1f)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                Color.White.copy(alpha = 0.025f + 0.19f * gloss),
+                Color.White.copy(alpha = 0.008f + 0.035f * gloss),
+                Color.Transparent,
+                accent.copy(alpha = 0.025f + 0.075f * gloss)
+            ))))
+            Box(Modifier.fillMaxWidth().height((0.5f + 1.2f * gloss).dp).background(Brush.horizontalGradient(listOf(
+                Color.Transparent, Color.White.copy(alpha = 0.10f + 0.58f * gloss), Color.Transparent
+            ))))
+            if (gloss > 0.05f) {
+                Box(Modifier.fillMaxWidth(0.72f).height((10f + 18f * gloss).dp)
+                    .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.025f + 0.11f * gloss), Color.Transparent))))
+            }
         }
         if (!minimal) {
             if (style == GlassStyle.GLASSY) {
