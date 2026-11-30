@@ -16,12 +16,25 @@ data class V2RayProfile(
     val sourceUrl: String? = null
 )
 
+data class V2RaySubscription(
+    val id: String,
+    val name: String,
+    val url: String,
+    val info: SubscriptionInfo
+)
+
 data class SubscriptionInfo(
     val uploadBytes: Long? = null,
     val downloadBytes: Long? = null,
     val totalBytes: Long? = null,
     val expireEpochSeconds: Long? = null
 ) {
+    val usedBytes: Long
+        get() = ((uploadBytes ?: 0L) + (downloadBytes ?: 0L)).coerceAtLeast(0L)
+    val usedFraction: Float?
+        get() = totalBytes?.takeIf { it > 0L }?.let { (usedBytes.toDouble() / it).toFloat().coerceIn(0f, 1f) }
+    val isUnlimited: Boolean
+        get() = totalBytes == 0L
     val remainingBytes: Long?
         get() = totalBytes?.let { (it - (uploadBytes ?: 0L) - (downloadBytes ?: 0L)).coerceAtLeast(0L) }
     val remainingFraction: Float?
