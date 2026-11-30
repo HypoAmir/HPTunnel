@@ -61,6 +61,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -955,7 +956,29 @@ fun HPTunnelApp() {
                     val scrollState = rememberScrollState()
                     LaunchedEffect(tab) { scrollState.scrollTo(0) }
 
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // A single-layer page entrance: smooth visual feedback without
+                    // keeping the previous screen alive like AnimatedContent does.
+                    val pageEntrance = remember { Animatable(1f) }
+                    LaunchedEffect(tab) {
+                        pageEntrance.snapTo(0.965f)
+                        pageEntrance.animateTo(
+                            1f,
+                            animationSpec = tween(190, easing = FastOutSlowInEasing)
+                        )
+                    }
+
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = pageEntrance.value
+                                translationY = (1f - pageEntrance.value) * 10.dp.toPx()
+                                val scale = 0.992f + pageEntrance.value * 0.008f
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                    ) {
                         Column(
                             Modifier
                                 .fillMaxSize()
