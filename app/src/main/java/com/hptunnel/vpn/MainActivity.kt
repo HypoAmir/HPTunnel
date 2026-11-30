@@ -188,6 +188,14 @@ class MainActivity : ComponentActivity() {
         }
     }
     fun readTunnelStats(callback: (Result<TunnelStats>) -> Unit) = wireGuard.readStats(callback)
+    fun readV2RayStats(callback: (Result<TunnelStats>) -> Unit) {
+        val prefs = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
+        callback(Result.success(TunnelStats(
+            prefs.getLong("v2ray_rx_bytes", 0L),
+            prefs.getLong("v2ray_tx_bytes", 0L),
+            null
+        )))
+    }
     fun runProfileComparison(profiles: List<StoredProfile>, restoreConfig: String, callback: (Result<ProfileComparisonReport>) -> Unit) {
         CoroutineScope(Dispatchers.IO).launch {
             val result = runCatching {
