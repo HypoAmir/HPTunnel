@@ -855,6 +855,7 @@ fun HPTunnelApp() {
                             }
                         }
                     }
+                    }
 
                     Spacer(Modifier.height(6.dp))
 
