@@ -586,7 +586,7 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
     val wave = rememberInfiniteTransition(label = "subscription-water-wave")
     val phase by wave.animateFloat(0f, (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart), label = "subscription-wave-phase")
-    Box(Modifier.size(94.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(94.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val circle = Path().apply { addOval(Rect(0f, 0f, size.width, size.height)) }
             clipPath(circle) {
