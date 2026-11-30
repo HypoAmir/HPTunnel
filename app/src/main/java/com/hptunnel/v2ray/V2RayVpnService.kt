@@ -107,6 +107,14 @@ class V2RayVpnService : VpnService() {
             JSONObject(raw)
         } else if (raw.trimStart().startsWith("vmess://")) {
             JSONObject().put("outbounds", JSONArray().put(buildLegacyVmessOutbound(raw.trim())))
+        } else if (raw.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.all { it.startsWith("vless://", true) }) {
+            // Build VLESS outbounds ourselves so transport/security query parameters are
+            // not lost or normalized differently by subscription converters.
+            val links = raw.lineSequence().map { it.trim() }
+                .filter { it.startsWith("vless://", true) }
+            JSONObject().put("outbounds", JSONArray().apply {
+                links.forEachIndexed { index, link -> put(buildVlessOutbound(link, index)) }
+            })
         } else {
             val response = invoke(loadLibXray(), "convertShareLinksToXrayJson", JSONObject().put("text", raw))
             check(response.optBoolean("success")) { response.optString("error", "Could not parse V2Ray links.") }
@@ -125,6 +133,119 @@ class V2RayVpnService : VpnService() {
         root.put("dns", JSONObject().put("servers", JSONArray().apply { dnsServers.forEach { put(it) } }))
         root.put("env", (root.optJSONObject("env") ?: JSONObject()).put("xray.tun.fd", fd.toString()))
         return root.toString()
+    }
+
+    /**
+     * Convert a VLESS share URI to an Xray outbound. Supports TCP, WebSocket, gRPC,
+     * HTTPUpgrade and XHTTP transports, with none/TLS/REALITY security.
+     */
+    private fun buildVlessOutbound(link: String, index: Int): JSONObject {
+        val uri = java.net.URI(link)
+        val address = uri.host?.takeIf { it.isNotBlank() }
+            ?: error("VLESS link #${index + 1} has an invalid server address.")
+        val port = uri.port.takeIf { it in 1..65535 }
+            ?: error("VLESS link #${index + 1} has an invalid server port.")
+        val uuid = uri.rawUserInfo?.substringBefore(':')?.takeIf { it.isNotBlank() }
+            ?: error("VLESS link #${index + 1} has no UUID.")
+        fun decode(value: String): String = java.net.URLDecoder.decode(
+            value.replace("+", "%2B"), StandardCharsets.UTF_8.name()
+        )
+        val params = linkedMapOf<String, String>()
+        uri.rawQuery.orEmpty().split('&').filter { it.isNotBlank() }.forEach { pair ->
+            val key = decode(pair.substringBefore('=')).lowercase()
+            val value = decode(pair.substringAfter('=', ""))
+            params[key] = value
+        }
+        fun param(vararg keys: String): String =
+            keys.firstNotNullOfOrNull { key -> params[key.lowercase()]?.takeIf { it.isNotBlank() } }.orEmpty()
+
+        val network = when (param("type", "network").lowercase().ifBlank { "tcp" }) {
+            "splithttp" -> "xhttp"
+            "http" -> "http"
+            "tcp", "ws", "grpc", "httpupgrade", "xhttp" -> param("type", "network").lowercase().ifBlank { "tcp" }
+            else -> error("Unsupported VLESS transport: ${param("type", "network")}")
+        }
+        val security = param("security").lowercase().ifBlank { "none" }
+        require(security in setOf("none", "tls", "reality")) {
+            "Unsupported VLESS security: $security"
+        }
+
+        val user = JSONObject()
+            .put("id", uuid)
+            .put("encryption", param("encryption").ifBlank { "none" })
+        param("flow").takeIf { it.isNotBlank() }?.let { user.put("flow", it) }
+        param("packetencoding").takeIf { it.isNotBlank() }?.let { user.put("packetEncoding", it) }
+
+        val stream = JSONObject().put("network", network).put("security", security)
+        val host = param("host", "authority")
+        val path = param("path").ifBlank { "/" }
+        when (network) {
+            "ws" -> {
+                val headers = JSONObject()
+                if (host.isNotBlank()) headers.put("Host", host)
+                stream.put("wsSettings", JSONObject().put("path", path).put("headers", headers))
+            }
+            "grpc" -> stream.put("grpcSettings", JSONObject()
+                .put("serviceName", param("servicename", "service_name", "path"))
+                .put("authority", param("authority", "host"))
+                .put("multiMode", param("mode").equals("multi", true)))
+            "httpupgrade" -> stream.put("httpupgradeSettings", JSONObject()
+                .put("path", path).put("host", host))
+            "xhttp" -> stream.put("xhttpSettings", JSONObject()
+                .put("path", path).put("host", host)
+                .put("mode", param("mode").ifBlank { "auto" }))
+            "http" -> stream.put("httpSettings", JSONObject()
+                .put("path", path)
+                .put("host", JSONArray().apply { if (host.isNotBlank()) put(host) }))
+            "tcp" -> {
+                val headerType = param("headerType", "headertype").ifBlank { "none" }
+                if (!headerType.equals("none", true)) {
+                    val headers = JSONObject()
+                    if (host.isNotBlank()) headers.put("Host", JSONArray().put(host))
+                    stream.put("tcpSettings", JSONObject().put("header", JSONObject()
+                        .put("type", headerType)
+                        .put("request", JSONObject()
+                            .put("path", JSONArray().put(path))
+                            .put("headers", headers))))
+                }
+            }
+        }
+
+        val serverName = param("sni", "servername", "serverName").ifBlank { address }
+        val fingerprint = param("fp", "fingerprint").ifBlank { "chrome" }
+        val alpn = param("alpn").split(',').map { it.trim() }.filter { it.isNotBlank() }
+        when (security) {
+            "tls" -> {
+                val tls = JSONObject().put("serverName", serverName)
+                    .put("fingerprint", fingerprint)
+                    .put("allowInsecure", param("allowinsecure", "insecure") in setOf("1", "true"))
+                if (alpn.isNotEmpty()) tls.put("alpn", JSONArray(alpn))
+                param("echconfiglist", "ech").takeIf { it.isNotBlank() }?.let { tls.put("echConfigList", it) }
+                stream.put("tlsSettings", tls)
+            }
+            "reality" -> {
+                val reality = JSONObject()
+                    .put("serverName", serverName)
+                    .put("fingerprint", fingerprint)
+                    .put("publicKey", param("pbk", "publickey"))
+                    .put("shortId", param("sid", "shortid"))
+                    .put("spiderX", param("spx", "spiderx").ifBlank { "/" })
+                require(reality.optString("publicKey").isNotBlank()) {
+                    "VLESS REALITY link is missing its public key (pbk)."
+                }
+                if (alpn.isNotEmpty()) reality.put("alpn", JSONArray(alpn))
+                stream.put("realitySettings", reality)
+            }
+        }
+
+        return JSONObject()
+            .put("tag", if (index == 0) "proxy" else "proxy-$index")
+            .put("protocol", "vless")
+            .put("settings", JSONObject().put("vnext", JSONArray().put(
+                JSONObject().put("address", address).put("port", port)
+                    .put("users", JSONArray().put(user))
+            )))
+            .put("streamSettings", stream)
     }
 
     private fun buildLegacyVmessOutbound(link: String): JSONObject {
