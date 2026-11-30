@@ -38,6 +38,7 @@ import android.provider.OpenableColumns
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.hptunnel.vpn.MainActivity
@@ -112,6 +113,8 @@ data class AppPalette(
     val accentBright: Color,
     val accentDeep: Color
 )
+
+private val MinimalPalette = AppPalette("minimal", Color(0xFF22D3EE), Color(0xFF67E8F9), Color(0xFF4A9AF8))
 
 private val ThemePresets = listOf(
     AppPalette("ice", Color(0xFFA9D7F5), Color(0xFFC8E8FF), Color(0xFF5BA8D9)),
@@ -209,6 +212,7 @@ private fun Color.compositeOverDark(dark: Color): Color {
 
 private val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.MATTE }
 private val LocalGlassIntensity = staticCompositionLocalOf { 0.72f }
+private val LocalMinimalDesign = staticCompositionLocalOf { false }
 
 private enum class Tab { HOME, SERVERS, IMPORT, SETTINGS }
 
@@ -628,6 +632,8 @@ fun HPTunnelApp() {
     var connectionMessage by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("English") }
     val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
+    var designMode by remember { mutableStateOf(themePrefs.getString("design_mode", "original") == "minimal") }
+    var designSwitchLoading by remember { mutableStateOf(false) }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var glassStyle by remember {
         mutableStateOf(
@@ -637,7 +643,7 @@ fun HPTunnelApp() {
     var glassIntensity by remember {
         mutableStateOf(themePrefs.getInt("glass_intensity", 72).coerceIn(0, 100) / 100f)
     }
-    val palette = ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
+    val palette = if (designMode) MinimalPalette else (ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first())
     var diagnostics by remember { mutableStateOf<DiagnosticsResult?>(null) }
     var diagnosticsRunning by remember { mutableStateOf(false) }
     var diagnosticsMessage by remember { mutableStateOf("") }
@@ -649,6 +655,44 @@ fun HPTunnelApp() {
 
     val s = stringsFor(language)
     val isRtl = language == "فارسی"
+    val designScope = rememberCoroutineScope()
+    val switchDesign: (Boolean) -> Unit = { target ->
+        if (target != designMode && !designSwitchLoading) {
+            designScope.launch {
+                designSwitchLoading = true
+                delay(950)
+                themePrefs.edit().putString("design_mode", if (target) "minimal" else "original").apply()
+                designMode = target
+                tab = Tab.HOME
+                designSwitchLoading = false
+            }
+        }
+    }
+    val toggleConnection: () -> Unit = {
+        if (connected) {
+            activity?.disconnectWireGuard { result ->
+                result.onSuccess {
+                    connected = false
+                    connectionMessage = s.disconnected
+                }.onFailure {
+                    connectionMessage = it.message ?: s.disconnectFailed
+                }
+            }
+        } else if (importedConfig.isBlank()) {
+            connectionMessage = s.needConfig
+        } else {
+            connectionMessage = s.requestingPermission
+            activity?.connectWireGuard(importedConfig, protocolChoice) { result ->
+                result.onSuccess {
+                    connected = true
+                    connectionMessage = s.tunnelUp
+                }.onFailure { err ->
+                    connected = false
+                    connectionMessage = err.message?.takeIf { it.isNotBlank() } ?: s.connectionFailed
+                }
+            }
+        }
+    }
 
     // Seed messages once language is known
     LaunchedEffect(language) {
@@ -725,8 +769,9 @@ fun HPTunnelApp() {
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         LocalPalette provides palette,
-        LocalGlassStyle provides glassStyle,
-        LocalGlassIntensity provides glassIntensity
+        LocalGlassStyle provides if (designMode) GlassStyle.MATTE else glassStyle,
+        LocalGlassIntensity provides if (designMode) 0.12f else glassIntensity,
+        LocalMinimalDesign provides designMode
     ) {
         Box(Modifier.fillMaxSize()) {
         // Main app content. The floating capsule keeps its translucent glass finish.
@@ -739,7 +784,8 @@ fun HPTunnelApp() {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        backgroundBrush(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
+                        if (LocalMinimalDesign.current) Brush.verticalGradient(listOf(Color(0xFF07080B), Color(0xFF07080B)))
+                        else backgroundBrush(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                     )
                     .padding(innerPadding)
             ) {
@@ -766,6 +812,7 @@ fun HPTunnelApp() {
                     // amount (2 + 6 instead of 8 + 12) and everything under the header stays where it was.
                     Spacer(Modifier.height(2.dp))
 
+                    if (!designMode) {
                     // Main app header — capsule bar styled like the bottom navigation
                     val headerTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                     val headerShape = RoundedCornerShape(50)
@@ -857,6 +904,15 @@ fun HPTunnelApp() {
                     }
                     }
 
+
+                    } else {
+                        MinimalHeader(
+                            connected = connected,
+                            connectedSeconds = connectedSeconds,
+                            onSwitchOriginal = { switchDesign(false) }
+                        )
+                    }
+
                     Spacer(Modifier.height(6.dp))
 
                     val scrollState = rememberScrollState()
@@ -902,35 +958,8 @@ fun HPTunnelApp() {
                                     sent = totalTx,
                                     handshake = handshake,
                                     publicIp = publicIp,
-                                    onToggle = {
-                                        if (connected) {
-                                            activity?.disconnectWireGuard { result ->
-                                                result.onSuccess {
-                                                    connected = false
-                                                    connectionMessage = s.disconnected
-                                                }.onFailure {
-                                                    connectionMessage = it.message ?: s.disconnectFailed
-                                                }
-                                            }
-                                        } else if (importedConfig.isBlank()) {
-                                            connectionMessage = s.needConfig
-                                        } else {
-                                            connectionMessage = s.requestingPermission
-                                            activity?.connectWireGuard(importedConfig, protocolChoice) { result ->
-                                                result.onSuccess {
-                                                    connected = true
-                                                    connectionMessage = s.tunnelUp
-                                                }.onFailure { err ->
-                                                    connected = false
-                                                    val msg = err.message.orEmpty()
-                                                    connectionMessage = when {
-                                                        msg.isNotBlank() -> msg
-                                                        else -> s.connectionFailed
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    },
+                                    onToggle = toggleConnection,
+                                    onSettings = { tab = Tab.SETTINGS },
                                     onChooseServer = { tab = Tab.SERVERS },
                                     onCheckIp = {
                                         activity?.fetchPublicIp {
@@ -1070,7 +1099,9 @@ fun HPTunnelApp() {
                                     onGlassIntensity = { value ->
                                         glassIntensity = value.coerceIn(0f, 1f)
                                         themePrefs.edit().putInt("glass_intensity", (glassIntensity * 100).toInt()).apply()
-                                    }
+                                    },
+                                    designMode = designMode,
+                                    onSwitchDesign = switchDesign
                                 )
                             }
                             }
@@ -1087,7 +1118,21 @@ fun HPTunnelApp() {
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            FloatingNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it })
+            if (designMode) MinimalNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it }, onConnect = toggleConnection)
+            else FloatingNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it })
+        }
+        AnimatedVisibility(
+            visible = designSwitchLoading,
+            enter = fadeIn(animationSpec = tween(180)),
+            exit = fadeOut(animationSpec = tween(180))
+        ) {
+            Box(Modifier.fillMaxSize().background(Color(0xF207080B)), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Color(0xFF22D3EE), strokeWidth = 3.dp, modifier = Modifier.size(42.dp))
+                    Spacer(Modifier.height(18.dp))
+                    Text("Switching design…", color = Color(0xFFF4F4F8), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                }
+            }
         }
         AnimatedVisibility(
             visible = splashVisible,
@@ -1224,6 +1269,7 @@ private fun HomeScreen(
     onProtocolChange: (TunnelProtocol) -> Unit,
     onToggle: () -> Unit,
     onChooseServer: () -> Unit,
+    onSettings: () -> Unit,
     message: String,
     download: Double,
     upload: Double,
@@ -1233,6 +1279,14 @@ private fun HomeScreen(
     publicIp: String,
     onCheckIp: () -> Unit
 ) {
+    if (LocalMinimalDesign.current) {
+        MinimalHomeScreen(
+            s = s, connected = connected, server = server, message = message,
+            download = download, upload = upload, received = received, sent = sent,
+            onToggle = onToggle, onChooseServer = onChooseServer, onCheckIp = onCheckIp, onSettings = onSettings
+        )
+        return
+    }
     val boltFill by animateFloatAsState(        targetValue = if (connected) 1f else 0f,
         animationSpec = tween(durationMillis = 290, easing = FastOutSlowInEasing),
         label = "bolt-fill"
@@ -1750,7 +1804,9 @@ private fun SettingsScreen(
     glassStyle: GlassStyle,
     onGlassStyle: (GlassStyle) -> Unit,
     glassIntensity: Float,
-    onGlassIntensity: (Float) -> Unit
+    onGlassIntensity: (Float) -> Unit,
+    designMode: Boolean,
+    onSwitchDesign: (Boolean) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
         Text(s.settings, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
@@ -1964,6 +2020,27 @@ private fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text("DESIGN LANGUAGE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (designMode) "You are using Minimal. Switch back to the original HPTunnel design anytime."
+                else "Try a different interface while keeping your VPN profiles and connection engine.",
+                color = SoftWhite, fontSize = 13.sp, lineHeight = 19.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = { onSwitchDesign(!designMode) },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22D3EE), contentColor = Color(0xFF071015))
+            ) {
+                Text(if (designMode) "Switch to Original" else "Open Minimal", fontWeight = FontWeight.ExtraBold)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Shield, contentDescription = null, tint = LocalPalette.current.accent, modifier = Modifier.size(20.dp))
@@ -1987,6 +2064,134 @@ private fun SettingsScreen(
             Spacer(Modifier.height(4.dp))
             Text(s.aboutDeveloper, color = LocalPalette.current.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
+    }
+}
+
+// ─── Minimal design system ──────────────────────────────────────────────────
+@Composable
+private fun MinimalHeader(connected: Boolean, connectedSeconds: Long, onSwitchOriginal: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Minimal", color = Color(0xFFF4F4F8), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+        Spacer(Modifier.weight(1f))
+        Surface(color = Color(0xFF1F2025), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32))) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4)))
+                Spacer(Modifier.width(7.dp))
+                Text(formatDuration(connectedSeconds), color = Color(0xFFF4F4F8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        TextButton(onClick = onSwitchOriginal, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+            Text("Original", color = Color(0xFF22D3EE), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun MinimalHomeScreen(
+    s: Strings, connected: Boolean, server: ServerConfig?, message: String,
+    download: Double, upload: Double, received: Long, sent: Long,
+    onToggle: () -> Unit, onChooseServer: () -> Unit, onCheckIp: () -> Unit, onSettings: () -> Unit
+) {
+    val pulse by animateFloatAsState(targetValue = if (connected) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
+    Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(color = if (connected) Color(0xFF1C3A40) else Color(0xFF1F2025), shape = RoundedCornerShape(50)) {
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4)))
+                Spacer(Modifier.width(9.dp))
+                Text(if (connected) s.protectedStatus else s.readyToConnect, color = if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }, contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(brush = Brush.sweepGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7), Color(0xFF22D3EE))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
+                drawCircle(color = Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
+            }
+            Icon(Icons.Default.Shield, contentDescription = null, tint = if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), modifier = Modifier.size(68.dp))
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = Color(0xFF9AA0B4), fontSize = 13.sp)
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(message, color = if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
+        }
+        Spacer(Modifier.height(24.dp))
+        GlassCard(Modifier.fillMaxWidth().clickable { onChooseServer() }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF202126)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFF22D3EE), modifier = Modifier.size(25.dp))
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(server?.name ?: s.noServerSelected, color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(server?.endpoint ?: s.chooseOrImport, color = Color(0xFF9AA0B4), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text("›", color = Color(0xFF22D3EE), fontSize = 28.sp, fontWeight = FontWeight.Light)
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(s.download, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(String.format("%.1f Mbps", download), color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(s.upload, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(String.format("%.1f Mbps", upload), color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(s.total, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(formatBytes(received + sent), color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MinimalQuickTile("Radar", "Check route", Icons.Default.Speed, Modifier.weight(1f), onCheckIp)
+            MinimalQuickTile("Deploy", "Servers", Icons.Default.Storage, Modifier.weight(1f), onChooseServer)
+            MinimalQuickTile("Panel", "Settings", Icons.Default.Settings, Modifier.weight(1f), onSettings)
+        }
+    }
+}
+
+@Composable
+private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    GlassCard(modifier.clickable { onClick() }) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF1C3A40)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Color(0xFF22D3EE), modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(title, color = Color(0xFFF4F4F8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Color(0xFF9AA0B4), fontSize = 10.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun MinimalNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
+    Surface(color = Color(0xFF121214), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = Modifier.fillMaxWidth().height(76.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+            MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME) { onTab(Tab.HOME) }
+            MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS) { onTab(Tab.SERVERS) }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7)))).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Shield, contentDescription = "Connect", tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+            }
+            MinimalNavItem(s.navImport, Icons.Default.Add, tab == Tab.IMPORT) { onTab(Tab.IMPORT) }
+            MinimalNavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS) { onTab(Tab.SETTINGS) }
+        }
+    }
+}
+
+@Composable
+private fun MinimalNavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit) {
+    Column(Modifier.width(62.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, contentDescription = label, tint = if (selected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), modifier = Modifier.size(21.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = if (selected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -2061,51 +2266,29 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
     val style = LocalGlassStyle.current
     val accent = LocalPalette.current.accent
     val tokens = tokensFor(style, accent, LocalGlassIntensity.current)
+    val minimal = LocalMinimalDesign.current
+    val shape = RoundedCornerShape(if (minimal) 28.dp else tokens.corner)
     Box(
-        modifier
-            .clip(RoundedCornerShape(tokens.corner))
-            .background(
-                Brush.linearGradient(
-                    listOf(tokens.cardTop, tokens.cardBottom, accent.copy(alpha = 0.10f))
-                )
-            )
-            .border(tokens.cardBorderWidth, tokens.cardBorder, RoundedCornerShape(tokens.corner))
-    ) {
-        if (style == GlassStyle.GLASSY) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.08f + 0.32f * LocalGlassIntensity.current),
-                                accent.copy(alpha = 0.04f + 0.08f * LocalGlassIntensity.current),
-                                Color.Transparent,
-                                accent.copy(alpha = 0.05f + 0.13f * LocalGlassIntensity.current)
-                            )
-                        )
-                    )
-            )
-        } else {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(accent.copy(alpha = 0.10f), Color.Transparent)
-                        )
-                    )
-            )
-        }
-        Column(
-            Modifier.animateContentSize(
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = 650f)
-            ).padding(16.dp),
-            content = content
+        modifier.clip(shape).then(
+            if (minimal) Modifier.background(Color(0xFF1A1A1B)).border(1.dp, Color(0xFF2E2E32), shape)
+            else Modifier.background(Brush.linearGradient(listOf(tokens.cardTop, tokens.cardBottom, accent.copy(alpha = 0.10f)))).border(tokens.cardBorderWidth, tokens.cardBorder, shape)
         )
+    ) {
+        if (!minimal) {
+            if (style == GlassStyle.GLASSY) {
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
+                    Color.White.copy(alpha = 0.08f + 0.32f * LocalGlassIntensity.current),
+                    accent.copy(alpha = 0.04f + 0.08f * LocalGlassIntensity.current),
+                    Color.Transparent,
+                    accent.copy(alpha = 0.05f + 0.13f * LocalGlassIntensity.current)
+                ))))
+            } else {
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.10f), Color.Transparent))))
+            }
+        }
+        Column(Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 650f)).padding(16.dp), content = content)
     }
 }
-
 @Composable
 private fun SoftButton(
     onClick: () -> Unit,
