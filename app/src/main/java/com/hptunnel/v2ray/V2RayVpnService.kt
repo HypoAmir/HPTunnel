@@ -12,6 +12,8 @@ import androidx.core.app.NotificationCompat
 import com.hptunnel.vpn.MainActivity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Base64
+import java.nio.charset.StandardCharsets
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
 
@@ -99,6 +101,8 @@ class V2RayVpnService : VpnService() {
     private fun buildCoreConfig(raw: String, fd: Int, mtu: Int, dnsServers: List<String>): String {
         val root = if (raw.trimStart().startsWith("{")) {
             JSONObject(raw)
+        } else if (raw.trimStart().startsWith("vmess://")) {
+            JSONObject().put("outbounds", JSONArray().put(buildLegacyVmessOutbound(raw.trim())))
         } else {
             val response = invoke(loadLibXray(), "convertShareLinksToXrayJson", JSONObject().put("text", raw))
             check(response.optBoolean("success")) { response.optString("error", "Could not parse V2Ray links.") }
@@ -116,6 +120,74 @@ class V2RayVpnService : VpnService() {
         root.put("dns", JSONObject().put("servers", JSONArray().apply { dnsServers.forEach { put(it) } }))
         root.put("env", (root.optJSONObject("env") ?: JSONObject()).put("xray.tun.fd", fd.toString()))
         return root.toString()
+    }
+
+    private fun buildLegacyVmessOutbound(link: String): JSONObject {
+        val encoded = link.substringAfter("://").substringBefore('#').trim()
+        val compact = encoded.replace("\\s".toRegex(), "")
+        val bytes = runCatching { Base64.getDecoder().decode(compact) }
+            .getOrElse { Base64.getUrlDecoder().decode(compact) }
+        val node = JSONObject(String(bytes, StandardCharsets.UTF_8))
+        val address = node.optString("add").trim()
+        val port = node.optString("port").toIntOrNull()
+        val id = node.optString("id").trim()
+        require(address.isNotBlank() && port in 1..65535 && id.isNotBlank()) { "VMess link is missing server, port, or UUID." }
+
+        val user = JSONObject()
+            .put("id", id)
+            .put("alterId", node.optString("aid").toIntOrNull() ?: 0)
+            .put("security", node.optString("scy").ifBlank { "auto" })
+        val outbound = JSONObject()
+            .put("tag", "proxy")
+            .put("protocol", "vmess")
+            .put("settings", JSONObject().put("vnext", JSONArray().put(
+                JSONObject().put("address", address).put("port", port).put("users", JSONArray().put(user))
+            )))
+
+        val network = node.optString("net").ifBlank { "tcp" }.lowercase()
+        val stream = JSONObject().put("network", network)
+        val host = node.optString("host").trim()
+        val path = node.optString("path").ifBlank { "/" }
+        when (network) {
+            "ws" -> {
+                val headers = JSONObject()
+                if (host.isNotBlank()) headers.put("Host", host)
+                stream.put("wsSettings", JSONObject().put("path", path).put("headers", headers))
+            }
+            "grpc" -> stream.put("grpcSettings", JSONObject()
+                .put("serviceName", node.optString("path"))
+                .put("multiMode", node.optString("type").equals("multi", true)))
+            "h2", "http" -> {
+                val hosts = JSONArray()
+                if (host.isNotBlank()) hosts.put(host)
+                stream.put("network", "http")
+                    .put("httpSettings", JSONObject().put("path", path).put("host", hosts))
+            }
+            "tcp" -> {
+                val headerType = node.optString("type").ifBlank { "none" }
+                if (!headerType.equals("none", true)) {
+                    val requestHeaders = JSONObject()
+                    if (host.isNotBlank()) requestHeaders.put("Host", JSONArray().put(host))
+                    stream.put("tcpSettings", JSONObject().put("header", JSONObject()
+                        .put("type", headerType)
+                        .put("request", JSONObject().put("path", JSONArray().put(path)).put("headers", requestHeaders))))
+                }
+            }
+        }
+
+        val tls = node.optString("tls").equals("tls", true)
+        if (tls) {
+            val tlsSettings = JSONObject()
+                .put("serverName", node.optString("sni").ifBlank { host.ifBlank { address } })
+                .put("allowInsecure", node.optBoolean("allowInsecure", false))
+            val fingerprint = node.optString("fp")
+            if (fingerprint.isNotBlank()) tlsSettings.put("fingerprint", fingerprint)
+            val alpn = node.optString("alpn").split(',').map { it.trim() }.filter { it.isNotBlank() }
+            if (alpn.isNotEmpty()) tlsSettings.put("alpn", JSONArray(alpn))
+            stream.put("security", "tls").put("tlsSettings", tlsSettings)
+        }
+        outbound.put("streamSettings", stream)
+        return outbound
     }
 
     private fun loadLibXray(): Class<*> {
