@@ -30,6 +30,18 @@ jobs:
         run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'platform-tools' 'ndk;27.0.12077973' 'cmake;3.22.1'
       - name: Prepare official AmneziaWG 3.1 source
         run: bash scripts/prepare-awg31.sh
+      - name: Build official Xray libXray Android binding
+        env:
+          LIBXRAY_ANDROID_API: '26'
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: |
+          git clone --depth 1 --branch v26.11.9 https://github.com/XTLS/libXray.git /tmp/libXray
+          cd /tmp/libXray
+          python3 build/main.py android
+          mkdir -p "$GITHUB_WORKSPACE/app/libs"
+          AAR="$(find /tmp/libXray -name 'libXray.aar' -type f -print -quit)"
+          test -n "$AAR"
+          cp "$AAR" "$GITHUB_WORKSPACE/app/libs/libxray.aar"
       - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
         with:
