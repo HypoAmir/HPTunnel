@@ -1003,7 +1003,8 @@ fun HPTunnelApp() {
                                             it.onSuccess { ip -> publicIp = ip }
                                                 .onFailure { publicIp = s.checkFailed }
                                         }
-                                    }
+                                    },
+                                    onSwitchMinimal = { switchDesign(true) }
                                 )
 
                                 Tab.SERVERS -> ServersScreen(
@@ -1322,7 +1323,8 @@ private fun HomeScreen(
     sent: Long,
     handshake: String,
     publicIp: String,
-    onCheckIp: () -> Unit
+    onCheckIp: () -> Unit,
+    onSwitchMinimal: () -> Unit
 ) {
     if (LocalMinimalDesign.current) {
         MinimalHomeScreen(
@@ -1550,6 +1552,22 @@ private fun HomeScreen(
             fontSize = 11.sp,
             textAlign = TextAlign.Center
         )
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = onSwitchMinimal,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF22D3EE),
+                contentColor = Color(0xFF071015)
+            )
+        ) {
+            Text(
+                if (LocalMinimalDesign.current) "Switch design" else "Open Minimal",
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp
+            )
+        }
     }
 }
 
@@ -1906,15 +1924,15 @@ private fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        if (designMode) {
-            MinimalEngineSettingsSection(
-                protocol = protocolChoice,
-                onProtocolChange = onProtocolChange,
-                prefs = enginePrefs,
-                installedApps = installedApps,
-                language = language
-            )
-        } else {
+        MinimalEngineSettingsSection(
+            protocol = protocolChoice,
+            onProtocolChange = onProtocolChange,
+            prefs = enginePrefs,
+            installedApps = installedApps,
+            language = language
+        )
+
+        if (!designMode) {
         GlassCard {
             Text(s.glassStyle, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -2080,7 +2098,7 @@ private fun SettingsScreen(
 
         }
 
-        GlassCard(Modifier.fillMaxWidth()) {
+        if (designMode) GlassCard(Modifier.fillMaxWidth()) {
             Text("DESIGN LANGUAGE", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
             Text(
