@@ -15,7 +15,7 @@ else
     https://github.com/amnezia-vpn/amneziawg-android.git "$DEST"
 fi
 
-printf '\n# Validate PersistentKeepalive values while retaining single values and ranges.
+# Validate PersistentKeepalive values while retaining single values and ranges.
 PEER_FILE="$DEST/tunnel/src/main/java/org/amnezia/awg/config/Peer.java"
 python3 - "$PEER_FILE" <<'PY'
 from pathlib import Path
@@ -71,5 +71,5 @@ if old not in s:
 p.write_text(s.replace(old, "this is not a valid attribute", 1))
 PY
 
-AmneziaWG source ready: %s (%s)\n' "$DEST" "$TAG"
+printf '\nAmneziaWG source ready: %s (%s)\n' "$DEST" "$TAG"
 printf 'Next: ./gradlew :app:assembleDebug\n'
