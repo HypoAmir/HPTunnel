@@ -2167,36 +2167,33 @@ private fun SoftButton(
 @Composable
 private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
     val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
-    // A true floating capsule with a translucent material surface.
-    // The reduced fill lets the scrolling screen remain visible through the bar.
     val barShape = RoundedCornerShape(50)
     Box(
         Modifier
             .fillMaxWidth(0.92f)
             .heightIn(min = 66.dp)
             .clip(barShape)
+            // Opaque deep navy surface intentionally masks scrolling text behind the nav.
             .background(
-                Brush.linearGradient(
+                Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.16f + 0.08f * LocalGlassIntensity.current else 0.10f),
-                        LocalPalette.current.accent.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.11f + 0.08f * LocalGlassIntensity.current else 0.12f),
-                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.045f else 0.035f)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(900f, 180f)
+                        Color(0xF21A2636),
+                        Color(0xF50D1726),
+                        Color(0xF7101D2D)
+                    )
                 )
             )
-            .border(1.25.dp, tokens.navBorder, barShape)
+            .border(1.25.dp, tokens.navBorder.copy(alpha = 0.72f), barShape)
     ) {
-        // Soft moving-content-friendly glass sheen; keep icons and labels crisp.
+        // Restrained glass highlight on top of the dark, text-blocking surface.
         Box(
             Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.13f),
-                            LocalPalette.current.accent.copy(alpha = 0.045f),
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            LocalPalette.current.accent.copy(alpha = 0.035f),
                             Color.Transparent
                         )
                     )
@@ -2216,6 +2213,7 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
         }
     }
 }
+
 @Composable
 private fun NavItem(
     label: String,
