@@ -1544,9 +1544,9 @@ private fun HomeScreen(
                     TunnelProtocol.WIREGUARD to s.protocolWg,
                     TunnelProtocol.AMNEZIAWG to s.protocolAwg
                 ).forEach { (value, label) ->
-                    val active = protocol == value
+                    val active = protocol == value && engineKey != "V2RAY"
                     Surface(
-                        modifier = Modifier.weight(1f).clickable(enabled = !connected) { onProtocolChange(value) },
+                        modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange(value.name); onProtocolChange(value) },
                         color = if (active) LocalPalette.current.accent.copy(alpha = 0.24f) else Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, if (active) LocalPalette.current.accent else GlassBorder)
