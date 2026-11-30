@@ -29,6 +29,59 @@ if (-not (Test-Path $TunnelBuild)) {
     throw "The upstream checkout is incomplete: $TunnelBuild was not found. Delete vendor/amneziawg-android and run this script again."
 }
 
+
+# Apply the same parser validation and corrected syntax fixture used by CI.
+$PeerFile = Join-Path $Dest 'tunnel/src/main/java/org/amnezia/awg/config/Peer.java'
+$PeerSource = [System.IO.File]::ReadAllText($PeerFile)
+$OldParser = @'
+            final String trimmed = persistentKeepalive.trim();
+            if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("off")) {
+                this.persistentKeepalive = Optional.empty();
+            } else {
+                this.persistentKeepalive = Optional.of(trimmed);
+            }
+            return this;
+'@
+$NewParser = @'
+            final String trimmed = persistentKeepalive.trim();
+            if (trimmed.isEmpty() || trimmed.equalsIgnoreCase("off")) {
+                this.persistentKeepalive = Optional.empty();
+            } else {
+                try {
+                    final String[] bounds = trimmed.split("-", -1);
+                    if (bounds.length > 2)
+                        throw new NumberFormatException("Invalid keepalive range");
+                    for (final String bound : bounds) {
+                        final int value = Integer.parseInt(bound);
+                        if (value < 0)
+                            throw new NumberFormatException("Negative keepalive value");
+                    }
+                    if (bounds.length == 2 &&
+                            Integer.parseInt(bounds[0]) > Integer.parseInt(bounds[1]))
+                        throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
+                                Reason.INVALID_VALUE, trimmed);
+                } catch (final NumberFormatException e) {
+                    throw new BadConfigException(Section.PEER, Location.PERSISTENT_KEEPALIVE,
+                            trimmed, e);
+                }
+                this.persistentKeepalive = Optional.of(trimmed);
+            }
+            return this;
+'@
+if (-not $PeerSource.Contains($OldParser)) {
+    throw 'Expected PersistentKeepalive parser block was not found; refusing to patch unknown upstream source.'
+}
+$PeerSource = $PeerSource.Replace($OldParser, $NewParser)
+[System.IO.File]::WriteAllText($PeerFile, $PeerSource)
+
+$SyntaxFixture = Join-Path $Dest 'tunnel/src/test/resources/syntax-error.conf'
+$SyntaxText = [System.IO.File]::ReadAllText($SyntaxFixture)
+if (-not $SyntaxText.Contains('Endpoint = ')) {
+    throw 'Expected syntax-error fixture content was not found.'
+}
+$SyntaxText = $SyntaxText.Replace('Endpoint = ', 'this is not a valid attribute')
+[System.IO.File]::WriteAllText($SyntaxFixture, $SyntaxText)
+
 Write-Host "`nOfficial AmneziaWG source ready at: $Dest" -ForegroundColor Green
 Write-Host "Version: $Tag"
 Write-Host 'Next: .\gradlew.bat :app:assembleDebug'
