@@ -1,0 +1,91 @@
+package com.hptunnel.vpn.v2ray
+
+import android.util.Base64
+import org.json.JSONObject
+import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
+data class V2RayProfile(val id: String, val name: String, val protocol: String, val server: String, val port: Int?, val raw: String)
+
+data class SubscriptionInfo(
+    val uploadBytes: Long? = null,
+    val downloadBytes: Long? = null,
+    val totalBytes: Long? = null,
+    val expireEpochSeconds: Long? = null
+) {
+    val remainingBytes: Long?
+        get() = totalBytes?.let { (it - (uploadBytes ?: 0L) - (downloadBytes ?: 0L)).coerceAtLeast(0L) }
+    val remainingFraction: Float?
+        get() = totalBytes?.takeIf { it > 0L }?.let { ((remainingBytes ?: 0L).toDouble() / it).toFloat().coerceIn(0f, 1f) }
+
+    companion object {
+        fun parse(header: String?): SubscriptionInfo {
+            if (header.isNullOrBlank()) return SubscriptionInfo()
+            val fields = header.split(';').mapNotNull { part ->
+                val pair = part.trim().split('=', limit = 2)
+                if (pair.size != 2) null else pair[0].trim().lowercase() to pair[1].trim().toLongOrNull()
+            }.toMap()
+            return SubscriptionInfo(
+                uploadBytes = fields["upload"]?.coerceAtLeast(0L),
+                downloadBytes = fields["download"]?.coerceAtLeast(0L),
+                totalBytes = fields["total"]?.coerceAtLeast(0L),
+                expireEpochSeconds = fields["expire"]?.coerceAtLeast(0L)
+            )
+        }
+    }
+}
+
+object V2RayImportParser {
+    private val supportedSchemes = setOf("vless", "vmess", "trojan", "ss")
+
+    fun parse(text: String): List<V2RayProfile> {
+        val source = text.trim().removePrefix("\uFEFF")
+        require(source.isNotBlank()) { "No V2Ray configuration was supplied." }
+        if (source.startsWith("{")) {
+            val json = JSONObject(source)
+            require(json.has("outbounds") || json.has("outbound")) { "JSON does not look like an Xray configuration." }
+            return listOf(V2RayProfile("xray-json", "Xray JSON", "json", "Custom config", null, source))
+        }
+        val lines = source.lineSequence().map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("//") }.toList()
+        val direct = lines.filter { it.substringBefore("://").lowercase() in supportedSchemes }
+        val candidates = if (direct.isNotEmpty()) direct else decodeSubscription(source)
+        require(candidates.isNotEmpty()) { "No supported V2Ray links found. Supported schemes: vless, vmess, trojan, ss." }
+        return candidates.distinct().mapIndexed { index, link -> parseLink(link, index) }
+    }
+
+    private fun decodeSubscription(source: String): List<String> {
+        val compact = source.replace("\\s".toRegex(), "")
+        val decoded = runCatching { String(Base64.decode(compact, Base64.DEFAULT), StandardCharsets.UTF_8) }.getOrNull()
+            ?: return emptyList()
+        return decoded.lineSequence().map { it.trim() }
+            .filter { it.substringBefore("://").lowercase() in supportedSchemes }.toList()
+    }
+
+    private fun parseLink(link: String, index: Int): V2RayProfile {
+        val scheme = link.substringBefore("://").lowercase()
+        require(scheme in supportedSchemes) { "Unsupported V2Ray link: $scheme" }
+        if (scheme == "vmess") return parseVmess(link, index)
+        val uri = URI(link)
+        val fragment = uri.rawFragment?.let(::decode).orEmpty()
+        val host = uri.host ?: uri.rawAuthority?.substringAfterLast('@')?.substringBefore(':') ?: "Unknown server"
+        val port = uri.port.takeIf { it in 1..65535 }
+        val name = fragment.ifBlank { "$scheme-" + (index + 1) }
+        return V2RayProfile(stableId(link), name, scheme, host, port, link)
+    }
+
+    private fun parseVmess(link: String, index: Int): V2RayProfile {
+        val encoded = link.substringAfter("://").substringBefore('#').trim()
+        val decoded = runCatching { String(Base64.decode(encoded, Base64.DEFAULT), StandardCharsets.UTF_8) }
+            .getOrElse { throw IllegalArgumentException("Invalid VMess base64 payload.") }
+        val json = JSONObject(decoded)
+        val host = json.optString("add").ifBlank { "Unknown server" }
+        val port = json.optString("port").toIntOrNull()?.takeIf { it in 1..65535 }
+        val name = json.optString("ps").ifBlank { "vmess-" + (index + 1) }
+        return V2RayProfile(stableId(link), name, "vmess", host, port, link)
+    }
+
+    private fun decode(value: String): String = runCatching { URLDecoder.decode(value.replace("+", "%2B"), "UTF-8") }.getOrDefault(value)
+    private fun stableId(value: String): String = value.hashCode().toUInt().toString(16).padStart(8, '0')
+}
