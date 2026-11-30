@@ -134,7 +134,7 @@ data class GlassTokens(
     val highlight: Color
 )
 
-private fun tokensFor(style: GlassStyle, accent: Color): GlassTokens = when (style) {
+private fun tokensFor(style: GlassStyle, accent: Color, intensity: Float = 0.72f): GlassTokens = when (style) {
     GlassStyle.MATTE -> GlassTokens(
         cardTop = accent.copy(alpha = 0.22f),
         cardBottom = accent.copy(alpha = 0.08f),
@@ -147,18 +147,21 @@ private fun tokensFor(style: GlassStyle, accent: Color): GlassTokens = when (sty
         corner = 22.dp,
         highlight = accent.copy(alpha = 0.12f)
     )
-    GlassStyle.GLASSY -> GlassTokens(
-        cardTop = Color.White.copy(alpha = 0.28f),
-        cardBottom = accent.copy(alpha = 0.20f),
-        cardBorder = Color.White.copy(alpha = 0.55f),
-        cardBorderWidth = 1.3.dp,
-        navBg = Color.White.copy(alpha = 0.22f),
-        navBorder = Color.White.copy(alpha = 0.65f),
-        buttonBgAlpha = 0.30f,
-        buttonBorderAlpha = 0.70f,
-        corner = 26.dp,
-        highlight = Color.White.copy(alpha = 0.35f)
-    )
+    GlassStyle.GLASSY -> {
+        val strength = intensity.coerceIn(0f, 1f)
+        GlassTokens(
+            cardTop = Color.White.copy(alpha = 0.10f + 0.22f * strength),
+            cardBottom = accent.copy(alpha = 0.05f + 0.17f * strength),
+            cardBorder = Color.White.copy(alpha = 0.20f + 0.38f * strength),
+            cardBorderWidth = (0.8f + 0.6f * strength).dp,
+            navBg = Color.White.copy(alpha = 0.07f + 0.17f * strength),
+            navBorder = Color.White.copy(alpha = 0.20f + 0.48f * strength),
+            buttonBgAlpha = 0.10f + 0.22f * strength,
+            buttonBorderAlpha = 0.25f + 0.48f * strength,
+            corner = 26.dp,
+            highlight = Color.White.copy(alpha = 0.10f + 0.32f * strength)
+        )
+    }
 }
 
 /** Full-screen background driven by accent + glass style */
@@ -195,6 +198,7 @@ private fun Color.compositeOverDark(dark: Color): Color {
 
 
 private val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.MATTE }
+private val LocalGlassIntensity = staticCompositionLocalOf { 0.72f }
 
 private enum class Tab { HOME, SERVERS, IMPORT, SETTINGS }
 
@@ -310,6 +314,9 @@ private data class Strings(
     val themeColor: String,
     val themeColorHint: String,
     val glassStyle: String,
+    val iosGlass: String,
+    val glassIntensity: String,
+    val glassIntensityHint: String,
     val glassMatte: String,
     val glassIos: String,
     val glassStyleHint: String,
@@ -432,6 +439,9 @@ private val En = Strings(
     themeColor = "THEME COLOR",
     themeColorHint = "Choose an accent color for the app.",
     glassStyle = "GLASS STYLE",
+    iosGlass = "iOS Liquid Glass",
+    glassIntensity = "GLASS INTENSITY",
+    glassIntensityHint = "Adjust transparency, reflections and glass depth.",
     glassMatte = "Matte glass",
     glassIos = "Glassy",
     glassStyleHint = "Matte is denser. Glassy is clear, bright and transparent.",
@@ -554,6 +564,9 @@ private val Fa = Strings(
     themeColor = "رنگ تم",
     themeColorHint = "یک رنگ شاخص برای برنامه انتخاب کنید.",
     glassStyle = "سبک شیشه",
+    iosGlass = "شیشه مایع iOS",
+    glassIntensity = "شدت افکت شیشه‌ای",
+    glassIntensityHint = "میزان شفافیت، بازتاب نور و عمق شیشه را تنظیم کنید.",
     glassMatte = "شیشه مات",
     glassIos = "Glassy",
     glassStyleHint = "مات تیره‌تر است. Glassy شفاف، روشن و شیشه‌ای است.",
@@ -602,6 +615,9 @@ fun HPTunnelApp() {
         mutableStateOf(
             if ((themePrefs.getString("glass_style", "matte") ?: "matte") in setOf("glassy", "ios")) GlassStyle.GLASSY else GlassStyle.MATTE
         )
+    }
+    var glassIntensity by remember {
+        mutableFloatStateOf(themePrefs.getInt("glass_intensity", 72).coerceIn(0, 100) / 100f)
     }
     val palette = ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
     var diagnostics by remember { mutableStateOf<DiagnosticsResult?>(null) }
@@ -689,7 +705,8 @@ fun HPTunnelApp() {
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         LocalPalette provides palette,
-        LocalGlassStyle provides glassStyle
+        LocalGlassStyle provides glassStyle,
+        LocalGlassIntensity provides glassIntensity
     ) {
         Box(Modifier.fillMaxSize()) {
         Scaffold(
@@ -746,7 +763,7 @@ fun HPTunnelApp() {
                     Spacer(Modifier.height(2.dp))
 
                     // Main app header — capsule bar styled like the bottom navigation
-                    val headerTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent)
+                    val headerTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                     val headerShape = RoundedCornerShape(50)
                     Box(
                         Modifier
@@ -794,7 +811,7 @@ fun HPTunnelApp() {
                                 letterSpacing = if (isRtl) 0.sp else 1.1.sp
                             )
                         }
-                        val badgeTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent)
+                        val badgeTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                         val badgeAccent = LocalPalette.current.accent
                         // Glass capsule (same tint/border as before) that always wraps the full time text:
                         // the Row measures this non-weighted child first, so it can never be clipped.
@@ -1041,6 +1058,11 @@ fun HPTunnelApp() {
                                         themePrefs.edit()
                                             .putString("glass_style", if (style == GlassStyle.GLASSY) "glassy" else "matte")
                                             .apply()
+                                    },
+                                    glassIntensity = glassIntensity,
+                                    onGlassIntensity = { value ->
+                                        glassIntensity = value.coerceIn(0f, 1f)
+                                        themePrefs.edit().putInt("glass_intensity", (glassIntensity * 100).toInt()).apply()
                                     }
                                 )
                             }
@@ -1702,7 +1724,17 @@ private fun ImportTile(
 
 // ─── Settings ──────────────────────────────────────────────────────────────
 @Composable
-private fun SettingsScreen(s: Strings, language: String, onLanguage: (String) -> Unit, themeId: String, onTheme: (String) -> Unit, glassStyle: GlassStyle, onGlassStyle: (GlassStyle) -> Unit) {
+private fun SettingsScreen(
+    s: Strings,
+    language: String,
+    onLanguage: (String) -> Unit,
+    themeId: String,
+    onTheme: (String) -> Unit,
+    glassStyle: GlassStyle,
+    onGlassStyle: (GlassStyle) -> Unit,
+    glassIntensity: Float,
+    onGlassIntensity: (Float) -> Unit
+) {
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
         Text(s.settings, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(s.settingsDesc, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -1875,6 +1907,48 @@ private fun SettingsScreen(s: Strings, language: String, onLanguage: (String) ->
 
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.Speed,
+                    contentDescription = null,
+                    tint = LocalPalette.current.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(s.iosGlass, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(s.glassIntensity, color = SoftWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(s.glassIntensityHint, color = Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("0%", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Slider(
+                    value = glassIntensity,
+                    onValueChange = onGlassIntensity,
+                    valueRange = 0f..1f,
+                    modifier = Modifier.weight(1f),
+                    enabled = glassStyle == GlassStyle.GLASSY,
+                    colors = SliderDefaults.colors(
+                        thumbColor = LocalPalette.current.accentBright,
+                        activeTrackColor = LocalPalette.current.accent,
+                        inactiveTrackColor = GlassBorder
+                    )
+                )
+                Text("100%", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Text(
+                (glassIntensity * 100).toInt().toString() + "%",
+                color = LocalPalette.current.accentBright,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.End)
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        GlassCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Shield, contentDescription = null, tint = LocalPalette.current.accent, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(s.privacyBehavior, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1969,7 +2043,7 @@ private fun formatBytes(bytes: Long): String = when {
 private fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val style = LocalGlassStyle.current
     val accent = LocalPalette.current.accent
-    val tokens = tokensFor(style, accent)
+    val tokens = tokensFor(style, accent, LocalGlassIntensity.current)
     Box(
         modifier
             .clip(RoundedCornerShape(tokens.corner))
@@ -2022,7 +2096,7 @@ private fun SoftButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
-    val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent)
+    val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
     val buttonInteraction = remember { MutableInteractionSource() }
     val buttonPressed by buttonInteraction.collectIsPressedAsState()
     val buttonScale by animateFloatAsState(
@@ -2074,7 +2148,7 @@ private fun SoftButton(
 
 @Composable
 private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
-    val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent)
+    val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
     val barShape = RoundedCornerShape(24.dp) // floating rounded rectangle, not a full capsule
     Box(
         Modifier
