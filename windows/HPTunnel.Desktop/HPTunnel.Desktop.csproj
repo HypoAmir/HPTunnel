@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-<WindowsPackageType>None</WindowsPackageType>
     <OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion><RootNamespace>HPTunnel.Desktop</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest><Platforms>x64</Platforms><RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
