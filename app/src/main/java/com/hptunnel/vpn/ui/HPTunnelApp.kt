@@ -997,11 +997,22 @@ fun HPTunnelApp() {
                                 Tab.HOME -> HomeScreen(
                                     s = s,
                                     connected = connected,
-                                    server = selected,
+                                    server = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.let { ServerConfig(it.id, it.name, "🔒", "${it.server}:${it.port ?: 0}", "") } else selected,
                                     protocol = protocolChoice,
                                     engineKey = settingsEngineKey,
-                                    onEngineChange = { tab = Tab.SERVERS },
-                                    onProtocolChange = { tab = Tab.SERVERS },
+                                    onEngineChange = { key ->
+                                        settingsEngineKey = key
+                                        serverCategory = if (key == "V2RAY") "v2ray" else "wireguard"
+                                        enginePrefs.edit().putString("settings_engine_key", key).apply()
+                                        tab = Tab.SERVERS
+                                    },
+                                    onProtocolChange = { protocol ->
+                                        protocolChoice = protocol
+                                        settingsEngineKey = protocol.name
+                                        serverCategory = "wireguard"
+                                        enginePrefs.edit().putString("settings_engine_key", protocol.name).apply()
+                                        tab = Tab.SERVERS
+                                    },
                                     message = connectionMessage,
                                     download = downloadMbps,
                                     upload = uploadMbps,
@@ -1028,7 +1039,7 @@ fun HPTunnelApp() {
                                     serverCategory = serverCategory,
                                     onServerCategoryChange = { key ->
                                         serverCategory = key
-                                        val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") protocolChoice.name else settingsEngineKey
+                                        val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") "WIREGUARD" else settingsEngineKey
                                         settingsEngineKey = nextEngine
                                         enginePrefs.edit().putString("settings_engine_key", nextEngine).apply()
                                     },
@@ -2426,6 +2437,37 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long, onSwitchOr
 }
 
 @Composable
+private fun BoltGlyph(fill: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val bolt = Path().apply {
+            moveTo(size.width * 0.56f, 0f)
+            lineTo(size.width * 0.18f, size.height * 0.53f)
+            lineTo(size.width * 0.43f, size.height * 0.53f)
+            lineTo(size.width * 0.29f, size.height)
+            lineTo(size.width * 0.78f, size.height * 0.36f)
+            lineTo(size.width * 0.53f, size.height * 0.36f)
+            close()
+        }
+        drawPath(bolt, Color(0xFF03070D))
+        val amount = fill.coerceIn(0f, 1f)
+        if (amount > 0f) {
+            clipPath(bolt) {
+                val top = size.height * (1f - amount)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        listOf(Color(0xFF8EDBFF), Color(0xFF168BFF), Color(0xFF0756C9)),
+                        startY = top,
+                        endY = size.height
+                    ),
+                    topLeft = Offset(0f, top),
+                    size = Size(size.width, size.height * amount)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MinimalArrowGlyph(fill: Float, modifier: Modifier = Modifier, tint: Color) {
     Canvas(modifier) {
         val arrow = Path().apply {
@@ -2475,7 +2517,7 @@ private fun MinimalHomeScreen(
                 drawCircle(brush = Brush.sweepGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7), Color(0xFF22D3EE))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
                 drawCircle(color = Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
             }
-            MinimalArrowGlyph(fill = arrowFill, modifier = Modifier.size(76.dp), tint = Color(0xFF22D3EE))
+            BoltGlyph(fill = arrowFill, modifier = Modifier.size(76.dp))
         }
         Spacer(Modifier.height(14.dp))
         Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -2570,7 +2612,7 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
             MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS) { onTab(Tab.SERVERS) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7)))).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
-                    MinimalArrowGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp), tint = Color.White)
+                    BoltGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp))
                 }
             }
             MinimalNavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS) { onTab(Tab.SETTINGS) }
