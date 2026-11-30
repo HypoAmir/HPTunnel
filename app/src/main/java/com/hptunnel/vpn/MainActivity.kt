@@ -117,15 +117,23 @@ class MainActivity : ComponentActivity() {
             pendingV2RayCallback = null
             return
         }
-        val intent = Intent(this, V2RayVpnService::class.java).apply {
-            action = V2RayVpnService.ACTION_START
-            putExtra(V2RayVpnService.EXTRA_CONFIG, config)
-            putExtra(V2RayVpnService.EXTRA_DNS, pendingV2RayDns)
-            putExtra(V2RayVpnService.EXTRA_MTU, pendingV2RayMtu)
-            putExtra(V2RayVpnService.EXTRA_APP_MODE, pendingV2RayAppMode)
-            putStringArrayListExtra(V2RayVpnService.EXTRA_PACKAGES, pendingV2RayPackages)
+        // Android permits one active VPN per user. Shut down the WG/AWG backend before starting Xray.
+        wireGuard.disconnect { result ->
+            result.onFailure {
+                pendingV2RayCallback?.invoke(Result.failure(it))
+                pendingV2RayCallback = null
+                return@disconnect
+            }
+            val intent = Intent(this, V2RayVpnService::class.java).apply {
+                action = V2RayVpnService.ACTION_START
+                putExtra(V2RayVpnService.EXTRA_CONFIG, config)
+                putExtra(V2RayVpnService.EXTRA_DNS, pendingV2RayDns)
+                putExtra(V2RayVpnService.EXTRA_MTU, pendingV2RayMtu)
+                putExtra(V2RayVpnService.EXTRA_APP_MODE, pendingV2RayAppMode)
+                putStringArrayListExtra(V2RayVpnService.EXTRA_PACKAGES, pendingV2RayPackages)
+            }
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         }
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
     }
 
     fun disconnectV2Ray(callback: (Result<Unit>) -> Unit) {
