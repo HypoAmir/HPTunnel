@@ -1608,7 +1608,7 @@ private fun ServersScreen(
                 val selectedCategory = serverCategory == key
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (selectedCategory) V2Blue else Color.Transparent)
+                        .background(if (selectedCategory) Color(0xFF087FE5) else Color.Transparent)
                         .clickable { serverCategory = key }
                         .padding(horizontal = 8.dp, vertical = 11.dp),
                     contentAlignment = Alignment.Center
