@@ -30,7 +30,12 @@ class V2RayVpnService : VpnService() {
             ACTION_START -> {
                 startForeground(NOTIFICATION_ID, buildNotification())
                 Thread {
-                    runCatching { startTunnel(intent) }.onFailure { stopTunnel() }
+                    runCatching { startTunnel(intent) }
+                        .onSuccess { sendStatus(true, null) }
+                        .onFailure { error ->
+                            sendStatus(false, error.message ?: "V2Ray failed to start.")
+                            stopTunnel()
+                        }
                 }.start()
             }
         }
@@ -138,6 +143,7 @@ class V2RayVpnService : VpnService() {
         runCatching { tun?.close() }
         tun = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+        sendStatus(false, null)
         stopSelf()
     }
 
@@ -151,6 +157,12 @@ class V2RayVpnService : VpnService() {
         runCatching { tun?.close() }
         tun = null
         super.onDestroy()
+    }
+
+    private fun sendStatus(connected: Boolean, error: String?) {
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName)
+            .putExtra(EXTRA_CONNECTED, connected)
+            .putExtra(EXTRA_ERROR, error))
     }
 
     private fun buildNotification(): Notification {
@@ -184,6 +196,9 @@ class V2RayVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.hptunnel.vpn.v2ray.START"
         const val ACTION_STOP = "com.hptunnel.vpn.v2ray.STOP"
+        const val ACTION_STATUS = "com.hptunnel.vpn.v2ray.STATUS"
+        const val EXTRA_CONNECTED = "connected"
+        const val EXTRA_ERROR = "error"
         const val EXTRA_CONFIG = "config"
         const val EXTRA_MTU = "mtu"
         const val EXTRA_DNS = "dns"
