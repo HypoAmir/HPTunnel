@@ -38,6 +38,15 @@ class MainActivity : ComponentActivity() {
     private var pendingV2RayPackages: ArrayList<String> = arrayListOf()
     private var pendingV2RayCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingV2RayDisconnect = false
+    private val v2RayStatsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != V2RayVpnService.ACTION_STATS) return
+            getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
+                .putLong("v2ray_rx_bytes", intent.getLongExtra(V2RayVpnService.EXTRA_RX_BYTES, 0L))
+                .putLong("v2ray_tx_bytes", intent.getLongExtra(V2RayVpnService.EXTRA_TX_BYTES, 0L))
+                .apply()
+        }
+    }
     private val v2RayStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != V2RayVpnService.ACTION_STATUS) return
@@ -64,8 +73,10 @@ class MainActivity : ComponentActivity() {
         val statusFilter = IntentFilter(V2RayVpnService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(v2RayStatusReceiver, statusFilter)
+            registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS))
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -91,7 +102,16 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST)
         } else {
-            wireGuard.connect(config, protocol, options, callback)
+            // Android allows only one active VpnService. Stop Xray before bringing up WG/AWG.
+            val xrayActive = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).getBoolean("connected", false)
+            if (xrayActive) {
+                disconnectV2Ray { stopped ->
+                    stopped.onSuccess { wireGuard.connect(config, protocol, options, callback) }
+                    stopped.onFailure { callback(Result.failure(it)) }
+                }
+            } else {
+                wireGuard.connect(config, protocol, options, callback)
+            }
         }
     }
 
@@ -154,6 +174,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         runCatching { unregisterReceiver(v2RayStatusReceiver) }
+        runCatching { unregisterReceiver(v2RayStatsReceiver) }
         super.onDestroy()
     }
     fun saveConfig(config: String) = secureConfigStore.save(config)

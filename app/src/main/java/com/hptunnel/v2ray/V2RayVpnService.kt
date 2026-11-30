@@ -220,14 +220,28 @@ class V2RayVpnService : VpnService() {
         Thread {
             while (statsPolling) {
                 val (rx, tx) = readTunCounters()
-                getSharedPreferences("hptunnel_v2ray_state", MODE_PRIVATE).edit()
-                    .putLong("v2ray_rx_bytes", rx).putLong("v2ray_tx_bytes", tx).apply()
+                // The Xray service runs in :xray. SharedPreferences are not multi-process
+                // coherent, so deliver counters to the main process through a private broadcast.
+                sendBroadcast(Intent(ACTION_STATS).setPackage(packageName)
+                    .putExtra(EXTRA_RX_BYTES, rx)
+                    .putExtra(EXTRA_TX_BYTES, tx))
                 try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
             }
         }.apply { name = "HPTunnel-V2Ray-Stats"; isDaemon = true; start() }
     }
 
     private fun readTunCounters(): Pair<Long, Long> {
+        // Read kernel interface counters from sysfs first, then fall back to /proc/net/dev.
+        val sysfs = runCatching {
+            val interfaces = java.io.File("/sys/class/net").listFiles().orEmpty()
+                .filter { it.name == "hptunnel0" || it.name.startsWith("tun") }
+            interfaces.fold(0L to 0L) { total, iface ->
+                val rx = java.io.File(iface, "statistics/rx_bytes").readText().trim().toLongOrNull() ?: 0L
+                val tx = java.io.File(iface, "statistics/tx_bytes").readText().trim().toLongOrNull() ?: 0L
+                (total.first + rx) to (total.second + tx)
+            }
+        }.getOrNull()
+        if (sysfs != null && (sysfs.first > 0L || sysfs.second > 0L)) return sysfs
         return runCatching {
             val lines = java.io.File("/proc/net/dev").readLines()
             val tunLines = lines.drop(2).mapNotNull { line ->
@@ -309,6 +323,9 @@ class V2RayVpnService : VpnService() {
         const val ACTION_START = "com.hptunnel.vpn.v2ray.START"
         const val ACTION_STOP = "com.hptunnel.vpn.v2ray.STOP"
         const val ACTION_STATUS = "com.hptunnel.vpn.v2ray.STATUS"
+        const val ACTION_STATS = "com.hptunnel.vpn.v2ray.STATS"
+        const val EXTRA_RX_BYTES = "rx_bytes"
+        const val EXTRA_TX_BYTES = "tx_bytes"
         const val EXTRA_CONNECTED = "connected"
         const val EXTRA_ERROR = "error"
         const val EXTRA_CONFIG = "config"
