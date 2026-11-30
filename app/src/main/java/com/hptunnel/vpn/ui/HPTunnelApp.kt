@@ -2627,7 +2627,7 @@ private fun MinimalHomeScreen(
             }
         }
         Spacer(Modifier.height(22.dp))
-        Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse * if (darkGlass) energyPulse else 1f; scaleY = pulse * if (darkGlass) energyPulse else 1f }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse * if (darkGlass) energyPulse else 1f; scaleY = pulse * if (darkGlass) energyPulse else 1f }, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 if (darkGlass) {
@@ -2650,6 +2650,8 @@ private fun MinimalHomeScreen(
         Spacer(Modifier.height(14.dp))
         Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = Color(0xFF9AA0B4), fontSize = 13.sp)
+        Spacer(Modifier.height(18.dp))
+        InteractiveConnectButton(connected = connected, accent = palette.accent, accentBright = palette.accentBright, accentDeep = palette.accentDeep, onClick = onToggle)
         if (message.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text(message, color = if (connected) palette.accent else Color(0xFF9AA0B4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
@@ -2717,6 +2719,83 @@ private fun MinimalHomeScreen(
     }
 }
 
+
+@Composable
+private fun InteractiveConnectButton(
+    connected: Boolean,
+    accent: Color,
+    accentBright: Color,
+    accentDeep: Color,
+    onClick: () -> Unit
+) {
+    val transition = rememberInfiniteTransition(label = "interactive-connect-button")
+    val shine by transition.animateFloat(
+        initialValue = -0.55f,
+        targetValue = 1.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2300, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "connect-button-shine"
+    )
+    val glow by animateFloatAsState(
+        targetValue = if (connected) 0.42f else 0.22f,
+        animationSpec = tween(420, easing = FastOutSlowInEasing),
+        label = "connect-button-glow"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (connected) 0.985f else 1f,
+        animationSpec = tween(260, easing = FastOutSlowInEasing),
+        label = "connect-button-state-scale"
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 42.dp)
+            .height(58.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.linearGradient(
+                    if (connected) listOf(Color(0xFF163A45), accentDeep, Color(0xFF102B3A))
+                    else listOf(accentBright, accent, accentDeep)
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.42f), RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.34f)
+                    .graphicsLayer { translationX = size.width * shine }
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, Color.White.copy(alpha = 0.20f + glow * 0.25f), Color.Transparent)
+                        )
+                    )
+            )
+            Row(
+                Modifier.align(Alignment.Center),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    if (connected) "قطع اتصال" else "کانکت",
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(if (connected) "Ⅱ" else "⏻", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
 @Composable
 private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val accent = LocalPalette.current.accent
@@ -2742,7 +2821,7 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
             MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME, Modifier.weight(1f)) { onTab(Tab.HOME) }
             MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS, Modifier.weight(1f)) { onTab(Tab.SERVERS) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accentBright, palette.accentDeep, palette.accent))).border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accentBright, palette.accentDeep, palette.accent))).border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
                     if (darkGlass) Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent))))
                     BoltGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp))
                 }
