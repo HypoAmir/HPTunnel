@@ -45,14 +45,16 @@ class WireGuardController(context: Context) {
     fun connect(
         configText: String,
         protocol: TunnelProtocol = TunnelProtocol.AUTO,
+        options: TunnelOptions = TunnelOptions(),
         onResult: (Result<Unit>) -> Unit
     ) {
         scope.launch {
             val result = runCatching {
-                require(configText.contains("[Interface]") && configText.contains("[Peer]")) {
+                val effectiveConfig = applyTunnelOptions(configText, options)
+                require(effectiveConfig.contains("[Interface]") && effectiveConfig.contains("[Peer]")) {
                     "This does not look like a WireGuard/AmneziaWG configuration."
                 }
-                val family = AmneziaConfig.resolve(configText, protocol)
+                val family = AmneziaConfig.resolve(effectiveConfig, protocol)
 
                 // Bring down any previous tunnel first.
                 disconnectInternal()
@@ -61,7 +63,7 @@ class WireGuardController(context: Context) {
                     AmneziaConfig.Family.AMNEZIAWG -> {
                         val config = try {
                             org.amnezia.awg.config.Config.parse(
-                                ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8))
+                                ByteArrayInputStream(effectiveConfig.toByteArray(Charsets.UTF_8))
                             )
                         } catch (e: org.amnezia.awg.config.BadConfigException) {
                             activeFamily = null
@@ -110,6 +112,40 @@ class WireGuardController(context: Context) {
             }
             withContext(Dispatchers.Main) { onResult(result) }
         }
+    }
+
+
+    /**
+     * Applies user overrides only to the [Interface] section. DNS/MTU remain inherited
+     * from the imported profile when their fields are blank. App routing is controlled
+     * by the selected include/exclude list and is understood by both bundled backends.
+     */
+    private fun applyTunnelOptions(configText: String, options: TunnelOptions): String {
+        val start = configText.indexOf("[Interface]", ignoreCase = true)
+        require(start >= 0) { "Missing [Interface] section." }
+        val next = Regex("(?m)^\\s*\\[[^]]+\\]").find(configText, start + "[Interface]".length)
+        val end = next?.range?.first ?: configText.length
+        val block = configText.substring(start, end)
+        val managedKeys = setOf("dns", "mtu", "includedapplications", "excludedapplications")
+        val lines = block.lines().filterNot { line ->
+            val key = line.substringBefore("=", "").trim().lowercase()
+            key in managedKeys
+        }.toMutableList()
+
+        val dns = options.dnsServers.split(',', ';', '\\n')
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (dns.isNotEmpty()) lines += "DNS = " + dns.joinToString(", ")
+        options.mtu?.let { lines += "MTU = $it" }
+
+        when {
+            options.includedApplications.isNotEmpty() ->
+                lines += "IncludedApplications = " + options.includedApplications.sorted().joinToString(", ")
+            options.excludedApplications.isNotEmpty() ->
+                lines += "ExcludedApplications = " + options.excludedApplications.sorted().joinToString(", ")
+        }
+
+        val replacement = lines.joinToString("\\n").trimEnd() + "\\n"
+        return configText.substring(0, start) + replacement + configText.substring(end)
     }
 
     /** Converts the structured parser error into a useful message without exposing credentials. */
