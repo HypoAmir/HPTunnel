@@ -778,7 +778,11 @@ fun HPTunnelApp() {
     LaunchedEffect(connected) {
         if (connected) {
             while (true) {
-                activity?.readTunnelStats { result ->
+                val readStats: ((Result<TunnelStats>) -> Unit) -> Unit =
+                    if (activeConnectionEngine == "V2RAY") activity?.let { act -> { callback -> act.readV2RayStats(callback) } }
+                    else activity?.let { act -> { callback -> act.readTunnelStats(callback) } }
+                    ?: { callback -> callback(Result.failure(IllegalStateException("VPN activity unavailable"))) }
+                readStats { result ->
                     result.onSuccess { stats ->
                         rxPrevious?.let { downloadMbps = ((stats.rxBytes - it).coerceAtLeast(0) * 8.0 / 1_000_000.0) }
                         txPrevious?.let { uploadMbps = ((stats.txBytes - it).coerceAtLeast(0) * 8.0 / 1_000_000.0) }
@@ -2452,7 +2456,7 @@ private fun BoltGlyph(fill: Float, modifier: Modifier = Modifier) {
             lineTo(size.width * 0.53f, size.height * 0.36f)
             close()
         }
-        drawPath(bolt, Color(0xFF03070D))
+        drawPath(bolt, Color(0xFF9299A5).copy(alpha = if (fill <= 0.001f) 1f else 0.22f))
         val amount = fill.coerceIn(0f, 1f)
         if (amount > 0f) {
             clipPath(bolt) {
