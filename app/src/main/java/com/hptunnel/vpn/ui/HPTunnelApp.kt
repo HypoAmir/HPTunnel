@@ -616,7 +616,7 @@ fun HPTunnelApp() {
     var selected by remember { mutableStateOf<ServerConfig?>(null) }
     var protocolChoice by remember { mutableStateOf(TunnelProtocol.WIREGUARD) }
     val enginePrefs = remember { context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE) }
-    var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "WIREGUARD")?.takeUnless { it == "AUTO" } ?: "WIREGUARD") }
+    var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "WIREGUARD")?.takeIf { it in setOf("WIREGUARD", "AMNEZIAWG", "V2RAY") } ?: "WIREGUARD") }
     var serverCategory by rememberSaveable { mutableStateOf(if (settingsEngineKey == "V2RAY") "v2ray" else "wireguard") }
     var selectedV2RayProfile by remember { mutableStateOf<V2RayProfile?>(null) }
     var activeConnectionEngine by remember { mutableStateOf("") }
@@ -996,7 +996,7 @@ fun HPTunnelApp() {
                                 Tab.HOME -> HomeScreen(
                                     s = s,
                                     connected = connected,
-                                    server = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.let { ServerConfig(it.id, it.name, "🔒", "${it.server}:${it.port ?: 0}", "") } else selected,
+                                    server = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.let { ServerConfig(it.id, it.name, "🔒", "${it.server}${it.port?.let { port -> ":$port" }.orEmpty()}", "") } else selected,
                                     protocol = protocolChoice,
                                     engineKey = settingsEngineKey,
                                     onEngineChange = { key ->
@@ -2419,7 +2419,7 @@ private fun MinimalEngineSettingsSection(
 @Composable
 private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Minimal", color = Color(0xFFF4F4F8), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+        Text("HPTunnel", color = Color(0xFFF4F4F8), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         Spacer(Modifier.weight(1f))
         Surface(color = Color(0xFF1F2025), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32))) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
