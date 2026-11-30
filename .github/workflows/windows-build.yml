@@ -26,7 +26,7 @@ jobs:
       - name: Publish self-contained x64
         shell: pwsh
         run: |
-          dotnet publish windows/HPTunnel.Desktop/HPTunnel.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsAppSDKSelfContained=true -o artifacts/HPTunnel-win-x64
+          dotnet publish windows/HPTunnel.Desktop/HPTunnel.Desktop.csproj -c Release -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsAppSDKSelfContained=true -p:PublishTrimmed=false -p:PublishSingleFile=false -p:PublishReadyToRun=false -o artifacts/HPTunnel-win-x64
           if ($LASTEXITCODE -ne 0) { throw "Self-contained publish failed." }
           Compress-Archive -Path artifacts/HPTunnel-win-x64/* -DestinationPath artifacts/HPTunnel-win-x64.zip -Force
 
