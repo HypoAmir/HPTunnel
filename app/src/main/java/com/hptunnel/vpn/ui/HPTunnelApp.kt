@@ -1431,7 +1431,7 @@ private fun HomeScreen(
     val fullyFilled = boltFill >= 0.99f
     val pulse by animateFloatAsState(
         targetValue = if (connected && fullyFilled) 1f else 0.92f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 760f),
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "bolt-pulse"
     )
 
@@ -2768,8 +2768,8 @@ private fun SoftButton(
     val buttonInteraction = remember { MutableInteractionSource() }
     val buttonPressed by buttonInteraction.collectIsPressedAsState()
     val buttonScale by animateFloatAsState(
-        targetValue = if (enabled && buttonPressed) 0.965f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 900f),
+        targetValue = if (enabled && buttonPressed) 0.985f else 1f,
+        animationSpec = tween(durationMillis = 90, easing = FastOutSlowInEasing),
         label = "button-press-scale"
     )
     val bg by animateColorAsState(
@@ -2873,8 +2873,8 @@ private fun NavItem(
     val navInteraction = remember { MutableInteractionSource() }
     val navPressed by navInteraction.collectIsPressedAsState()
     val navScale by animateFloatAsState(
-        targetValue = if (navPressed) 0.92f else if (selected) 1.035f else 1f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = 950f),
+        targetValue = if (navPressed) 0.98f else if (selected) 1.015f else 1f,
+        animationSpec = tween(durationMillis = 95, easing = FastOutSlowInEasing),
         label = "nav-press-scale"
     )
     val capsuleColor by animateColorAsState(
@@ -2884,7 +2884,7 @@ private fun NavItem(
     )
     val iconSize by animateDpAsState(
         targetValue = if (selected) 24.dp else 22.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 850f),
+        animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
         label = "nav-icon-size"
     )
 

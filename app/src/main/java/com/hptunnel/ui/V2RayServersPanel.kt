@@ -57,6 +57,8 @@ import com.hptunnel.vpn.v2ray.V2RayProfile
 import com.hptunnel.vpn.v2ray.V2RaySubscription
 import com.hptunnel.vpn.v2ray.V2RayProfileStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -92,6 +94,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     var editText by remember { mutableStateOf("") }
     var pingResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var pingingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var pingAllRunning by remember { mutableStateOf(false) }
     var expandedSubscriptionIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     var selectedUsageSubscriptionId by rememberSaveable { mutableStateOf("") }
     var deletingSubscription by remember { mutableStateOf<V2RaySubscription?>(null) }
@@ -253,12 +256,57 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "${if (isFa) "سرورهای V2Ray" else "V2Ray SERVERS"}  •  ${profiles.size}",
                 color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f)
             )
+            if (profiles.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = {
+                        val targets = profiles
+                        val targetIds = targets.map { it.id }.toSet()
+                        pingAllRunning = true
+                        pingingIds = pingingIds + targetIds
+                        scope.launch {
+                            var completed = emptyMap<String, String>()
+                            try {
+                                targets.chunked(4).forEach { batch ->
+                                    val batchResults = batch.map { profile ->
+                                        async(Dispatchers.IO) { profile.id to probeV2RayProfile(profile, isFa) }
+                                    }.awaitAll().toMap()
+                                    completed = completed + batchResults
+                                    pingResults = pingResults + batchResults
+                                }
+                                val successful = completed.values.count { it.endsWith(" ms") }
+                                Toast.makeText(
+                                    context,
+                                    if (isFa) "پینگ همه سرورها تمام شد؛ $successful از ${targets.size} سرور پاسخ دادند"
+                                    else "Ping complete: $successful of ${targets.size} servers responded",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } finally {
+                                pingingIds = pingingIds - targetIds
+                                pingAllRunning = false
+                            }
+                        }
+                    },
+                    enabled = !busy && !pingAllRunning && pingingIds.isEmpty(),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
+                ) {
+                    if (pingAllRunning) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = LocalPalette.current.accentBright)
+                    } else {
+                        Icon(Icons.Default.NetworkPing, contentDescription = null, modifier = Modifier.size(15.dp))
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text(if (pingAllRunning) (if (isFa) "در حال پینگ…" else "Pinging…")
+                        else (if (isFa) "پینگ همه" else "Ping all"), fontSize = 10.sp, maxLines = 1)
+                }
+            }
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = LocalPalette.current.accent, strokeWidth = 2.dp)
         }
 
@@ -330,16 +378,10 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                                     editText = profile.raw
                                 }, {
                                     pingingIds = pingingIds + profile.id
-                                    scope.launch(Dispatchers.IO) {
-                                        val started = System.nanoTime()
-                                        val result = runCatching {
-                                            Socket().use { socket -> socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3500) }
-                                            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
-                                        }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
-                                        withContext(Dispatchers.Main) {
-                                            pingResults = pingResults + (profile.id to result)
-                                            pingingIds = pingingIds - profile.id
-                                        }
+                                    scope.launch {
+                                        val result = withContext(Dispatchers.IO) { probeV2RayProfile(profile, isFa) }
+                                        pingResults = pingResults + (profile.id to result)
+                                        pingingIds = pingingIds - profile.id
                                     }
                                 }, {
                                     val next = profiles.filterNot { it.id == profile.id }
@@ -378,16 +420,10 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                         editText = profile.raw
                     }, {
                         pingingIds = pingingIds + profile.id
-                        scope.launch(Dispatchers.IO) {
-                            val started = System.nanoTime()
-                            val result = runCatching {
-                                Socket().use { socket -> socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3500) }
-                                ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
-                            }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
-                            withContext(Dispatchers.Main) {
-                                pingResults = pingResults + (profile.id to result)
-                                pingingIds = pingingIds - profile.id
-                            }
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { probeV2RayProfile(profile, isFa) }
+                            pingResults = pingResults + (profile.id to result)
+                            pingingIds = pingingIds - profile.id
                         }
                     }, {
                         val next = profiles.filterNot { it.id == profile.id }
@@ -559,7 +595,7 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
                 if (fill > 0f) {
                     val waterY = size.height * (1f - fill).coerceIn(0.025f, 1f)
                     val amplitude = size.height * if (unlimited || fill >= 0.98f) 0.025f else 0.035f
-                    val steps = 64
+                    val steps = 32
                     val path = Path().apply {
                         moveTo(0f, size.height)
                         lineTo(0f, waterY)
@@ -637,4 +673,15 @@ private fun decodeSubscriptionTitle(header: String): String {
         if (!decoded.isNullOrBlank() && !decoded.contains('\uFFFD')) return decoded
     }
     return runCatching { URLDecoder.decode(header, "UTF-8").trim() }.getOrDefault(header.trim())
+}
+
+
+private fun probeV2RayProfile(profile: V2RayProfile, isFa: Boolean): String {
+    val started = System.nanoTime()
+    return runCatching {
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3000)
+        }
+        ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
+    }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
 }
