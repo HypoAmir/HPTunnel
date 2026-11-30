@@ -1262,6 +1262,7 @@ fun HPTunnelApp() {
                                     installedApps = installedApps
                                 )
                             }
+                            }
                             Spacer(Modifier.height(104.dp))
                         }
                     }
