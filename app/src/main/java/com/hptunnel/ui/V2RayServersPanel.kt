@@ -92,12 +92,16 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     var editText by remember { mutableStateOf("") }
     var pingResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var pingingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var subscriptionsExpanded by remember { mutableStateOf(context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE).getBoolean("subscriptions_expanded", true)) }
+    var expandedSubscriptionIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     var selectedUsageSubscriptionId by rememberSaveable { mutableStateOf("") }
+    var deletingSubscription by remember { mutableStateOf<V2RaySubscription?>(null) }
 
     LaunchedEffect(store) {
         profiles = withContext(Dispatchers.IO) { store.loadProfiles() }
         subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
+        val uiPrefs = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+        expandedSubscriptionIds = uiPrefs.getStringSet("expanded_subscription_ids", null)?.toSet()
+            ?: subscriptions.map { it.id }.toSet()
         val selectionPrefs = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
         selectedId = selectionPrefs.getString("selected_profile_id", "").orEmpty()
         onProfileSelected(profiles.firstOrNull { it.id == selectedId })
@@ -265,21 +269,9 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
 
         if (subscriptions.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .clickable {
-                        subscriptionsExpanded = !subscriptionsExpanded
-                        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
-                            .edit().putBoolean("subscriptions_expanded", subscriptionsExpanded).apply()
-                    }.padding(vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(if (isFa) "اشتراک‌ها" else "SUBSCRIPTIONS", color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
-                Text(subscriptions.size.toString(), color = V2Muted, fontSize = 10.sp)
-                Icon(if (subscriptionsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = LocalPalette.current.accentBright)
-            }
-            if (subscriptionsExpanded) subscriptions.forEach { subscription ->
+            subscriptions.forEach { subscription ->
                 val subscriptionProfiles = profiles.filter { it.sourceUrl == subscription.url }
+                val isExpanded = subscription.id in expandedSubscriptionIds
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
                         .background(LocalPalette.current.accent.copy(alpha = 0.13f))
@@ -287,17 +279,35 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                expandedSubscriptionIds = if (isExpanded) expandedSubscriptionIds - subscription.id
+                                    else expandedSubscriptionIds + subscription.id
+                                context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                    .edit().putStringSet("expanded_subscription_ids", expandedSubscriptionIds).apply()
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = null, tint = LocalPalette.current.accentBright
+                        )
                         Column(Modifier.weight(1f)) {
                             Text(subscription.name, color = V2Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"}", color = V2Muted, fontSize = 9.sp)
-                            Text(subscriptionRemainingTime(subscription.info.expireEpochSeconds, isFa), color = V2Muted, fontSize = 9.sp)
+                            Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"}  •  ${subscriptionRemainingTime(subscription.info.expireEpochSeconds, isFa)}",
+                                color = V2Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        IconButton(onClick = { importSubscription(subscription.url) }, enabled = !busy, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی" else "Refresh", tint = LocalPalette.current.accentBright, modifier = Modifier.size(18.dp))
+                        IconButton(onClick = { importSubscription(subscription.url) }, enabled = !busy, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی" else "Refresh", tint = LocalPalette.current.accentBright, modifier = Modifier.size(17.dp))
+                        }
+                        IconButton(onClick = { deletingSubscription = subscription }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = if (isFa) "حذف کامل اشتراک" else "Delete subscription",
+                                tint = Color(0xFFFF8B8B), modifier = Modifier.size(18.dp))
                         }
                         SubscriptionWaterBubble(
-                            usedFraction = subscription.info.usedFraction ?: if (subscription.info.isUnlimited) 1f else 0f,
+                            usedFraction = subscription.info.remainingFraction ?: if (subscription.info.isUnlimited) 1f else 0f,
                             usedBytes = subscription.info.usedBytes,
                             totalBytes = subscription.info.totalBytes,
                             unlimited = subscription.info.isUnlimited,
@@ -306,40 +316,42 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                             onClick = { selectedUsageSubscriptionId = if (selectedUsageSubscriptionId == subscription.id) "" else subscription.id }
                         )
                     }
-                    subscriptionProfiles.forEach { profile ->
-                        V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
-                            pingResults[profile.id], profile.id in pingingIds,
-                            {
-                                selectedId = profile.id
-                                context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
-                                    .edit().putString("selected_profile_id", profile.id).apply()
-                                onProfileSelected(profile)
-                            }, { connectProfile(profile) }, {
-                                editingProfile = profile
-                                editText = profile.raw
-                            }, {
-                                pingingIds = pingingIds + profile.id
-                                scope.launch(Dispatchers.IO) {
-                                    val started = System.nanoTime()
-                                    val result = runCatching {
-                                        Socket().use { socket -> socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3500) }
-                                        ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
-                                    }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
-                                    withContext(Dispatchers.Main) {
-                                        pingResults = pingResults + (profile.id to result)
-                                        pingingIds = pingingIds - profile.id
-                                    }
-                                }
-                            }, {
-                                val next = profiles.filterNot { it.id == profile.id }
-                                store.saveProfiles(next); profiles = next
-                                if (selectedId == profile.id) {
-                                    selectedId = ""
+                    if (isExpanded) {
+                        subscriptionProfiles.forEach { profile ->
+                            V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
+                                pingResults[profile.id], profile.id in pingingIds,
+                                {
+                                    selectedId = profile.id
                                     context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
-                                        .edit().remove("selected_profile_id").apply()
-                                    onProfileSelected(null)
-                                }
-                            })
+                                        .edit().putString("selected_profile_id", profile.id).apply()
+                                    onProfileSelected(profile)
+                                }, { connectProfile(profile) }, {
+                                    editingProfile = profile
+                                    editText = profile.raw
+                                }, {
+                                    pingingIds = pingingIds + profile.id
+                                    scope.launch(Dispatchers.IO) {
+                                        val started = System.nanoTime()
+                                        val result = runCatching {
+                                            Socket().use { socket -> socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3500) }
+                                            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
+                                        }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
+                                        withContext(Dispatchers.Main) {
+                                            pingResults = pingResults + (profile.id to result)
+                                            pingingIds = pingingIds - profile.id
+                                        }
+                                    }
+                                }, {
+                                    val next = profiles.filterNot { it.id == profile.id }
+                                    store.saveProfiles(next); profiles = next
+                                    if (selectedId == profile.id) {
+                                        selectedId = ""
+                                        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                            .edit().remove("selected_profile_id").apply()
+                                        onProfileSelected(null)
+                                    }
+                                })
+                        }
                     }
                 }
             }
@@ -389,6 +401,53 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                     })
             }
         }
+    }
+
+    if (deletingSubscription != null) {
+        val target = deletingSubscription!!
+        AlertDialog(
+            onDismissRequest = { deletingSubscription = null },
+            containerColor = LocalPalette.current.accent.copy(alpha = 0.16f),
+            titleContentColor = V2Text,
+            textContentColor = V2Text,
+            title = { Text(if (isFa) "حذف کامل اشتراک؟" else "Delete subscription completely?") },
+            text = { Text(if (isFa)
+                "اشتراک «${target.name}» و تمام ${profiles.count { it.sourceUrl == target.url }} کانفیگ وابسته به آن حذف می‌شوند. این کار قابل بازگشت نیست."
+                else "“${target.name}” and all ${profiles.count { it.sourceUrl == target.url }} configurations belonging to it will be deleted. This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val doomedIds = profiles.filter { it.sourceUrl == target.url }.map { it.id }.toSet()
+                    fun finishDeletion() {
+                        val nextProfiles = profiles.filterNot { it.sourceUrl == target.url }
+                        store.saveProfiles(nextProfiles)
+                        store.removeSubscription(target.url)
+                        profiles = nextProfiles
+                        subscriptions = subscriptions.filterNot { it.url == target.url }
+                        expandedSubscriptionIds = expandedSubscriptionIds - target.id
+                        if (selectedUsageSubscriptionId == target.id) selectedUsageSubscriptionId = ""
+                        if (selectedId in doomedIds) {
+                            selectedId = ""
+                            context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                .edit().remove("selected_profile_id")
+                                .putStringSet("expanded_subscription_ids", expandedSubscriptionIds).apply()
+                            onProfileSelected(null)
+                        } else {
+                            context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                .edit().putStringSet("expanded_subscription_ids", expandedSubscriptionIds).apply()
+                        }
+                        deletingSubscription = null
+                        Toast.makeText(context, if (isFa) "اشتراک و تمام کانفیگ‌هایش حذف شد" else "Subscription and its configs deleted", Toast.LENGTH_SHORT).show()
+                    }
+                    if (connected && selectedId in doomedIds) {
+                        activity?.disconnectV2Ray { result ->
+                            result.onSuccess { connected = false; finishDeletion() }
+                            result.onFailure { Toast.makeText(context, it.message ?: "Disconnect failed", Toast.LENGTH_LONG).show() }
+                        } ?: Toast.makeText(context, if (isFa) "قطع اتصال ناموفق بود" else "Could not disconnect", Toast.LENGTH_LONG).show()
+                    } else finishDeletion()
+                }) { Text(if (isFa) "حذف کامل" else "Delete", color = Color(0xFFFF8B8B)) }
+            },
+            dismissButton = { TextButton(onClick = { deletingSubscription = null }) { Text(if (isFa) "انصراف" else "Cancel", color = V2Muted) } }
+        )
     }
 
     if (editingProfile != null) {
@@ -496,21 +555,34 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
             val circle = Path().apply { addOval(Rect(0f, 0f, size.width, size.height)) }
             clipPath(circle) {
                 drawCircle(Color(0xFFE7F4FF))
-                if (unlimited || animatedFraction >= 0.995f) drawCircle(accent)
-                else if (animatedFraction > 0f) {
-                    val waterY = size.height * (1f - animatedFraction)
-                    val amplitude = size.height * 0.035f
+                val fill = if (unlimited) 1f else animatedFraction
+                if (fill > 0f) {
+                    val waterY = size.height * (1f - fill).coerceIn(0.025f, 1f)
+                    val amplitude = size.height * if (unlimited || fill >= 0.98f) 0.025f else 0.035f
                     val path = Path().apply {
-                        moveTo(0f, waterY)
-                        val steps = 48
+                        moveTo(0f, size.height)
+                        lineTo(0f, waterY)
+                        val steps = 64
                         for (step in 0..steps) {
                             val x = size.width * step / steps
                             val y = waterY + sin((step.toFloat() / steps * 2f * PI + phase).toDouble()).toFloat() * amplitude
                             lineTo(x, y)
                         }
-                        lineTo(size.width, size.height); lineTo(0f, size.height); close()
+                        lineTo(size.width, size.height)
+                        close()
                     }
                     drawPath(path, accent)
+                    // A second, softer moving ripple keeps the surface visibly alive even at 100% / unlimited.
+                    val ripple = Path().apply {
+                        val rippleY = waterY + amplitude * 0.72f
+                        moveTo(0f, rippleY)
+                        for (step in 0..steps) {
+                            val x = size.width * step / steps
+                            val y = rippleY + sin((step.toFloat() / steps * 2f * PI - phase * 1.25f).toDouble()).toFloat() * amplitude * 0.42f
+                            lineTo(x, y)
+                        }
+                    }
+                    drawPath(ripple, Color.White.copy(alpha = 0.24f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
                 }
             }
             drawCircle(accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
