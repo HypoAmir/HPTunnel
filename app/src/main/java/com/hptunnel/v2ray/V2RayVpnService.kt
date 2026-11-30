@@ -352,10 +352,26 @@ class V2RayVpnService : VpnService() {
     }
 
     private fun readTunCounters(): Pair<Long, Long> {
-        // Read kernel interface counters from sysfs first, then fall back to /proc/net/dev.
+        // Resolve the VPN interface by the address assigned by VpnService instead of
+        // assuming Android always names it tun0. Some Android builds use a different
+        // interface index/name, which previously caused both counters to stay at zero.
+        val vpnInterfaceNames = runCatching {
+            java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
+                .filter { networkInterface ->
+                    java.util.Collections.list(networkInterface.inetAddresses).any { address ->
+                        address.hostAddress?.substringBefore('%') == "10.77.0.1"
+                    }
+                }
+                .map { it.name }
+                .toSet()
+        }.getOrDefault(emptySet())
+
         val sysfs = runCatching {
-            val interfaces = java.io.File("/sys/class/net").listFiles().orEmpty()
-                .filter { it.name == "hptunnel0" || it.name.startsWith("tun") }
+            val allInterfaces = java.io.File("/sys/class/net").listFiles().orEmpty()
+            val interfaces = allInterfaces.filter { iface ->
+                iface.name in vpnInterfaceNames ||
+                    (vpnInterfaceNames.isEmpty() && (iface.name == "hptunnel0" || iface.name.startsWith("tun")))
+            }
             interfaces.fold(0L to 0L) { total, iface ->
                 val rx = java.io.File(iface, "statistics/rx_bytes").readText().trim().toLongOrNull() ?: 0L
                 val tx = java.io.File(iface, "statistics/tx_bytes").readText().trim().toLongOrNull() ?: 0L
@@ -363,16 +379,24 @@ class V2RayVpnService : VpnService() {
             }
         }.getOrNull()
         if (sysfs != null && (sysfs.first > 0L || sysfs.second > 0L)) return sysfs
+
+        // /proc/self/net/dev is process-visible and parsing after the colon avoids
+        // depending on whitespace between the interface name and its first counter.
         return runCatching {
-            val lines = java.io.File("/proc/net/dev").readLines()
-            val tunLines = lines.drop(2).mapNotNull { line ->
-                val parts = line.trim().split(Regex("\\s+"))
-                val name = parts.firstOrNull()?.removeSuffix(":") ?: return@mapNotNull null
-                if (name != "hptunnel0" && !name.startsWith("tun")) return@mapNotNull null
-                val values = parts.drop(1).mapNotNull { it.toLongOrNull() }
+            val lines = java.io.File("/proc/self/net/dev").readLines()
+            val counters = lines.drop(2).mapNotNull { line ->
+                val name = line.substringBefore(':').trim()
+                if (name.isBlank()) return@mapNotNull null
+                val isVpnInterface = name in vpnInterfaceNames ||
+                    (vpnInterfaceNames.isEmpty() && (name == "hptunnel0" || name.startsWith("tun")))
+                if (!isVpnInterface) return@mapNotNull null
+                val values = line.substringAfter(':', "").trim().split(Regex("\\s+"))
+                    .mapNotNull { it.toLongOrNull() }
                 if (values.size < 9) null else values[0] to values[8]
             }
-            tunLines.fold(0L to 0L) { total, value -> (total.first + value.first) to (total.second + value.second) }
+            counters.fold(0L to 0L) { total, value ->
+                (total.first + value.first) to (total.second + value.second)
+            }
         }.getOrDefault(0L to 0L)
     }
 
