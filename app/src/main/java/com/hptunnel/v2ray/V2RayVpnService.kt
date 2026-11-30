@@ -345,19 +345,31 @@ class V2RayVpnService : VpnService() {
         val uid = android.os.Process.myUid()
         val uidRxAtStart = TrafficStats.getUidRxBytes(uid)
         val uidTxAtStart = TrafficStats.getUidTxBytes(uid)
+        // TUN interface counters are cumulative counters, not session counters.
+        // Snapshot them when this V2Ray session starts so "Total" starts at zero.
+        val (tunRxAtStart, tunTxAtStart) = readTunCounters()
 
         Thread {
             while (statsPolling && generation == statsPollGeneration.get()) {
                 val (interfaceRx, interfaceTx) = readTunCounters()
-                // If Android hides the TUN interface counters on this ROM, fall back to
-                // this app UID's network counters. Xray runs under the same UID, so these
-                // counters include its encrypted transport traffic (with small protocol overhead).
+                // Prefer this VPN's TUN counters, measured relative to the session baseline.
+                // If Android hides them, fall back to this app UID's session delta.
                 val uidRx = TrafficStats.getUidRxBytes(uid)
                 val uidTx = TrafficStats.getUidTxBytes(uid)
-                val rx = if (interfaceRx > 0L) interfaceRx else
-                    if (uidRxAtStart >= 0L && uidRx >= uidRxAtStart) uidRx - uidRxAtStart else 0L
-                val tx = if (interfaceTx > 0L) interfaceTx else
-                    if (uidTxAtStart >= 0L && uidTx >= uidTxAtStart) uidTx - uidTxAtStart else 0L
+                val rx = if (interfaceRx > 0L && tunRxAtStart >= 0L && interfaceRx >= tunRxAtStart) {
+                    interfaceRx - tunRxAtStart
+                } else if (interfaceRx > 0L) {
+                    interfaceRx
+                } else if (uidRxAtStart >= 0L && uidRx >= uidRxAtStart) {
+                    uidRx - uidRxAtStart
+                } else 0L
+                val tx = if (interfaceTx > 0L && tunTxAtStart >= 0L && interfaceTx >= tunTxAtStart) {
+                    interfaceTx - tunTxAtStart
+                } else if (interfaceTx > 0L) {
+                    interfaceTx
+                } else if (uidTxAtStart >= 0L && uidTx >= uidTxAtStart) {
+                    uidTx - uidTxAtStart
+                } else 0L
 
                 sendBroadcast(Intent(ACTION_STATS).setPackage(packageName)
                     .putExtra(EXTRA_RX_BYTES, rx)
@@ -394,7 +406,10 @@ class V2RayVpnService : VpnService() {
             name == "hptunnel0" || name.startsWith("tun") ||
                 name.startsWith("vpn") || name.startsWith("xray")
         }
-        val candidates = (addressMatches + tunnelNameMatches).distinctBy { it.name }
+        // If the VPN address is visible, never mix in counters from other TUN/VPN
+        // interfaces. Name-based matching is only a fallback for ROMs hiding addresses.
+        val candidates = (if (addressMatches.isNotEmpty()) addressMatches else tunnelNameMatches)
+            .distinctBy { it.name }
         if (candidates.isEmpty()) return 0L to 0L
 
         // Android's TrafficStats API is preferable to parsing procfs when available.
