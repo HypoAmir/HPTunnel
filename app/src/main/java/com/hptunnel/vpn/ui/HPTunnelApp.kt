@@ -2227,7 +2227,7 @@ private fun MinimalEngineSettingsSection(
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    "AUTO" to "Auto",
+                    "AUTO" to if (fa) "خودکار" else "Auto",
                     "WIREGUARD" to "WireGuard",
                     "AMNEZIAWG" to "AmneziaWG",
                     "V2RAY" to "V2Ray"
