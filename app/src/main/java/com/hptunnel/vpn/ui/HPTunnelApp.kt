@@ -612,6 +612,7 @@ fun HPTunnelApp() {
     var selected by remember { mutableStateOf<ServerConfig?>(null) }
     var protocolChoice by remember { mutableStateOf(TunnelProtocol.AUTO) }
     val enginePrefs = remember { context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE) }
+    var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "AUTO") ?: "AUTO") }
     val installedApps = remember(context) {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         context.packageManager.queryIntentActivities(launcher, 0)
@@ -1908,6 +1909,8 @@ private fun SettingsScreen(
     designMode: Boolean,
     onSwitchDesign: (Boolean) -> Unit,
     protocolChoice: TunnelProtocol,
+    settingsEngineKey: String,
+    onSettingsEngineChange: (String) -> Unit,
     onProtocolChange: (TunnelProtocol) -> Unit,
     enginePrefs: android.content.SharedPreferences,
     installedApps: List<InstalledApp>
@@ -1963,6 +1966,8 @@ private fun SettingsScreen(
 
         MinimalEngineSettingsSection(
             protocol = protocolChoice,
+            settingsEngineKey = settingsEngineKey,
+            onSettingsEngineChange = onSettingsEngineChange,
             onProtocolChange = onProtocolChange,
             prefs = enginePrefs,
             installedApps = installedApps,
@@ -2188,18 +2193,20 @@ private val MinimalCyan = Color(0xFF22D3EE)
 @Composable
 private fun MinimalEngineSettingsSection(
     protocol: TunnelProtocol,
+    settingsEngineKey: String,
+    onSettingsEngineChange: (String) -> Unit,
     onProtocolChange: (TunnelProtocol) -> Unit,
     prefs: android.content.SharedPreferences,
     installedApps: List<InstalledApp>,
     language: String
 ) {
     val fa = language == "فارسی"
-    val key = protocol.name
-    var dns by remember(protocol) { mutableStateOf(prefs.getString("dns_$key", "") ?: "") }
-    var mtu by remember(protocol) { mutableStateOf(prefs.getString("mtu_$key", "") ?: "") }
-    var appMode by remember(protocol) { mutableStateOf(prefs.getString("app_mode_$key", "all") ?: "all") }
-    var selectedApps by remember(protocol) { mutableStateOf(prefs.getStringSet("apps_$key", emptySet()).orEmpty()) }
-    var search by remember(protocol) { mutableStateOf("") }
+    val key = settingsEngineKey
+    var dns by remember(key) { mutableStateOf(prefs.getString("dns_$key", "") ?: "") }
+    var mtu by remember(key) { mutableStateOf(prefs.getString("mtu_$key", "") ?: "") }
+    var appMode by remember(key) { mutableStateOf(prefs.getString("app_mode_$key", "all") ?: "all") }
+    var selectedApps by remember(key) { mutableStateOf(prefs.getStringSet("apps_$key", emptySet()).orEmpty()) }
+    var search by remember(key) { mutableStateOf("") }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassCard(Modifier.fillMaxWidth()) {
@@ -2209,13 +2216,17 @@ private fun MinimalEngineSettingsSection(
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    TunnelProtocol.AUTO to "Auto",
-                    TunnelProtocol.WIREGUARD to "WireGuard",
-                    TunnelProtocol.AMNEZIAWG to "AmneziaWG"
+                    "AUTO" to "Auto",
+                    "WIREGUARD" to "WireGuard",
+                    "AMNEZIAWG" to "AmneziaWG",
+                    "V2RAY" to "V2Ray"
                 ).forEach { (engine, label) ->
                     FilterChip(
-                        selected = protocol == engine,
-                        onClick = { onProtocolChange(engine) },
+                        selected = key == engine,
+                        onClick = {
+                            onSettingsEngineChange(engine)
+                            if (engine != "V2RAY") onProtocolChange(TunnelProtocol.valueOf(engine))
+                        },
                         label = { Text(label, maxLines = 1, fontSize = 10.sp) },
                         modifier = Modifier.weight(1f),
                         colors = FilterChipDefaults.filterChipColors(
