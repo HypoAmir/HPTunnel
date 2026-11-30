@@ -90,11 +90,9 @@ class V2RayVpnService : VpnService() {
         }
         dialerController = Proxy.newProxyInstance(controllerType.classLoader, arrayOf(controllerType), handler)
         bridge.getMethod("registerDialerController", controllerType).invoke(null, dialerController)
-        runCatching {
-            val primaryDns = dnsServers.first()
-            val endpoint = if (primaryDns.contains(':') && !primaryDns.startsWith('[')) "[$primaryDns]:53" else "$primaryDns:53"
-            bridge.getMethod("setDNS", controllerType, String::class.java).invoke(null, dialerController, endpoint)
-        }
+        val primaryDns = dnsServers.first()
+        val endpoint = if (primaryDns.contains(':') && !primaryDns.startsWith('[')) "[$primaryDns]:53" else "$primaryDns:53"
+        bridge.getMethod("setDNS", controllerType, String::class.java).invoke(null, dialerController, endpoint)
 
         val coreConfig = buildCoreConfig(raw, fd, mtu, dnsServers)
         val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", coreConfig))
