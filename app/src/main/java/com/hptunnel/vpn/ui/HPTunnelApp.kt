@@ -136,10 +136,16 @@ private val ThemePresets = listOf(
     AppPalette("gold", Color(0xFFFFD666), Color(0xFFFFE9A8), Color(0xFFE0A800)),
     AppPalette("sky", Color(0xFF7DD3FC), Color(0xFFBAE6FD), Color(0xFF0EA5E9)),
     AppPalette("rose", Color(0xFFF9A8D4), Color(0xFFFBCFE8), Color(0xFFEC4899)),
-    AppPalette("lime", Color(0xFFBEF264), Color(0xFFD9F99D), Color(0xFF84CC16))
+    AppPalette("lime", Color(0xFFBEF264), Color(0xFFD9F99D), Color(0xFF84CC16)),
+    AppPalette("red", Color(0xFFEF4444), Color(0xFFFF8A8A), Color(0xFFB91C1C)),
+    AppPalette("deepblue", Color(0xFF075BCE), Color(0xFF60A5FA), Color(0xFF123B91)),
+    AppPalette("glassblue", Color(0xFF38BDF8), Color(0xFFBAE6FD), Color(0xFF0284C7)),
+    AppPalette("blue_red", Color(0xFF2196F3), Color(0xFFF44336), Color(0xFF1565C0)),
+    AppPalette("blue_white", Color(0xFF2196F3), Color(0xFFFFFFFF), Color(0xFF1565C0)),
+    AppPalette("red_black", Color(0xFFF44336), Color(0xFF202020), Color(0xFFB71C1C))
 )
 
-private val LocalPalette = staticCompositionLocalOf { ThemePresets.first() }
+val LocalPalette = staticCompositionLocalOf { ThemePresets.first() }
 
 enum class GlassStyle { MATTE, GLASSY }
 
@@ -676,7 +682,7 @@ fun HPTunnelApp() {
     var glassIntensity by remember {
         mutableStateOf(themePrefs.getInt("glass_intensity", 72).coerceIn(0, 100) / 100f)
     }
-    val palette = if (designMode) MinimalPalette else (ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first())
+    val palette = ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
     var diagnostics by remember { mutableStateOf<DiagnosticsResult?>(null) }
     var diagnosticsRunning by remember { mutableStateOf(false) }
     var diagnosticsMessage by remember { mutableStateOf("") }
