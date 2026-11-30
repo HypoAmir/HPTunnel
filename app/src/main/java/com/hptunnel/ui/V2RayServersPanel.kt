@@ -221,7 +221,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text("V2Ray", color = V2Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Xray Engine", color = V2BlueLight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text("Xray Engine", color = LocalPalette.current.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
@@ -229,7 +229,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = V2BlueLight)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentLight)
             ) {
                 Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(6.dp))
@@ -483,12 +483,12 @@ private fun V2RayProfileRow(
     }
 }
 @Composable
-private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalBytes: Long?, unlimited: Boolean, isFa: Boolean) {
+private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalBytes: Long?, unlimited: Boolean, isFa: Boolean, showDetails: Boolean, onClick: () -> Unit) {
     val animatedFraction by animateFloatAsState(usedFraction.coerceIn(0f, 1f), tween(850), label = "subscription-used-water")
     val wave = rememberInfiniteTransition(label = "subscription-water-wave")
     val phase by wave.animateFloat(0f, (2f * PI).toFloat(),
         animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart), label = "subscription-wave-phase")
-    Box(Modifier.size(94.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(94.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val circle = Path().apply { addOval(Rect(0f, 0f, size.width, size.height)) }
             clipPath(circle) {
@@ -510,16 +510,16 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
                     drawPath(path, V2Blue)
                 }
             }
-            drawCircle(Color(0xFF62B8FF), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
+            drawCircle(LocalPalette.current.accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else formatV2Bytes(usedBytes),
-                color = if (animatedFraction > 0.42f || unlimited) Color.White else Color(0xFF163A59),
-                fontSize = if (unlimited) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(if (unlimited) (if (isFa) "حجم" else "DATA") else {
+            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else formatV2Bytes(usedBytes),
+                color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White else Color(0xFF163A59),
+                fontSize = if (showDetails && unlimited) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(if (!showDetails) (if (isFa) "برای نمایش" else "TAP") else if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else {
                 val percent = totalBytes?.takeIf { it > 0L }?.let { (usedBytes.toDouble() * 100.0 / it).toInt() }
                 percent?.let { if (isFa) "$it٪ مصرف" else "$it% used" } ?: if (isFa) "مصرف‌شده" else "USED"
-            }, color = if (animatedFraction > 0.42f || unlimited) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
+            }, color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
                 fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
