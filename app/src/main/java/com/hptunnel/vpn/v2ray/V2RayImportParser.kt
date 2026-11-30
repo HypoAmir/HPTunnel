@@ -6,7 +6,15 @@ import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
-data class V2RayProfile(val id: String, val name: String, val protocol: String, val server: String, val port: Int?, val raw: String)
+data class V2RayProfile(
+    val id: String,
+    val name: String,
+    val protocol: String,
+    val server: String,
+    val port: Int?,
+    val raw: String,
+    val sourceUrl: String? = null
+)
 
 data class SubscriptionInfo(
     val uploadBytes: Long? = null,
