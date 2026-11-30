@@ -215,13 +215,12 @@ fun V2RayServersPanel(language: String) {
                     Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی اشتراک" else "Refresh subscription", tint = V2BlueLight, modifier = Modifier.size(19.dp))
                 }
             }
-            if (subscriptionInfo.remainingFraction != null) {
-                SubscriptionWaterBubble(
-                    fraction = subscriptionInfo.remainingFraction!!,
-                    remainingBytes = subscriptionInfo.remainingBytes,
-                    isFa = isFa
-                )
-            }
+            SubscriptionWaterBubble(
+                fraction = subscriptionInfo.remainingFraction ?: 0f,
+                remainingBytes = subscriptionInfo.remainingBytes,
+                isFa = isFa,
+                quotaKnown = subscriptionInfo.remainingFraction != null
+            )
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -371,7 +370,7 @@ fun V2RayServersPanel(language: String) {
 }
 
 @Composable
-private fun SubscriptionWaterBubble(fraction: Float, remainingBytes: Long?, isFa: Boolean) {
+private fun SubscriptionWaterBubble(fraction: Float, remainingBytes: Long?, isFa: Boolean, quotaKnown: Boolean) {
     val animatedFraction by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(850), label = "subscription-water-level")
     val wave = rememberInfiniteTransition(label = "subscription-water-wave")
     val phase by wave.animateFloat(
@@ -408,14 +407,14 @@ private fun SubscriptionWaterBubble(fraction: Float, remainingBytes: Long?, isFa
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                remainingBytes?.let(::formatV2Bytes) ?: "—",
+                if (quotaKnown) remainingBytes?.let(::formatV2Bytes) ?: "—" else "—",
                 color = if (animatedFraction > 0.42f) Color.White else Color(0xFF163A59),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1
             )
             Text(
-                "${(fraction.coerceIn(0f, 1f) * 100).toInt()}%",
+                if (quotaKnown) "${(fraction.coerceIn(0f, 1f) * 100).toInt()}%" else "—",
                 color = if (animatedFraction > 0.42f) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
