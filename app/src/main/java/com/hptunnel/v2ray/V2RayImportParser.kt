@@ -45,7 +45,7 @@ object V2RayImportParser {
         if (source.startsWith("{")) {
             val json = JSONObject(source)
             require(json.has("outbounds")) { "JSON does not look like an Xray configuration." }
-            return listOf(V2RayProfile("xray-json", "Xray JSON", "json", "Custom config", null, source))
+            return listOf(V2RayProfile("xray-json-" + stableId(source), "Xray JSON", "json", "Custom config", null, source))
         }
         val lines = source.lineSequence().map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("//") }.toList()
