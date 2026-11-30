@@ -42,6 +42,11 @@ android {
     }
 
     packaging {
+        jniLibs {
+            // Both upstream WireGuard and AmneziaWG package libwg-go.so.
+            // Keep a single copy so the APK can be merged.
+            pickFirsts += "**/libwg-go.so"
+        }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
@@ -88,7 +93,7 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
-implementation("androidx.compose.animation:animation-core")
+    implementation("androidx.compose.animation:animation-core")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
