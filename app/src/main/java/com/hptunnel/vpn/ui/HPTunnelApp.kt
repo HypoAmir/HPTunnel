@@ -2487,7 +2487,7 @@ private fun MinimalHomeScreen(
             Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) palette.accent else Color(0xFF9AA0B4)))
                 Spacer(Modifier.width(9.dp))
-                Text(if (connected) s.protectedStatus else s.readyToConnect, color = if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                Text(if (connected) s.protectedStatus else s.readyToConnect, color = if (connected) palette.accent else Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
             }
         }
         Spacer(Modifier.height(22.dp))
@@ -2503,7 +2503,7 @@ private fun MinimalHomeScreen(
         Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = Color(0xFF9AA0B4), fontSize = 13.sp)
         if (message.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(message, color = if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
+            Text(message, color = if (connected) palette.accent else Color(0xFF9AA0B4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
         }
         Spacer(Modifier.height(24.dp))
         GlassCard(Modifier.fillMaxWidth().clickable { onChooseServer() }) {
@@ -2516,7 +2516,7 @@ private fun MinimalHomeScreen(
                     Text(server?.name ?: s.noServerSelected, color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(server?.endpoint ?: s.chooseOrImport, color = Color(0xFF9AA0B4), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text("›", color = Color(0xFF22D3EE), fontSize = 28.sp, fontWeight = FontWeight.Light)
+                Text("›", color = palette.accent, fontSize = 28.sp, fontWeight = FontWeight.Light)
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -2546,20 +2546,20 @@ private fun MinimalHomeScreen(
                     val active = protocol == value
                     Surface(
                         modifier = Modifier.weight(1f).clickable(enabled = !connected) { onProtocolChange(value) },
-                        color = if (active) Color(0xFF22D3EE).copy(alpha = 0.16f) else Color.Transparent,
+                        color = if (active) palette.accent.copy(alpha = 0.16f) else Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) Color(0xFF22D3EE) else Color(0xFF38383D))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) palette.accent else Color(0xFF38383D))
                     ) {
-                        Text(label, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (active) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(label, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (active) palette.accent else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
                 Surface(
                     modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange("V2RAY") },
-                    color = if (engineKey == "V2RAY") Color(0xFF22D3EE).copy(alpha = 0.16f) else Color.Transparent,
+                    color = if (engineKey == "V2RAY") palette.accent.copy(alpha = 0.16f) else Color.Transparent,
                     shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") Color(0xFF22D3EE) else Color(0xFF38383D))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") palette.accent else Color(0xFF38383D))
                 ) {
-                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") palette.accent else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(7.dp))
@@ -2570,10 +2570,11 @@ private fun MinimalHomeScreen(
 
 @Composable
 private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val accent = LocalPalette.current.accent
     GlassCard(modifier.clickable { onClick() }) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.size(46.dp).clip(CircleShape).background(Color(0xFF1C3A40)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = Color(0xFF22D3EE), modifier = Modifier.size(23.dp))
+            Box(Modifier.size(46.dp).clip(CircleShape).background(accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(23.dp))
             }
             Spacer(Modifier.height(10.dp))
             Text(title, color = Color(0xFFF4F4F8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
