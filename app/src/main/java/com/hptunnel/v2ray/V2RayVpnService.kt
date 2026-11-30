@@ -79,7 +79,8 @@ class V2RayVpnService : VpnService() {
         val fd = tun!!.fd
 
         val bridge = loadLibXray()
-        val controllerType = Class.forName("libxray.DialerController")
+        val controllerPackage = bridge.name.substringBeforeLast('.')
+        val controllerType = Class.forName("$controllerPackage.DialerController")
         val handler = InvocationHandler { _, method, args ->
             if (method.name.equals("protectFd", ignoreCase = true)) {
                 val socketFd = (args?.firstOrNull() as? Number)?.toInt() ?: -1
