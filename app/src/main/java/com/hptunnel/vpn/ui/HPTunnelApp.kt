@@ -80,7 +80,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.drawLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.font.FontFamily
@@ -718,11 +717,6 @@ fun HPTunnelApp() {
         LocalGlassStyle provides glassStyle,
         LocalGlassIntensity provides glassIntensity
     ) {
-        val backdropLayer = rememberGraphicsLayer()
-        val blurRadiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            backdropLayer.renderEffect = BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Decal)
-        }
         Box(Modifier.fillMaxSize()) {
         // Record only the scrolling app surface. The glass capsule samples this layer
         // and blurs the pixels directly beneath it, while its icons stay sharp.
@@ -1080,27 +1074,6 @@ fun HPTunnelApp() {
                 }
             }
         }
-        }
-        // Blur the captured app pixels only inside the floating capsule footprint.
-        Canvas(Modifier.fillMaxSize()) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val capsuleWidth = (size.width - 32.dp.toPx()) * 0.92f
-                val capsuleHeight = 66.dp.toPx()
-                val left = (size.width - capsuleWidth) / 2f
-                val top = size.height - 8.dp.toPx() - capsuleHeight - 24.dp.toPx()
-                val capsulePath = Path().apply {
-                    addRoundRect(
-                        androidx.compose.ui.geometry.RoundRect(
-                            left,
-                            top,
-                            left + capsuleWidth,
-                            top + capsuleHeight,
-                            CornerRadius(capsuleHeight / 2f)
-                        )
-                    )
-                }
-                clipPath(capsulePath) { drawLayer(backdropLayer) }
-            }
         }
         Box(
             Modifier
