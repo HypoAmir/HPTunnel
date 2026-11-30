@@ -104,9 +104,9 @@ fun V2RayServersPanel(language: String) {
                     if (url.isNotBlank()) {
                         val finalName = sourceName?.takeIf { it.isNotBlank() } ?: if (isFa) "اشتراک V2Ray" else "V2Ray Subscription"
                         store.saveSubscriptionRecord(V2RaySubscription(url.hashCode().toUInt().toString(16), finalName, url, info ?: SubscriptionInfo()))
-                        subscriptions = store.loadSubscriptions()
                     }
                 }
+                if (url.isNotBlank()) subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
                 profiles = merged
                 if (selectedId.isBlank()) selectedId = imported.firstOrNull()?.id.orEmpty()
                 Toast.makeText(context, if (isFa) "${imported.size} کانفیگ اضافه شد" else "${imported.size} configuration(s) imported", Toast.LENGTH_SHORT).show()
