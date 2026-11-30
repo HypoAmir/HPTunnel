@@ -76,6 +76,7 @@ fun V2RayServersPanel(language: String) {
     var selectedId by remember { mutableStateOf("") }
     var connected by remember { mutableStateOf(false) }
     var subscriptionName by remember { mutableStateOf("") }
+    var subscriptionUrl by remember { mutableStateOf("") }
     var subscriptionInfo by remember { mutableStateOf(SubscriptionInfo()) }
     var showTextDialog by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
@@ -84,6 +85,7 @@ fun V2RayServersPanel(language: String) {
     LaunchedEffect(store) {
         profiles = withContext(Dispatchers.IO) { store.loadProfiles() }
         subscriptionName = store.subscriptionName()
+        subscriptionUrl = store.subscriptionUrl()
         subscriptionInfo = store.subscriptionInfo()
     }
 
@@ -98,11 +100,10 @@ fun V2RayServersPanel(language: String) {
                 withContext(Dispatchers.IO) {
                     store.saveProfiles(merged)
                     if (url.isNotBlank() || sourceName != null) {
-                        store.saveSubscription(
-                            sourceName?.takeIf { it.isNotBlank() } ?: if (isFa) "اشتراک V2Ray" else "V2Ray Subscription",
-                            url,
-                            subscriptionInfo
-                        )
+                        val finalName = sourceName?.takeIf { it.isNotBlank() } ?: if (isFa) "اشتراک V2Ray" else "V2Ray Subscription"
+                        store.saveSubscription(finalName, url, subscriptionInfo)
+                        subscriptionName = finalName
+                        subscriptionUrl = url
                     }
                 }
                 profiles = merged
@@ -199,6 +200,15 @@ fun V2RayServersPanel(language: String) {
                     },
                     color = V2Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (subscriptionUrl.isNotBlank()) {
+                IconButton(
+                    onClick = { importSubscription(subscriptionUrl) },
+                    enabled = !busy,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی اشتراک" else "Refresh subscription", tint = V2BlueLight, modifier = Modifier.size(19.dp))
+                }
             }
             if (subscriptionInfo.remainingFraction != null) {
                 SubscriptionWaterBubble(
