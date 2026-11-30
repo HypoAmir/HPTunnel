@@ -184,6 +184,17 @@ fun V2RayServersPanel(language: String) {
                     color = V2Text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                val expiry = subscriptionInfo.expireEpochSeconds?.takeIf { it > 0L }?.let {
+                    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it * 1000L))
+                }
+                Text(
+                    if (expiry != null) {
+                        if (isFa) "${profiles.size} سرور • انقضا: $expiry" else "${profiles.size} servers • Expires: $expiry"
+                    } else {
+                        if (isFa) "${profiles.size} سرور" else "${profiles.size} servers"
+                    },
+                    color = V2Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
             }
             if (subscriptionInfo.remainingFraction != null) {
                 SubscriptionWaterBubble(
