@@ -364,6 +364,27 @@ fun V2RayServersPanel(language: String) {
 }
 
 @Composable
+private fun V2RayProfileRow(
+    profile: V2RayProfile, selected: Boolean, connected: Boolean, isFa: Boolean,
+    onSelect: () -> Unit, onConnect: () -> Unit, onDelete: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF1D3043))
+            .border(1.dp, if (selected) V2Blue.copy(alpha = 0.7f) else Color(0x223B536B), RoundedCornerShape(14.dp))
+            .clickable(onClick = onSelect).padding(11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(profile.name, color = V2Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${profile.protocol.uppercase()}  •  ${profile.server}${profile.port?.let { ":$it" }.orEmpty()}", color = V2Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (selected) Text(if (isFa) "انتخاب‌شده" else "SELECTED", color = V2BlueLight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = onConnect) { Icon(if (connected) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, tint = V2BlueLight) }
+        IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF8B8B)) }
+    }
+}
+@Composable
 private fun SubscriptionWaterBubble(fraction: Float, remainingBytes: Long?, isFa: Boolean, quotaKnown: Boolean) {
     val animatedFraction by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(850), label = "subscription-water-level")
     val wave = rememberInfiniteTransition(label = "subscription-water-wave")
