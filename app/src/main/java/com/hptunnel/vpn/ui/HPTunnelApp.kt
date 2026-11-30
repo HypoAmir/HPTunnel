@@ -52,6 +52,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -85,7 +86,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hptunnel.vpn.R
 import com.hptunnel.vpn.data.ServerConfig
-import androidx.compose.animation.core.animateFloat
 
 // ─── Palette (frosted glass + user accent) ─────────────────────────────────
 private val Background = Color(0xFF0A111D)
