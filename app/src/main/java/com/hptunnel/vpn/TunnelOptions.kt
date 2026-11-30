@@ -11,6 +11,6 @@ data class TunnelOptions(
         require(includedApplications.isEmpty() || excludedApplications.isEmpty()) {
             "Only include or exclude app mode can be active at once."
         }
-        require(mtu == null || mtu in 576..9000) { "MTU must be between 576 and 9000." }
+        require(mtu == null || (mtu >= 576 && mtu <= 9000)) { "MTU must be between 576 and 9000." }
     }
 }
