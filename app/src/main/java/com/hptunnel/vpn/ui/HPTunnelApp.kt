@@ -2231,7 +2231,7 @@ private fun MinimalEngineSettingsSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GlassCard(Modifier.fillMaxWidth()) {
-            Text(if (fa) "تنظیمات موتور تونل" else "TUNNEL ENGINE", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+            Text(if (fa) "تنظیمات موتور تونل" else "TUNNEL ENGINE", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
             Text(if (fa) "تنظیمات هر موتور جداگانه ذخیره می‌شود." else "Settings are saved separately for each engine.", color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
@@ -2250,8 +2250,8 @@ private fun MinimalEngineSettingsSection(
                         label = { Text(label, maxLines = 1, fontSize = 10.sp) },
                         modifier = Modifier.weight(1f),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MinimalCyan.copy(alpha = 0.18f),
-                            selectedLabelColor = MinimalCyan
+                            selectedContainerColor = LocalPalette.current.accent.copy(alpha = 0.18f),
+                            selectedLabelColor = LocalPalette.current.accent
                         )
                     )
                 }
@@ -2259,7 +2259,7 @@ private fun MinimalEngineSettingsSection(
         }
 
         GlassCard(Modifier.fillMaxWidth()) {
-            Text(if (fa) "DNS اختصاصی" else "CUSTOM DNS", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(if (fa) "DNS اختصاصی" else "CUSTOM DNS", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
             Text(if (fa) "چند DNS را با ویرگول جدا کن؛ خالی = DNS کانفیگ." else "Separate multiple DNS addresses with commas. Blank keeps the profile DNS.", color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
@@ -2270,14 +2270,14 @@ private fun MinimalEngineSettingsSection(
                 placeholder = { Text("1.1.1.1, 1.0.0.1") },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MinimalCyan,
+                    focusedBorderColor = LocalPalette.current.accent,
                     unfocusedBorderColor = Color(0xFF3A3A40),
                     focusedTextColor = SoftWhite,
                     unfocusedTextColor = SoftWhite
                 )
             )
             Spacer(Modifier.height(12.dp))
-            Text("MTU", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("MTU", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(if (fa) "مقدار مجاز: 576 تا 9000؛ خالی = مقدار کانفیگ." else "Valid range: 576–9000. Blank keeps the profile value.", color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
@@ -2297,7 +2297,7 @@ private fun MinimalEngineSettingsSection(
                         Text(if (fa) "MTU باید بین 576 و 9000 باشد." else "Enter a value from 576 to 9000.")
                 },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MinimalCyan,
+                    focusedBorderColor = LocalPalette.current.accent,
                     unfocusedBorderColor = Color(0xFF3A3A40),
                     focusedTextColor = SoftWhite,
                     unfocusedTextColor = SoftWhite
@@ -2309,10 +2309,10 @@ private fun MinimalEngineSettingsSection(
         GlassCard(Modifier.fillMaxWidth().clickable { tunnelAppsExpanded = !tunnelAppsExpanded }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (fa) "مسیریابی برنامه‌ها" else "APP-BASED ROUTING", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(if (fa) "مسیریابی برنامه‌ها" else "APP-BASED ROUTING", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(if (fa) "تعیین کن کدام برنامه‌ها از VPN استفاده کنند." else "Choose which installed apps use the VPN tunnel.", color = Muted, fontSize = 11.sp)
                 }
-                Icon(if (tunnelAppsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = MinimalCyan)
+                Icon(if (tunnelAppsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = LocalPalette.current.accent)
             }
             AnimatedVisibility(visible = tunnelAppsExpanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
             Column {
@@ -2333,7 +2333,7 @@ private fun MinimalEngineSettingsSection(
                         RadioButton(
                             selected = appMode == mode,
                             onClick = { appMode = mode; prefs.edit().putString("app_mode_$key", mode).apply() },
-                            colors = RadioButtonDefaults.colors(selectedColor = MinimalCyan)
+                            colors = RadioButtonDefaults.colors(selectedColor = LocalPalette.current.accent)
                         )
                         Text(label, color = if (appMode == mode) SoftWhite else Muted, fontSize = 12.sp)
                     }
@@ -2347,14 +2347,14 @@ private fun MinimalEngineSettingsSection(
                 placeholder = { Text(if (fa) "جستجوی برنامه..." else "Search apps...") },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MinimalCyan,
+                    focusedBorderColor = LocalPalette.current.accent,
                     unfocusedBorderColor = Color(0xFF3A3A40),
                     focusedTextColor = SoftWhite,
                     unfocusedTextColor = SoftWhite
                 )
             )
             Spacer(Modifier.height(6.dp))
-            Text(if (fa) "${selectedApps.size} برنامه انتخاب شده" else "${selectedApps.size} apps selected", color = MinimalCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(if (fa) "${selectedApps.size} برنامه انتخاب شده" else "${selectedApps.size} apps selected", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             val filteredApps = remember(installedApps, search) {
                 installedApps.filter { it.label.contains(search, ignoreCase = true) || it.packageName.contains(search, ignoreCase = true) }
             }
@@ -2380,7 +2380,7 @@ private fun MinimalEngineSettingsSection(
                                 selectedApps = updated
                                 prefs.edit().putStringSet("apps_$key", updated).apply()
                             },
-                            colors = CheckboxDefaults.colors(checkedColor = MinimalCyan)
+                            colors = CheckboxDefaults.colors(checkedColor = LocalPalette.current.accent)
                         )
                         Column(Modifier.weight(1f)) {
                             Text(app.label, color = SoftWhite, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2415,6 +2415,7 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
 
 @Composable
 private fun BoltGlyph(fill: Float, modifier: Modifier = Modifier) {
+    val palette = LocalPalette.current
     Canvas(modifier) {
         val bolt = Path().apply {
             moveTo(size.width * 0.56f, 0f)
@@ -2432,7 +2433,7 @@ private fun BoltGlyph(fill: Float, modifier: Modifier = Modifier) {
                 val top = size.height * (1f - amount)
                 drawRect(
                     brush = Brush.verticalGradient(
-                        listOf(Color(0xFF8EDBFF), Color(0xFF168BFF), Color(0xFF0756C9)),
+                        listOf(palette.accentBright, palette.accent, palette.accentDeep),
                         startY = top,
                         endY = size.height
                     ),
@@ -2478,12 +2479,13 @@ private fun MinimalHomeScreen(
     download: Double, upload: Double, received: Long, sent: Long,
     onToggle: () -> Unit, onChooseServer: () -> Unit
 ) {
+    val palette = LocalPalette.current
     val arrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-arrow-fill")
     val pulse by animateFloatAsState(targetValue = if (connected && arrowFill >= 0.99f) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(color = if (connected) Color(0xFF1C3A40) else Color(0xFF1F2025), shape = RoundedCornerShape(50)) {
+        Surface(color = if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50)) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4)))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) palette.accent else Color(0xFF9AA0B4)))
                 Spacer(Modifier.width(9.dp))
                 Text(if (connected) s.protectedStatus else s.readyToConnect, color = if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
             }
@@ -2491,7 +2493,7 @@ private fun MinimalHomeScreen(
         Spacer(Modifier.height(22.dp))
         Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                drawCircle(brush = Brush.sweepGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7), Color(0xFF22D3EE))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
+                drawCircle(brush = Brush.sweepGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright, palette.accent)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
                 drawCircle(color = Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
             }
             BoltGlyph(fill = arrowFill, modifier = Modifier.size(76.dp))
@@ -2507,7 +2509,7 @@ private fun MinimalHomeScreen(
         GlassCard(Modifier.fillMaxWidth().clickable { onChooseServer() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF202126)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Shield, contentDescription = null, tint = Color(0xFF22D3EE), modifier = Modifier.size(25.dp))
+                    Icon(Icons.Default.Shield, contentDescription = null, tint = palette.accent, modifier = Modifier.size(25.dp))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
