@@ -343,7 +343,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                             contentDescription = null, tint = LocalPalette.current.accentBright
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(subscription.name, color = V2Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(subscription.name, color = V2Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, softWrap = true)
                             Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"}  •  ${subscriptionRemainingTime(subscription.info.expireEpochSeconds, isFa)}",
                                 color = V2Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -659,20 +659,36 @@ private fun formatV2Bytes(bytes: Long): String = when {
 
 
 private fun decodeSubscriptionTitle(header: String): String {
-    if (header.isBlank()) return ""
-    val candidates = listOf(android.util.Base64.DEFAULT,
-        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
-        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
-    for (flags in candidates) {
+    val raw = header.trim()
+    if (raw.isBlank()) return ""
+
+    // Some subscription providers send a literal title; others send Base64,
+    // sometimes with an explicit "base64:" prefix. Android's permissive
+    // Base64 decoder can silently decode ordinary words into garbage, so
+    // validate the alphabet and decoded text before accepting it.
+    val encoded = raw.removePrefix("base64:").removePrefix("BASE64:").trim()
+    val looksLikeBase64 = encoded.isNotBlank() &&
+        encoded.matches(Regex("[A-Za-z0-9_+/=-]+")) &&
+        encoded.length >= 8
+
+    if (looksLikeBase64) {
+        val normalized = encoded.replace('-', '+').replace('_', '/')
+            .let { value -> value + "=".repeat((4 - value.length % 4) % 4) }
         val decoded = runCatching {
-            val bytes = android.util.Base64.decode(header.trim(), flags)
+            val bytes = java.util.Base64.getDecoder().decode(normalized)
             Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
-        }.getOrNull()?.trim()
-        if (!decoded.isNullOrBlank() && !decoded.contains('\uFFFD')) return decoded
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString().trim()
+        }.getOrNull()
+        if (!decoded.isNullOrBlank() &&
+            decoded.any { it.isLetter() } &&
+            decoded.none { it.isISOControl() } &&
+            !decoded.contains('\uFFFD')
+        ) return decoded
     }
-    return runCatching { URLDecoder.decode(header, "UTF-8").trim() }.getOrDefault(header.trim())
+
+    return runCatching { URLDecoder.decode(raw, "UTF-8").trim() }
+        .getOrDefault(raw)
 }
 
 
