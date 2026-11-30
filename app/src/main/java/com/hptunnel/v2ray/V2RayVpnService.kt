@@ -46,6 +46,8 @@ class V2RayVpnService : VpnService() {
 
     private fun startTunnel(intent: Intent) {
         stopCoreOnly()
+        runCatching { tun?.close() }
+        tun = null
         val raw = intent.getStringExtra(EXTRA_CONFIG).orEmpty()
         require(raw.isNotBlank()) { "V2Ray configuration is empty." }
         val mtu = intent.getIntExtra(EXTRA_MTU, 1400).coerceIn(576, 9000)
