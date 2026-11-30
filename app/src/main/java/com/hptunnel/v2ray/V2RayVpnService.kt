@@ -47,7 +47,11 @@ class V2RayVpnService : VpnService() {
         val raw = intent.getStringExtra(EXTRA_CONFIG).orEmpty()
         require(raw.isNotBlank()) { "V2Ray configuration is empty." }
         val mtu = intent.getIntExtra(EXTRA_MTU, 1400).coerceIn(576, 9000)
-        val dns = intent.getStringExtra(EXTRA_DNS)?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
+        val dnsServers = intent.getStringExtra(EXTRA_DNS).orEmpty()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .ifEmpty { listOf("1.1.1.1") }
 
         val builder = Builder()
             .setSession("HPTunnel V2Ray")
@@ -56,7 +60,7 @@ class V2RayVpnService : VpnService() {
             .addAddress("fd77:77::1", 128)
             .addRoute("0.0.0.0", 0)
             .addRoute("::", 0)
-            .addDnsServer(dns)
+        dnsServers.forEach { server -> builder.addDnsServer(server) }
         val mode = intent.getStringExtra(EXTRA_APP_MODE) ?: "all"
         val packages = intent.getStringArrayListExtra(EXTRA_PACKAGES).orEmpty()
         when (mode) {
@@ -81,16 +85,18 @@ class V2RayVpnService : VpnService() {
         dialerController = Proxy.newProxyInstance(controllerType.classLoader, arrayOf(controllerType), handler)
         bridge.getMethod("registerDialerController", controllerType).invoke(null, dialerController)
         runCatching {
-            bridge.getMethod("setDNS", controllerType, String::class.java).invoke(null, dialerController, "$dns:53")
+            val primaryDns = dnsServers.first()
+            val endpoint = if (primaryDns.contains(':') && !primaryDns.startsWith('[')) "[$primaryDns]:53" else "$primaryDns:53"
+            bridge.getMethod("setDNS", controllerType, String::class.java).invoke(null, dialerController, endpoint)
         }
 
-        val coreConfig = buildCoreConfig(raw, fd, mtu, dns)
+        val coreConfig = buildCoreConfig(raw, fd, mtu, dnsServers)
         val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", coreConfig))
         check(response.optBoolean("success")) { response.optString("error", "Xray failed to start.") }
         updateNotification("V2Ray connected")
     }
 
-    private fun buildCoreConfig(raw: String, fd: Int, mtu: Int, dns: String): String {
+    private fun buildCoreConfig(raw: String, fd: Int, mtu: Int, dnsServers: List<String>): String {
         val root = if (raw.trimStart().startsWith("{")) {
             JSONObject(raw)
         } else {
@@ -107,7 +113,7 @@ class V2RayVpnService : VpnService() {
                 .put("settings", JSONObject().put("name", "auto").put("mtu", mtu))
                 .put("sniffing", JSONObject().put("enabled", true).put("destOverride", JSONArray().put("http").put("tls").put("quic")))
         ))
-        if (!root.has("dns")) root.put("dns", JSONObject().put("servers", JSONArray().put(dns)))
+        root.put("dns", JSONObject().put("servers", JSONArray().apply { dnsServers.forEach { put(it) } }))
         root.put("env", (root.optJSONObject("env") ?: JSONObject()).put("xray.tun.fd", fd.toString()))
         return root.toString()
     }
