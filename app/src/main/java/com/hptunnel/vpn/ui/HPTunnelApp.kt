@@ -800,7 +800,8 @@ fun HPTunnelApp() {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
+                            .height(56.dp)
+                            .padding(start = 16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -818,6 +819,9 @@ fun HPTunnelApp() {
                         // Glass capsule (same tint/border as before) that always wraps the full time text:
                         // the Row measures this non-weighted child first, so it can never be clipped.
                         Surface(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .widthIn(min = 116.dp),
                             color = badgeAccent.copy(alpha = if (connected) 0.26f else 0.16f),
                             shape = RoundedCornerShape(50),
                             border = androidx.compose.foundation.BorderStroke(
@@ -827,8 +831,7 @@ fun HPTunnelApp() {
                         ) {
                             Row(
                                 Modifier
-                                    .widthIn(min = 116.dp)
-                                    .height(44.dp)
+                                    .fillMaxSize()
                                     .padding(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
@@ -2173,17 +2176,17 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
             .heightIn(min = 66.dp)
             .clip(barShape)
             .background(
-                Brush.verticalGradient(
-                    listOf(
-                        LocalPalette.current.accent.copy(
-                            alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.13f + 0.08f * LocalGlassIntensity.current else 0.16f
-                        ),
-                        tokens.navBg,
-                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.035f else 0.025f)
-                    )
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.16f + 0.08f * LocalGlassIntensity.current else 0.10f),
+                        LocalPalette.current.accent.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.11f + 0.08f * LocalGlassIntensity.current else 0.12f),
+                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.045f else 0.035f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(900f, 180f)
                 )
             )
-            .border(1.5.dp, tokens.navBorder, barShape)
+            .border(1.25.dp, tokens.navBorder, barShape)
     ) {
         // Soft moving-content-friendly glass sheen; keep icons and labels crisp.
         Box(
