@@ -132,7 +132,7 @@ class WireGuardController(context: Context) {
             key in managedKeys
         }.toMutableList()
 
-        val dns = options.dnsServers.split(',', ';', '\\n')
+        val dns = options.dnsServers.split(',', ';', '\n')
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (dns.isNotEmpty()) lines += "DNS = " + dns.joinToString(", ")
         options.mtu?.let { lines += "MTU = $it" }
@@ -144,7 +144,7 @@ class WireGuardController(context: Context) {
                 lines += "ExcludedApplications = " + options.excludedApplications.sorted().joinToString(", ")
         }
 
-        val replacement = lines.joinToString("\\n").trimEnd() + "\\n"
+        val replacement = lines.joinToString("\n").trimEnd() + "\n"
         return configText.substring(0, start) + replacement + configText.substring(end)
     }
 
