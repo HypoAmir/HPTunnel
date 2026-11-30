@@ -1143,6 +1143,17 @@ fun HPTunnelApp() {
                                     designMode = designMode,
                                     onSwitchDesign = switchDesign,
                                     protocolChoice = protocolChoice,
+                                    settingsEngineKey = settingsEngineKey,
+                                    onSettingsEngineChange = { key ->
+                                        settingsEngineKey = key
+                                        enginePrefs.edit().putString("settings_engine_key", key).apply()
+                                        if (key != "V2RAY") {
+                                            val choice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.AUTO)
+                                            protocolChoice = choice
+                                            selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
+                                            profiles = activity?.loadProfiles().orEmpty()
+                                        }
+                                    },
                                     onProtocolChange = {
                                         protocolChoice = it
                                         selected?.id?.let { id -> activity?.setProfileProtocol(id, it) }
