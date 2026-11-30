@@ -797,65 +797,63 @@ fun HPTunnelApp() {
                             )
                         }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .padding(start = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "HPTunnel",
-                            color = SoftWhite,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 1.2.sp,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        val badgeTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
-                        val badgeAccent = LocalPalette.current.accent
-                        // Glass capsule (same tint/border as before) that always wraps the full time text:
-                        // the Row measures this non-weighted child first, so it can never be clipped.
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .widthIn(min = 116.dp),
-                            color = badgeAccent.copy(alpha = if (connected) 0.26f else 0.16f),
-                            shape = RoundedCornerShape(50),
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.5.dp,
-                                if (connected) badgeAccent.copy(alpha = 0.75f) else badgeTokens.navBorder
-                            )
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
                         ) {
-                            Row(
-                                Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 12.dp),
-                                horizontalArrangement = Arrangement.Center,
-                                verticalAlignment = Alignment.CenterVertically
+                            Text(
+                                "HPTunnel",
+                                color = SoftWhite,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.2.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(start = 16.dp, end = 124.dp)
+                            )
+                            val badgeTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
+                            val badgeAccent = LocalPalette.current.accent
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .fillMaxHeight()
+                                    .widthIn(min = 116.dp),
+                                color = badgeAccent.copy(alpha = if (connected) 0.26f else 0.16f),
+                                shape = RoundedCornerShape(50),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    1.5.dp,
+                                    if (connected) badgeAccent.copy(alpha = 0.75f) else badgeTokens.navBorder
+                                )
                             ) {
-                                Box(
+                                Row(
                                     Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(if (connected) LocalPalette.current.accentBright else Muted)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    formatDuration(connectedSeconds),
-                                    color = if (connected) LocalPalette.current.accentBright else SoftWhite.copy(alpha = 0.75f),
-                                    fontFamily = FontFamily.Monospace, // fixed digit width: no jitter, no resizing
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(if (connected) LocalPalette.current.accentBright else Muted)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        formatDuration(connectedSeconds),
+                                        color = if (connected) LocalPalette.current.accentBright else SoftWhite.copy(alpha = 0.75f),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                         }
-                    }
-                    }
                     }
 
                     Spacer(Modifier.height(6.dp))
