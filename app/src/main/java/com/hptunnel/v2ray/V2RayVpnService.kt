@@ -1,0 +1,194 @@
+package com.hptunnel.vpn.v2ray
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import com.hptunnel.vpn.MainActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Proxy
+
+/**
+ * Runs in :xray so libXray's Go runtime never shares a process with WireGuard/AWG's Go runtime.
+ * Android's VpnService owns the TUN fd; Xray receives that fd through xray.tun.fd.
+ */
+class V2RayVpnService : VpnService() {
+    private var tun: ParcelFileDescriptor? = null
+    private var libXrayClass: Class<*>? = null
+    private var dialerController: Any? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopTunnel()
+            ACTION_START -> {
+                startForeground(NOTIFICATION_ID, buildNotification())
+                Thread {
+                    runCatching { startTunnel(intent) }.onFailure { stopTunnel() }
+                }.start()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startTunnel(intent: Intent) {
+        stopCoreOnly()
+        val raw = intent.getStringExtra(EXTRA_CONFIG).orEmpty()
+        require(raw.isNotBlank()) { "V2Ray configuration is empty." }
+        val mtu = intent.getIntExtra(EXTRA_MTU, 1400).coerceIn(576, 9000)
+        val dns = intent.getStringExtra(EXTRA_DNS)?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
+
+        val builder = Builder()
+            .setSession("HPTunnel V2Ray")
+            .setMtu(mtu)
+            .addAddress("10.77.0.1", 32)
+            .addAddress("fd77:77::1", 128)
+            .addRoute("0.0.0.0", 0)
+            .addRoute("::", 0)
+            .addDnsServer(dns)
+        val mode = intent.getStringExtra(EXTRA_APP_MODE) ?: "all"
+        val packages = intent.getStringArrayListExtra(EXTRA_PACKAGES).orEmpty()
+        when (mode) {
+            "include" -> packages.forEach { packageName ->
+                runCatching { builder.addAllowedApplication(packageName) }
+            }
+            "exclude" -> packages.forEach { packageName ->
+                runCatching { builder.addDisallowedApplication(packageName) }
+            }
+        }
+        tun = builder.establish() ?: error("Android could not establish the VPN interface.")
+        val fd = tun!!.fd
+
+        val bridge = loadLibXray()
+        val controllerType = Class.forName("libxray.DialerController")
+        val handler = InvocationHandler { _, method, args ->
+            if (method.name.equals("protectFd", ignoreCase = true)) {
+                val socketFd = (args?.firstOrNull() as? Number)?.toInt() ?: -1
+                socketFd >= 0 && protect(socketFd)
+            } else null
+        }
+        dialerController = Proxy.newProxyInstance(controllerType.classLoader, arrayOf(controllerType), handler)
+        bridge.getMethod("registerDialerController", controllerType).invoke(null, dialerController)
+        runCatching {
+            bridge.getMethod("setDNS", controllerType, String::class.java).invoke(null, dialerController, "$dns:53")
+        }
+
+        val coreConfig = buildCoreConfig(raw, fd, mtu, dns)
+        val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", coreConfig))
+        check(response.optBoolean("success")) { response.optString("error", "Xray failed to start.") }
+        updateNotification("V2Ray connected")
+    }
+
+    private fun buildCoreConfig(raw: String, fd: Int, mtu: Int, dns: String): String {
+        val root = if (raw.trimStart().startsWith("{")) {
+            JSONObject(raw)
+        } else {
+            val response = invoke(loadLibXray(), "convertShareLinksToXrayJson", JSONObject().put("text", raw))
+            check(response.optBoolean("success")) { response.optString("error", "Could not parse V2Ray links.") }
+            JSONObject().put("outbounds", response.optJSONObject("data")?.optJSONArray("outbounds") ?: JSONArray())
+        }
+        val outbounds = root.optJSONArray("outbounds") ?: JSONArray()
+        require(outbounds.length() > 0) { "No valid Xray outbound was found." }
+        root.put("inbounds", JSONArray().put(
+            JSONObject()
+                .put("tag", "hptunnel-tun-in")
+                .put("protocol", "tun")
+                .put("settings", JSONObject().put("name", "auto").put("mtu", mtu))
+                .put("sniffing", JSONObject().put("enabled", true).put("destOverride", JSONArray().put("http").put("tls").put("quic")))
+        ))
+        if (!root.has("dns")) root.put("dns", JSONObject().put("servers", JSONArray().put(dns)))
+        root.put("env", (root.optJSONObject("env") ?: JSONObject()).put("xray.tun.fd", fd.toString()))
+        return root.toString()
+    }
+
+    private fun loadLibXray(): Class<*> {
+        libXrayClass?.let { return it }
+        val candidates = listOf("libxray.LibXray", "libXray.LibXray")
+        val found = candidates.firstNotNullOfOrNull { name -> runCatching { Class.forName(name) }.getOrNull() }
+            ?: error("The libXray Android library is not available in this build.")
+        libXrayClass = found
+        return found
+    }
+
+    private fun invoke(bridge: Class<*>, method: String, payload: JSONObject = JSONObject()): JSONObject {
+        val request = JSONObject()
+            .put("apiVersion", 3)
+            .put("method", method)
+            .put("payload", payload)
+        val response = bridge.getMethod("invoke", String::class.java).invoke(null, request.toString()) as String
+        return JSONObject(response)
+    }
+
+    private fun stopCoreOnly() {
+        val bridge = runCatching { loadLibXray() }.getOrNull()
+        if (bridge != null) {
+            runCatching { invoke(bridge, "stopXray") }
+            runCatching { bridge.getMethod("resetDNS").invoke(null) }
+        }
+    }
+
+    private fun stopTunnel() {
+        stopCoreOnly()
+        runCatching { tun?.close() }
+        tun = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onRevoke() {
+        stopTunnel()
+        super.onRevoke()
+    }
+
+    override fun onDestroy() {
+        stopCoreOnly()
+        runCatching { tun?.close() }
+        tun = null
+        super.onDestroy()
+    }
+
+    private fun buildNotification(): Notification {
+        val channelId = "hptunnel_v2ray"
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(NotificationChannel(channelId, "V2Ray connection", NotificationManager.IMPORTANCE_LOW))
+        }
+        val openApp = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(com.hptunnel.vpn.R.drawable.ic_hptunnel_mark)
+            .setContentTitle("HPTunnel")
+            .setContentText("Starting V2Ray…")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun updateNotification(message: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(NOTIFICATION_ID, buildNotification().let { notification ->
+            NotificationCompat.Builder(this, "hptunnel_v2ray")
+                .setSmallIcon(com.hptunnel.vpn.R.drawable.ic_hptunnel_mark)
+                .setContentTitle("HPTunnel")
+                .setContentText(message)
+                .setOngoing(true)
+                .build()
+        })
+    }
+
+    companion object {
+        const val ACTION_START = "com.hptunnel.vpn.v2ray.START"
+        const val ACTION_STOP = "com.hptunnel.vpn.v2ray.STOP"
+        const val EXTRA_CONFIG = "config"
+        const val EXTRA_MTU = "mtu"
+        const val EXTRA_DNS = "dns"
+        const val EXTRA_APP_MODE = "app_mode"
+        const val EXTRA_PACKAGES = "packages"
+        private const val NOTIFICATION_ID = 7432
+    }
+}
