@@ -706,6 +706,7 @@ fun HPTunnelApp() {
             }
         } else if (importedConfig.isBlank()) {
             connectionMessage = s.needConfig
+            tab = Tab.SERVERS
         } else {
             val engineKey = protocolChoice.name
             val mtuText = enginePrefs.getString("mtu_$engineKey", "").orEmpty()
