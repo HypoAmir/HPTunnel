@@ -240,7 +240,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = V2BlueLight)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
                 Icon(Icons.Default.Add, null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(6.dp))
@@ -251,15 +251,15 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "${if (isFa) "سرورهای V2Ray" else "V2Ray SERVERS"}  •  ${profiles.size}",
-                color = V2BlueLight, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f)
             )
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = V2Blue, strokeWidth = 2.dp)
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = LocalPalette.current.accent, strokeWidth = 2.dp)
         }
 
         if (busy) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = V2Blue, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(18.dp), color = LocalPalette.current.accent, strokeWidth = 2.dp)
             }
         }
 
@@ -282,7 +282,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
                         .background(Color(0xFF172638))
-                        .border(1.dp, V2Blue.copy(alpha = 0.28f), RoundedCornerShape(17.dp))
+                        .border(1.dp, LocalPalette.current.accent.copy(alpha = 0.28f), RoundedCornerShape(17.dp))
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
@@ -293,7 +293,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                             Text(subscriptionRemainingTime(subscription.info.expireEpochSeconds, isFa), color = V2Muted, fontSize = 9.sp)
                         }
                         IconButton(onClick = { importSubscription(subscription.url) }, enabled = !busy, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی" else "Refresh", tint = V2BlueLight, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی" else "Refresh", tint = LocalPalette.current.accentBright, modifier = Modifier.size(18.dp))
                         }
                         SubscriptionWaterBubble(
                             usedFraction = subscription.info.usedFraction ?: if (subscription.info.isUnlimited) 1f else 0f,
@@ -345,10 +345,10 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
 
         val manualProfiles = profiles.filter { it.sourceUrl.isNullOrBlank() }
-        Text(if (isFa) "کانفیگ‌های عادی" else "MANUAL CONFIGS", color = V2BlueLight, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+        Text(if (isFa) "کانفیگ‌های عادی" else "MANUAL CONFIGS", color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
         if (manualProfiles.isEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF172638)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Default.Link, null, tint = V2BlueLight, modifier = Modifier.size(25.dp))
+                Icon(Icons.Default.Link, null, tint = LocalPalette.current.accentBright, modifier = Modifier.size(25.dp))
                 Text(if (isFa) "کانفیگ دستی‌ای اضافه نشده" else "No manual configs yet", color = V2Text, fontWeight = FontWeight.Bold)
             }
         } else {
@@ -400,7 +400,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             text = {
                 OutlinedTextField(value = editText, onValueChange = { editText = it },
                     modifier = Modifier.fillMaxWidth().height(230.dp),
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = V2BlueLight,
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalPalette.current.accentBright,
                         unfocusedBorderColor = V2Muted, focusedTextColor = V2Text, unfocusedTextColor = V2Text))
             },
             confirmButton = {
@@ -413,7 +413,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                             if (selectedId == old.id) onProfileSelected(updated)
                             editingProfile = null
                         }.onFailure { Toast.makeText(context, it.message ?: "Invalid config", Toast.LENGTH_LONG).show() }
-                }) { Text(if (isFa) "ذخیره" else "Save", color = V2BlueLight) }
+                }) { Text(if (isFa) "ذخیره" else "Save", color = LocalPalette.current.accentBright) }
             },
             dismissButton = { TextButton(onClick = { editingProfile = null }) { Text(if (isFa) "لغو" else "Cancel", color = V2Muted) } }
         )
@@ -434,11 +434,11 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                     modifier = Modifier.fillMaxWidth().height(210.dp),
                     placeholder = { Text("vless://…  /  vmess://…  /  https://subscription…", color = V2Muted) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = V2Blue,
+                        focusedBorderColor = LocalPalette.current.accent,
                         unfocusedBorderColor = V2Muted,
                         focusedTextColor = V2Text,
                         unfocusedTextColor = V2Text,
-                        cursorColor = V2Blue
+                        cursorColor = LocalPalette.current.accent
                     )
                 )
             },
@@ -448,7 +448,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                     showTextDialog = false
                     if (input.trimStart().startsWith("http://") || input.trimStart().startsWith("https://")) importSubscription(input)
                     else saveImported(input)
-                }) { Text(if (isFa) "وارد کردن" else "Import", color = V2BlueLight) }
+                }) { Text(if (isFa) "وارد کردن" else "Import", color = LocalPalette.current.accentBright) }
             },
             dismissButton = {
                 TextButton(onClick = { showTextDialog = false }) { Text(if (isFa) "انصراف" else "Cancel", color = V2Muted) }
@@ -466,19 +466,19 @@ private fun V2RayProfileRow(
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(Color(0xFF1D3043))
-            .border(1.dp, if (selected) V2Blue.copy(alpha = 0.7f) else Color(0x223B536B), RoundedCornerShape(14.dp))
+            .border(1.dp, if (selected) LocalPalette.current.accent.copy(alpha = 0.7f) else Color(0x223B536B), RoundedCornerShape(14.dp))
             .clickable(onClick = onSelect).padding(11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
             Text(profile.name, color = V2Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${profile.protocol.uppercase()}  •  ${profile.server}${profile.port?.let { ":$it" }.orEmpty()}", color = V2Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (selected) Text(if (isFa) "انتخاب‌شده" else "SELECTED", color = V2BlueLight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            if (pingResult != null || pinging) Text(pingResult ?: if (isFa) "در حال تست..." else "Pinging…", color = V2BlueLight, fontSize = 9.sp)
+            if (selected) Text(if (isFa) "انتخاب‌شده" else "SELECTED", color = LocalPalette.current.accentBright, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            if (pingResult != null || pinging) Text(pingResult ?: if (isFa) "در حال تست..." else "Pinging…", color = LocalPalette.current.accentBright, fontSize = 9.sp)
         }
-        IconButton(onClick = onPing, enabled = !pinging) { if (pinging) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = V2BlueLight) else Icon(Icons.Default.NetworkPing, contentDescription = if (isFa) "پینگ" else "Ping", tint = V2BlueLight) }
-        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = if (isFa) "ویرایش" else "Edit", tint = V2BlueLight) }
-        IconButton(onClick = onConnect) { Icon(if (connected) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, tint = V2BlueLight) }
+        IconButton(onClick = onPing, enabled = !pinging) { if (pinging) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = LocalPalette.current.accentBright) else Icon(Icons.Default.NetworkPing, contentDescription = if (isFa) "پینگ" else "Ping", tint = LocalPalette.current.accentBright) }
+        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = if (isFa) "ویرایش" else "Edit", tint = LocalPalette.current.accentBright) }
+        IconButton(onClick = onConnect) { Icon(if (connected) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, tint = LocalPalette.current.accentBright) }
         IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF8B8B)) }
     }
 }
