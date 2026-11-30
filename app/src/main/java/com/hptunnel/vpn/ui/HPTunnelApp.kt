@@ -962,7 +962,6 @@ fun HPTunnelApp() {
                         MinimalHeader(
                             connected = connected,
                             connectedSeconds = connectedSeconds,
-                            onSwitchOriginal = { switchDesign(false) }
                         )
                     }
 
@@ -1022,7 +1021,7 @@ fun HPTunnelApp() {
                                     publicIp = publicIp,
                                     onToggle = toggleConnection,
                                     onSettings = { tab = Tab.SETTINGS },
-                                    onChooseServer = { tab = Tab.SERVERS },
+                                    onChooseServer = { serverCategory = if (settingsEngineKey == "V2RAY") "v2ray" else "wireguard"; tab = Tab.SERVERS },
                                     onCheckIp = {
                                         activity?.fetchPublicIp {
                                             it.onSuccess { ip -> publicIp = ip }
@@ -2418,7 +2417,7 @@ private fun MinimalEngineSettingsSection(
 
 // ─── Minimal design system ──────────────────────────────────────────────────
 @Composable
-private fun MinimalHeader(connected: Boolean, connectedSeconds: Long, onSwitchOriginal: () -> Unit) {
+private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Minimal", color = Color(0xFFF4F4F8), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         Spacer(Modifier.weight(1f))
@@ -2430,9 +2429,6 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long, onSwitchOr
             }
         }
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onSwitchOriginal, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-            Text("Original", color = Color(0xFF22D3EE), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
     }
 }
 
