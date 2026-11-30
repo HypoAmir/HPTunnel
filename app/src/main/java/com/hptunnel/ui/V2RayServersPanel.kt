@@ -49,6 +49,7 @@ import com.hptunnel.vpn.MainActivity
 import com.hptunnel.vpn.v2ray.SubscriptionInfo
 import com.hptunnel.vpn.v2ray.V2RayImportParser
 import com.hptunnel.vpn.v2ray.V2RayProfile
+import com.hptunnel.vpn.v2ray.V2RaySubscription
 import com.hptunnel.vpn.v2ray.V2RayProfileStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -394,7 +395,7 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
                 fontSize = if (unlimited) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(if (unlimited) (if (isFa) "حجم" else "DATA") else {
                 val percent = totalBytes?.takeIf { it > 0L }?.let { (usedBytes.toDouble() * 100.0 / it).toInt() }
-                percent?.let { "$it% used" } ?: if (isFa) "مصرف‌شده" else "USED"
+                percent?.let { if (isFa) "$it٪ مصرف" else "$it% used" } ?: if (isFa) "مصرف‌شده" else "USED"
             }, color = if (animatedFraction > 0.42f || unlimited) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
                 fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
@@ -402,7 +403,8 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
 }
 
 private fun subscriptionRemainingTime(expireEpochSeconds: Long?, isFa: Boolean): String {
-    if (expireEpochSeconds == null || expireEpochSeconds <= 0L) return if (isFa) "زمان نامشخص" else "Expiry unknown"
+    if (expireEpochSeconds == null) return if (isFa) "زمان نامشخص" else "Expiry unknown"
+    if (expireEpochSeconds == 0L) return if (isFa) "بدون تاریخ انقضا" else "No expiry date"
     val remaining = expireEpochSeconds - System.currentTimeMillis() / 1000L
     if (remaining <= 0L) return if (isFa) "اشتراک منقضی شده" else "Subscription expired"
     val days = remaining / 86400L
