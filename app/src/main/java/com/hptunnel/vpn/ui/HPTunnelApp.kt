@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.os.Build
 import android.widget.Toast
 import android.provider.OpenableColumns
 import com.journeyapps.barcodescanner.ScanContract
@@ -66,6 +67,10 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
@@ -150,16 +155,16 @@ private fun tokensFor(style: GlassStyle, accent: Color, intensity: Float = 0.72f
     GlassStyle.GLASSY -> {
         val strength = intensity.coerceIn(0f, 1f)
         GlassTokens(
-            cardTop = Color.White.copy(alpha = 0.10f + 0.22f * strength),
-            cardBottom = accent.copy(alpha = 0.05f + 0.17f * strength),
-            cardBorder = Color.White.copy(alpha = 0.20f + 0.38f * strength),
-            cardBorderWidth = (0.8f + 0.6f * strength).dp,
-            navBg = Color.White.copy(alpha = 0.05f + 0.10f * strength),
-            navBorder = Color.White.copy(alpha = 0.20f + 0.48f * strength),
-            buttonBgAlpha = 0.10f + 0.22f * strength,
-            buttonBorderAlpha = 0.25f + 0.48f * strength,
-            corner = 26.dp,
-            highlight = Color.White.copy(alpha = 0.10f + 0.32f * strength)
+            cardTop = Color.White.copy(alpha = 0.075f + 0.10f * strength),
+            cardBottom = accent.copy(alpha = 0.035f + 0.075f * strength),
+            cardBorder = Color.White.copy(alpha = 0.24f + 0.28f * strength),
+            cardBorderWidth = (0.9f + 0.45f * strength).dp,
+            navBg = Color.White.copy(alpha = 0.035f + 0.075f * strength),
+            navBorder = Color.White.copy(alpha = 0.32f + 0.38f * strength),
+            buttonBgAlpha = 0.075f + 0.15f * strength,
+            buttonBorderAlpha = 0.32f + 0.38f * strength,
+            corner = 24.dp,
+            highlight = Color.White.copy(alpha = 0.16f + 0.28f * strength)
         )
     }
 }
@@ -712,28 +717,25 @@ fun HPTunnelApp() {
         LocalGlassStyle provides glassStyle,
         LocalGlassIntensity provides glassIntensity
     ) {
+        val backdropLayer = rememberGraphicsLayer()
+        val blurRadiusPx = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            backdropLayer.renderEffect = BlurEffect(blurRadiusPx, blurRadiusPx, TileMode.Decal)
+        }
         Box(Modifier.fillMaxSize()) {
+        // Record only the scrolling app surface. The glass capsule samples this layer
+        // and blurs the pixels directly beneath it, while its icons stay sharp.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    backdropLayer.record { this@drawWithContent.drawContent() }
+                    drawContent()
+                }
+        ) {
         Scaffold(
             containerColor = Color.Transparent,
-            contentColor = SoftWhite,
-            bottomBar = {
-                // Always pinned by Scaffold — cannot scroll away or be clipped by content
-                Surface(
-                    color = Color.Transparent,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 0.dp
-                ) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        FloatingNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it })
-                    }
-                }
-            }
+            contentColor = SoftWhite
         ) { innerPadding ->
             Box(
                 Modifier
@@ -1071,10 +1073,41 @@ fun HPTunnelApp() {
                                 )
                             }
                             }
+                            Spacer(Modifier.height(104.dp))
                         }
                     }
                 }
             }
+        }
+        }
+        // Blur the captured app pixels only inside the floating capsule footprint.
+        Canvas(Modifier.fillMaxSize()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val capsuleWidth = (size.width - 32.dp.toPx()) * 0.92f
+                val capsuleHeight = 66.dp.toPx()
+                val left = (size.width - capsuleWidth) / 2f
+                val top = size.height - 8.dp.toPx() - capsuleHeight - 24.dp.toPx()
+                val capsulePath = Path().apply {
+                    addRoundRect(
+                        androidx.compose.ui.geometry.RoundRect(
+                            left,
+                            top,
+                            left + capsuleWidth,
+                            top + capsuleHeight,
+                            CornerRadius(capsuleHeight / 2f)
+                        )
+                    )
+                }
+                clipPath(capsulePath) { drawLayer(backdropLayer) }
+            }
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            FloatingNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it })
         }
         AnimatedVisibility(
             visible = splashVisible,
@@ -2162,17 +2195,17 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
             .heightIn(min = 66.dp)
             .clip(barShape)
             .background(
-                Brush.verticalGradient(
-                    listOf(
-                        LocalPalette.current.accent.copy(
-                            alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.13f + 0.08f * LocalGlassIntensity.current else 0.16f
-                        ),
-                        tokens.navBg,
-                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.035f else 0.025f)
-                    )
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.16f + 0.08f * LocalGlassIntensity.current else 0.10f),
+                        LocalPalette.current.accent.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.11f + 0.08f * LocalGlassIntensity.current else 0.12f),
+                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.045f else 0.035f)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(900f, 180f)
                 )
             )
-            .border(1.5.dp, tokens.navBorder, barShape)
+            .border(1.25.dp, tokens.navBorder, barShape)
     ) {
         // Soft moving-content-friendly glass sheen; keep icons and labels crisp.
         Box(
@@ -2181,8 +2214,9 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.13f),
-                            LocalPalette.current.accent.copy(alpha = 0.045f),
+                            Color.White.copy(alpha = 0.19f),
+                            Color.White.copy(alpha = 0.055f),
+                            LocalPalette.current.accent.copy(alpha = 0.035f),
                             Color.Transparent
                         )
                     )
