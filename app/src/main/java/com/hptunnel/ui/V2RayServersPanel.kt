@@ -68,7 +68,7 @@ private val V2Text = Color(0xFFEAF4FF)
 private val V2Muted = Color(0xFF9FB3C8)
 
 @Composable
-fun V2RayServersPanel(language: String) {
+fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? MainActivity
     val store = remember(context) { V2RayProfileStore(context) }
@@ -85,8 +85,10 @@ fun V2RayServersPanel(language: String) {
     LaunchedEffect(store) {
         profiles = withContext(Dispatchers.IO) { store.loadProfiles() }
         subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
-        connected = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
-            .getBoolean("connected", false)
+        val selectionPrefs = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+        selectedId = selectionPrefs.getString("selected_profile_id", "").orEmpty()
+        onProfileSelected(profiles.firstOrNull { it.id == selectedId })
+        connected = selectionPrefs.getBoolean("connected", false)
     }
 
     fun saveImported(text: String, sourceName: String? = null, url: String = "", info: SubscriptionInfo? = null) {
@@ -108,7 +110,12 @@ fun V2RayServersPanel(language: String) {
                 }
                 if (url.isNotBlank()) subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
                 profiles = merged
-                if (selectedId.isBlank()) selectedId = imported.firstOrNull()?.id.orEmpty()
+                if (selectedId.isBlank()) {
+                    selectedId = imported.firstOrNull()?.id.orEmpty()
+                    context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                        .edit().putString("selected_profile_id", selectedId).apply()
+                    onProfileSelected(profiles.firstOrNull { it.id == selectedId })
+                }
                 Toast.makeText(context, if (isFa) "${imported.size} کانفیگ اضافه شد" else "${imported.size} configuration(s) imported", Toast.LENGTH_SHORT).show()
             }.onFailure {
                 Toast.makeText(context, it.message ?: if (isFa) "کانفیگ نامعتبر است" else "Invalid V2Ray configuration", Toast.LENGTH_LONG).show()
@@ -159,6 +166,9 @@ fun V2RayServersPanel(language: String) {
             }
         } else {
             selectedId = profile.id
+            context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                .edit().putString("selected_profile_id", profile.id).apply()
+            onProfileSelected(profile)
             val prefs = context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE)
             val mtu = prefs.getString("mtu_V2RAY", "")?.toIntOrNull() ?: 1400
             val dns = prefs.getString("dns_V2RAY", "").orEmpty().ifBlank { "1.1.1.1" }
@@ -271,10 +281,20 @@ fun V2RayServersPanel(language: String) {
                     }
                     subscriptionProfiles.forEach { profile ->
                         V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
-                            { selectedId = profile.id }, { connectProfile(profile) }, {
+                            {
+                                selectedId = profile.id
+                                context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                    .edit().putString("selected_profile_id", profile.id).apply()
+                                onProfileSelected(profile)
+                            }, { connectProfile(profile) }, {
                                 val next = profiles.filterNot { it.id == profile.id }
                                 store.saveProfiles(next); profiles = next
-                                if (selectedId == profile.id) selectedId = ""
+                                if (selectedId == profile.id) {
+                                    selectedId = ""
+                                    context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                        .edit().remove("selected_profile_id").apply()
+                                    onProfileSelected(null)
+                                }
                             })
                     }
                 }
@@ -291,10 +311,20 @@ fun V2RayServersPanel(language: String) {
         } else {
             manualProfiles.forEach { profile ->
                 V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
-                    { selectedId = profile.id }, { connectProfile(profile) }, {
+                    {
+                        selectedId = profile.id
+                        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                            .edit().putString("selected_profile_id", profile.id).apply()
+                        onProfileSelected(profile)
+                    }, { connectProfile(profile) }, {
                         val next = profiles.filterNot { it.id == profile.id }
                         store.saveProfiles(next); profiles = next
-                        if (selectedId == profile.id) selectedId = ""
+                        if (selectedId == profile.id) {
+                            selectedId = ""
+                            context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                .edit().remove("selected_profile_id").apply()
+                            onProfileSelected(null)
+                        }
                     })
             }
         }
