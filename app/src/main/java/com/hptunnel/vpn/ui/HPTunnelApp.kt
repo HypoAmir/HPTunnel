@@ -1118,7 +1118,7 @@ fun HPTunnelApp() {
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            if (designMode) MinimalNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it }, onConnect = toggleConnection)
+            if (designMode) MinimalNavigation(s = s, tab = tab, connected = connected, onTab = { if (it != tab) tab = it }, onConnect = toggleConnection)
             else FloatingNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it })
         }
         AnimatedVisibility(
@@ -1281,9 +1281,9 @@ private fun HomeScreen(
 ) {
     if (LocalMinimalDesign.current) {
         MinimalHomeScreen(
-            s = s, connected = connected, server = server, message = message,
+            s = s, connected = connected, server = server, protocol = protocol, onProtocolChange = onProtocolChange, message = message,
             download = download, upload = upload, received = received, sent = sent,
-            onToggle = onToggle, onChooseServer = onChooseServer, onCheckIp = onCheckIp, onSettings = onSettings
+            onToggle = onToggle, onChooseServer = onChooseServer
         )
         return
     }
@@ -2088,12 +2088,40 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long, onSwitchOr
 }
 
 @Composable
+private fun MinimalArrowGlyph(fill: Float, modifier: Modifier = Modifier, tint: Color) {
+    Canvas(modifier) {
+        val arrow = Path().apply {
+            moveTo(size.width * 0.12f, size.height * 0.43f)
+            lineTo(size.width * 0.62f, size.height * 0.43f)
+            lineTo(size.width * 0.62f, size.height * 0.16f)
+            lineTo(size.width * 0.94f, size.height * 0.50f)
+            lineTo(size.width * 0.62f, size.height * 0.84f)
+            lineTo(size.width * 0.62f, size.height * 0.57f)
+            lineTo(size.width * 0.12f, size.height * 0.57f)
+            close()
+        }
+        drawPath(arrow, color = Color(0xFF071018).copy(alpha = 0.92f))
+        if (fill > 0f) {
+            clipPath(arrow) {
+                val fillWidth = size.width * fill.coerceIn(0f, 1f)
+                drawRect(
+                    brush = Brush.horizontalGradient(listOf(tint.copy(alpha = 0.55f), tint, Color.White.copy(alpha = 0.95f))),
+                    size = Size(fillWidth, size.height)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MinimalHomeScreen(
-    s: Strings, connected: Boolean, server: ServerConfig?, message: String,
+    s: Strings, connected: Boolean, server: ServerConfig?, protocol: TunnelProtocol,
+    onProtocolChange: (TunnelProtocol) -> Unit, message: String,
     download: Double, upload: Double, received: Long, sent: Long,
-    onToggle: () -> Unit, onChooseServer: () -> Unit, onCheckIp: () -> Unit, onSettings: () -> Unit
+    onToggle: () -> Unit, onChooseServer: () -> Unit
 ) {
-    val pulse by animateFloatAsState(targetValue = if (connected) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
+    val arrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-arrow-fill")
+    val pulse by animateFloatAsState(targetValue = if (connected && arrowFill >= 0.99f) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(color = if (connected) Color(0xFF1C3A40) else Color(0xFF1F2025), shape = RoundedCornerShape(50)) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2108,7 +2136,7 @@ private fun MinimalHomeScreen(
                 drawCircle(brush = Brush.sweepGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7), Color(0xFF22D3EE))), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
                 drawCircle(color = Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
             }
-            Icon(Icons.Default.Shield, contentDescription = null, tint = if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4), modifier = Modifier.size(68.dp))
+            MinimalArrowGlyph(fill = arrowFill, modifier = Modifier.size(76.dp), tint = Color(0xFF22D3EE))
         }
         Spacer(Modifier.height(14.dp))
         Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -2147,10 +2175,28 @@ private fun MinimalHomeScreen(
             }
         }
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MinimalQuickTile("Radar", "Check route", Icons.Default.Speed, Modifier.weight(1f), onCheckIp)
-            MinimalQuickTile("Deploy", "Servers", Icons.Default.Storage, Modifier.weight(1f), onChooseServer)
-            MinimalQuickTile("Panel", "Settings", Icons.Default.Settings, Modifier.weight(1f), onSettings)
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text(s.protocolLabel, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            Spacer(Modifier.height(9.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    TunnelProtocol.AUTO to s.protocolAuto,
+                    TunnelProtocol.WIREGUARD to s.protocolWg,
+                    TunnelProtocol.AMNEZIAWG to s.protocolAwg
+                ).forEach { (value, label) ->
+                    val active = protocol == value
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable(enabled = !connected) { onProtocolChange(value) },
+                        color = if (active) Color(0xFF22D3EE).copy(alpha = 0.16f) else Color.Transparent,
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) Color(0xFF22D3EE) else Color(0xFF38383D))
+                    ) {
+                        Text(label, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (active) Color(0xFF22D3EE) else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(7.dp))
+            Text(s.protocolHint, color = Color(0xFF9AA0B4), fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
@@ -2170,14 +2216,15 @@ private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.com
 }
 
 @Composable
-private fun MinimalNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
+private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
+    val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
     Surface(color = Color(0xFF121214), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = Modifier.fillMaxWidth().height(76.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
             MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME) { onTab(Tab.HOME) }
             MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS) { onTab(Tab.SERVERS) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF22D3EE), Color(0xFF4A9AF8), Color(0xFFA24CF7)))).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Shield, contentDescription = "Connect", tint = Color.White, modifier = Modifier.size(28.dp))
+                    MinimalArrowGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp), tint = Color.White)
                 }
             }
             MinimalNavItem(s.navImport, Icons.Default.Add, tab == Tab.IMPORT) { onTab(Tab.IMPORT) }
