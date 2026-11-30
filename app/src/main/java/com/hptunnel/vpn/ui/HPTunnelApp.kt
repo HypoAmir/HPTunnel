@@ -65,6 +65,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -995,29 +996,38 @@ fun HPTunnelApp() {
                     val scrollState = rememberScrollState()
                     LaunchedEffect(tab) { scrollState.scrollTo(0) }
 
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    // A single-layer page entrance avoids composing two full screens.
+                    val pageEntrance = remember { Animatable(1f) }
+                    LaunchedEffect(tab) {
+                        pageEntrance.snapTo(0.965f)
+                        pageEntrance.animateTo(
+                            1f,
+                            animationSpec = tween(190, easing = FastOutSlowInEasing)
+                        )
+                    }
+
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = pageEntrance.value
+                                translationY = (1f - pageEntrance.value) * 10.dp.toPx()
+                                val scale = 0.992f + pageEntrance.value * 0.008f
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                    ) {
                         Column(
                             Modifier
                                 .fillMaxSize()
                                 .verticalScroll(scrollState)
                         ) {
-                            AnimatedContent(
-                                targetState = tab,
-                                transitionSpec = {
-                                    (fadeIn(animationSpec = tween(170, easing = FastOutSlowInEasing)) +
-                                        slideInHorizontally(
-                                            animationSpec = tween(210, easing = FastOutSlowInEasing),
-                                            initialOffsetX = { fullWidth -> fullWidth / 18 }
-                                        )) togetherWith
-                                        (fadeOut(animationSpec = tween(110)) +
-                                            slideOutHorizontally(
-                                                animationSpec = tween(150, easing = FastOutSlowInEasing),
-                                                targetOffsetX = { fullWidth -> -fullWidth / 24 }
-                                            ))
-                                },
-                                label = "screen-transition"
-                            ) { page ->
-                            when (page) {
+                            // Render only the active page. AnimatedContent kept both the outgoing and
+                            // incoming screens composed during navigation, doubling expensive
+                            // glass cards, settings controls and server rows on mid-range devices.
+                            key(tab) {
+                            when (tab) {
                                 Tab.HOME -> HomeScreen(
                                     s = s,
                                     connected = connected,
@@ -1251,7 +1261,6 @@ fun HPTunnelApp() {
                                     enginePrefs = enginePrefs,
                                     installedApps = installedApps
                                 )
-                            }
                             }
                             Spacer(Modifier.height(104.dp))
                         }
@@ -2754,7 +2763,9 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.10f), Color.Transparent))))
             }
         }
-        Column(Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 650f)).padding(16.dp), content = content)
+        // Avoid relaying out every card through animateContentSize during frequent
+        // state updates (traffic counters, ping status and selection changes).
+        Column(Modifier.padding(16.dp), content = content)
     }
 }
 @Composable
