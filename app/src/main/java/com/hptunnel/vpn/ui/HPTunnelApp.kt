@@ -1130,7 +1130,11 @@ fun HPTunnelApp() {
                                     designMode = designMode,
                                     onSwitchDesign = switchDesign,
                                     protocolChoice = protocolChoice,
-                                    onProtocolChange = { protocolChoice = it },
+                                    onProtocolChange = {
+                                        protocolChoice = it
+                                        selected?.id?.let { id -> activity?.setProfileProtocol(id, it) }
+                                        profiles = activity?.loadProfiles().orEmpty()
+                                    },
                                     enginePrefs = enginePrefs,
                                     installedApps = installedApps
                                 )
@@ -2191,9 +2195,9 @@ private fun MinimalEngineSettingsSection(
                 placeholder = { Text("1420") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                isError = mtu.isNotBlank() && (mtu.toIntOrNull() !in 576..9000),
+                isError = mtu.isNotBlank() && (mtu.toIntOrNull()?.let { it !in 576..9000 } ?: true),
                 supportingText = {
-                    if (mtu.isNotBlank() && (mtu.toIntOrNull() !in 576..9000))
+                    if (mtu.isNotBlank() && (mtu.toIntOrNull()?.let { it !in 576..9000 } ?: true))
                         Text(if (fa) "MTU باید بین 576 و 9000 باشد." else "Enter a value from 576 to 9000.")
                 },
                 colors = OutlinedTextFieldDefaults.colors(
