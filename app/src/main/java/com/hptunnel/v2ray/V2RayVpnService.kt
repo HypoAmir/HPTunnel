@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
+import android.net.TrafficStats
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
@@ -16,6 +17,7 @@ import java.util.Base64
 import java.nio.charset.StandardCharsets
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Runs in :xray so libXray's Go runtime never shares a process with WireGuard/AWG's Go runtime.
@@ -26,6 +28,7 @@ class V2RayVpnService : VpnService() {
     private var libXrayClass: Class<*>? = null
     private var dialerController: Any? = null
     @Volatile private var statsPolling = false
+    private val statsPollGeneration = AtomicLong(0L)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val commandIntent = intent ?: return START_NOT_STICKY
@@ -338,63 +341,90 @@ class V2RayVpnService : VpnService() {
 
     private fun startStatsPolling() {
         statsPolling = true
+        val generation = statsPollGeneration.incrementAndGet()
+        val uid = android.os.Process.myUid()
+        val uidRxAtStart = TrafficStats.getUidRxBytes(uid)
+        val uidTxAtStart = TrafficStats.getUidTxBytes(uid)
+
         Thread {
-            while (statsPolling) {
-                val (rx, tx) = readTunCounters()
-                // The Xray service runs in :xray. SharedPreferences are not multi-process
-                // coherent, so deliver counters to the main process through a private broadcast.
+            while (statsPolling && generation == statsPollGeneration.get()) {
+                val (interfaceRx, interfaceTx) = readTunCounters()
+                // If Android hides the TUN interface counters on this ROM, fall back to
+                // this app UID's network counters. Xray runs under the same UID, so these
+                // counters include its encrypted transport traffic (with small protocol overhead).
+                val uidRx = TrafficStats.getUidRxBytes(uid)
+                val uidTx = TrafficStats.getUidTxBytes(uid)
+                val rx = if (interfaceRx > 0L) interfaceRx else
+                    if (uidRxAtStart >= 0L && uidRx >= uidRxAtStart) uidRx - uidRxAtStart else 0L
+                val tx = if (interfaceTx > 0L) interfaceTx else
+                    if (uidTxAtStart >= 0L && uidTx >= uidTxAtStart) uidTx - uidTxAtStart else 0L
+
                 sendBroadcast(Intent(ACTION_STATS).setPackage(packageName)
                     .putExtra(EXTRA_RX_BYTES, rx)
                     .putExtra(EXTRA_TX_BYTES, tx))
-                try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+                try {
+                    Thread.sleep(1000)
+                } catch (_: InterruptedException) {
+                    break
+                }
             }
-        }.apply { name = "HPTunnel-V2Ray-Stats"; isDaemon = true; start() }
+        }.apply {
+            name = "HPTunnel-V2Ray-Stats"
+            isDaemon = true
+            start()
+        }
     }
 
     private fun readTunCounters(): Pair<Long, Long> {
-        // Resolve the VPN interface by the address assigned by VpnService instead of
-        // assuming Android always names it tun0. Some Android builds use a different
-        // interface index/name, which previously caused both counters to stay at zero.
-        val vpnInterfaceNames = runCatching {
+        val allInterfaces = runCatching {
             java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
-                .filter { networkInterface ->
-                    java.util.Collections.list(networkInterface.inetAddresses).any { address ->
-                        address.hostAddress?.substringBefore('%') == "10.77.0.1"
-                    }
+        }.getOrDefault(emptyList())
+
+        // Prefer the exact interface created by this VpnService address. Some Android
+        // ROMs expose it under tun0, tun1, vpn0, or a vendor-specific interface name.
+        val addressMatches = allInterfaces.filter { networkInterface ->
+            runCatching {
+                java.util.Collections.list(networkInterface.inetAddresses).any { address ->
+                    address.hostAddress?.substringBefore('%') == "10.77.0.1"
                 }
-                .map { it.name }
-                .toSet()
-        }.getOrDefault(emptySet())
+            }.getOrDefault(false)
+        }
+        val tunnelNameMatches = allInterfaces.filter { iface ->
+            val name = iface.name.lowercase()
+            name == "hptunnel0" || name.startsWith("tun") ||
+                name.startsWith("vpn") || name.startsWith("xray")
+        }
+        val candidates = (addressMatches + tunnelNameMatches).distinctBy { it.name }
+        if (candidates.isEmpty()) return 0L to 0L
 
-        val sysfs = runCatching {
-            val allInterfaces = java.io.File("/sys/class/net").listFiles().orEmpty()
-            val interfaces = allInterfaces.filter { iface ->
-                iface.name in vpnInterfaceNames ||
-                    (vpnInterfaceNames.isEmpty() && (iface.name == "hptunnel0" || iface.name.startsWith("tun")))
-            }
-            interfaces.fold(0L to 0L) { total, iface ->
-                val rx = java.io.File(iface, "statistics/rx_bytes").readText().trim().toLongOrNull() ?: 0L
-                val tx = java.io.File(iface, "statistics/tx_bytes").readText().trim().toLongOrNull() ?: 0L
-                (total.first + rx) to (total.second + tx)
-            }
-        }.getOrNull()
-        if (sysfs != null && (sysfs.first > 0L || sysfs.second > 0L)) return sysfs
+        // Android's TrafficStats API is preferable to parsing procfs when available.
+        candidates.forEach { iface ->
+            val rx = runCatching { TrafficStats.getRxBytes(iface.name) }.getOrDefault(-1L)
+            val tx = runCatching { TrafficStats.getTxBytes(iface.name) }.getOrDefault(-1L)
+            if (rx > 0L || tx > 0L) return rx.coerceAtLeast(0L) to tx.coerceAtLeast(0L)
+        }
 
-        // /proc/self/net/dev is process-visible and parsing after the colon avoids
-        // depending on whitespace between the interface name and its first counter.
+        // Sysfs counters are available on most Android kernels, even when procfs is restricted.
+        val sysfs = candidates.fold(0L to 0L) { total, iface ->
+            val base = java.io.File("/sys/class/net/${iface.name}/statistics")
+            val rx = runCatching { java.io.File(base, "rx_bytes").readText().trim().toLong() }.getOrDefault(0L)
+            val tx = runCatching { java.io.File(base, "tx_bytes").readText().trim().toLong() }.getOrDefault(0L)
+            (total.first + rx) to (total.second + tx)
+        }
+        if (sysfs.first > 0L || sysfs.second > 0L) return sysfs
+
+        // Last interface-specific fallback. Parse after ':' because interface names and
+        // whitespace vary across Android kernel versions.
         return runCatching {
-            val lines = java.io.File("/proc/self/net/dev").readLines()
-            val counters = lines.drop(2).mapNotNull { line ->
+            val names = candidates.map { it.name }.toSet()
+            java.io.File("/proc/net/dev").readLines().drop(2).mapNotNull { line ->
                 val name = line.substringBefore(':').trim()
-                if (name.isBlank()) return@mapNotNull null
-                val isVpnInterface = name in vpnInterfaceNames ||
-                    (vpnInterfaceNames.isEmpty() && (name == "hptunnel0" || name.startsWith("tun")))
-                if (!isVpnInterface) return@mapNotNull null
-                val values = line.substringAfter(':', "").trim().split(Regex("\\s+"))
+                if (name !in names) return@mapNotNull null
+                val values = line.substringAfter(':', "").trim()
+                    .split(Regex("\\s+"))
                     .mapNotNull { it.toLongOrNull() }
                 if (values.size < 9) null else values[0] to values[8]
-            }
-            counters.fold(0L to 0L) { total, value ->
+            }.fold(0L to 0L) { total, value ->
                 (total.first + value.first) to (total.second + value.second)
             }
         }.getOrDefault(0L to 0L)
@@ -410,6 +440,7 @@ class V2RayVpnService : VpnService() {
 
     private fun stopTunnel(notify: Boolean = true) {
         statsPolling = false
+        statsPollGeneration.incrementAndGet()
         stopCoreOnly()
         runCatching { tun?.close() }
         tun = null
@@ -424,6 +455,8 @@ class V2RayVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        statsPolling = false
+        statsPollGeneration.incrementAndGet()
         stopCoreOnly()
         runCatching { tun?.close() }
         tun = null
