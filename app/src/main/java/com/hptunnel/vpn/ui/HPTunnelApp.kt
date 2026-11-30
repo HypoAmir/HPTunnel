@@ -53,6 +53,7 @@ import com.hptunnel.vpn.TunnelProtocol
 import com.hptunnel.vpn.DiagnosticsResult
 import com.hptunnel.vpn.ProfileComparisonReport
 import com.hptunnel.vpn.TunnelOptions
+import com.hptunnel.vpn.TunnelStats
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
