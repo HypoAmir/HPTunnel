@@ -800,7 +800,7 @@ fun HPTunnelApp() {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(start = 16.dp, end = 2.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -2163,8 +2163,7 @@ private fun SoftButton(
 @Composable
 private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
     val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
-    // A true floating capsule with a translucent material surface.
-    // The reduced fill lets the scrolling screen remain visible through the bar.
+    // Restore the earlier floating capsule: richer blue glass, soft vertical sheen and a fine rim.
     val barShape = RoundedCornerShape(50)
     Box(
         Modifier
@@ -2172,28 +2171,27 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
             .heightIn(min = 66.dp)
             .clip(barShape)
             .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.16f + 0.08f * LocalGlassIntensity.current else 0.10f),
-                        LocalPalette.current.accent.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.11f + 0.08f * LocalGlassIntensity.current else 0.12f),
-                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.045f else 0.035f)
-                    ),
-                    start = Offset(0f, 0f),
-                    end = Offset(900f, 180f)
+                Brush.verticalGradient(
+                    listOf(
+                        LocalPalette.current.accent.copy(
+                            alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.13f + 0.08f * LocalGlassIntensity.current else 0.16f
+                        ),
+                        // A lighter blue-slate body keeps the capsule from looking nearly black.
+                        Color(0xB52B435D),
+                        Color(0xA6263D56)
+                    )
                 )
             )
-            .border(1.25.dp, tokens.navBorder, barShape)
+            .border(1.5.dp, tokens.navBorder, barShape)
     ) {
-        // Soft moving-content-friendly glass sheen; keep icons and labels crisp.
         Box(
             Modifier
                 .matchParentSize()
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.19f),
-                            Color.White.copy(alpha = 0.055f),
-                            LocalPalette.current.accent.copy(alpha = 0.035f),
+                            Color.White.copy(alpha = 0.13f),
+                            LocalPalette.current.accent.copy(alpha = 0.045f),
                             Color.Transparent
                         )
                     )
@@ -2213,7 +2211,6 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
         }
     }
 }
-
 @Composable
 private fun NavItem(
     label: String,
