@@ -21,6 +21,7 @@ class V2RayProfileStore(context: Context) {
     private val subscriptionNameKey = "subscription_name"
     private val subscriptionUrlKey = "subscription_url"
     private val subscriptionInfoKey = "subscription_info"
+    private val subscriptionsKey = "subscriptions"
 
     @Synchronized
     fun saveProfiles(profiles: List<V2RayProfile>) {
@@ -76,6 +77,74 @@ class V2RayProfileStore(context: Context) {
     fun subscriptionUrl(): String = runCatching {
         prefs.getString(subscriptionUrlKey, "").orEmpty().takeIf { it.isNotBlank() }?.let(::decrypt).orEmpty()
     }.getOrDefault("")
+
+    @Synchronized
+    fun saveSubscriptionRecord(subscription: V2RaySubscription) {
+        val records = loadSubscriptions().filterNot { it.url == subscription.url } + subscription
+        val array = JSONArray()
+        records.forEach { record ->
+            array.put(JSONObject().apply {
+                put("id", record.id)
+                put("name", record.name)
+                put("url", record.url)
+                put("upload", record.info.uploadBytes ?: JSONObject.NULL)
+                put("download", record.info.downloadBytes ?: JSONObject.NULL)
+                put("total", record.info.totalBytes ?: JSONObject.NULL)
+                put("expire", record.info.expireEpochSeconds ?: JSONObject.NULL)
+            })
+        }
+        prefs.edit().putString(subscriptionsKey, encrypt(array.toString())).apply()
+    }
+
+    fun loadSubscriptions(): List<V2RaySubscription> = runCatching {
+        val stored = prefs.getString(subscriptionsKey, null)
+        if (!stored.isNullOrBlank()) {
+            val array = JSONArray(decrypt(stored))
+            return@runCatching (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val url = item.optString("url")
+                if (url.isBlank()) return@mapNotNull null
+                V2RaySubscription(
+                    id = item.optString("id").ifBlank { url.hashCode().toUInt().toString(16) },
+                    name = item.optString("name").ifBlank { "V2Ray Subscription" },
+                    url = url,
+                    info = SubscriptionInfo(
+                        uploadBytes = item.optLongOrNull("upload"),
+                        downloadBytes = item.optLongOrNull("download"),
+                        totalBytes = item.optLongOrNull("total"),
+                        expireEpochSeconds = item.optLongOrNull("expire")
+                    )
+                )
+            }
+        }
+        val legacyUrl = subscriptionUrl()
+        if (legacyUrl.isBlank()) emptyList() else listOf(
+            V2RaySubscription(
+                id = legacyUrl.hashCode().toUInt().toString(16),
+                name = subscriptionName().ifBlank { "V2Ray Subscription" },
+                url = legacyUrl,
+                info = subscriptionInfo()
+            )
+        )
+    }.getOrDefault(emptyList())
+
+    @Synchronized
+    fun removeSubscription(url: String) {
+        val remaining = loadSubscriptions().filterNot { it.url == url }
+        val array = JSONArray()
+        remaining.forEach { record ->
+            array.put(JSONObject().apply {
+                put("id", record.id)
+                put("name", record.name)
+                put("url", record.url)
+                put("upload", record.info.uploadBytes ?: JSONObject.NULL)
+                put("download", record.info.downloadBytes ?: JSONObject.NULL)
+                put("total", record.info.totalBytes ?: JSONObject.NULL)
+                put("expire", record.info.expireEpochSeconds ?: JSONObject.NULL)
+            })
+        }
+        prefs.edit().putString(subscriptionsKey, encrypt(array.toString())).apply()
+    }
 
     fun subscriptionInfo(): SubscriptionInfo = runCatching {
         val value = prefs.getString(subscriptionInfoKey, null) ?: return SubscriptionInfo()
