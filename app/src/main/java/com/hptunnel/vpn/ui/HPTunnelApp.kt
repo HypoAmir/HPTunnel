@@ -619,6 +619,7 @@ fun HPTunnelApp() {
     var protocolChoice by remember { mutableStateOf(TunnelProtocol.AUTO) }
     val enginePrefs = remember { context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE) }
     var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "AUTO") ?: "AUTO") }
+    var serverCategory by rememberSaveable { mutableStateOf(if (settingsEngineKey == "V2RAY") "v2ray" else "wireguard") }
     val installedApps = remember(context) {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         context.packageManager.queryIntentActivities(launcher, 0)
@@ -991,19 +992,8 @@ fun HPTunnelApp() {
                                     server = selected,
                                     protocol = protocolChoice,
                                     engineKey = settingsEngineKey,
-                                    onEngineChange = { key ->
-                                        settingsEngineKey = key
-                                        enginePrefs.edit().putString("settings_engine_key", key).apply()
-                                        if (key == "V2RAY") tab = Tab.SERVERS
-                                        else protocolChoice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.AUTO)
-                                    },
-                                    onProtocolChange = { choice ->
-                                        protocolChoice = choice
-                                        settingsEngineKey = choice.name
-                                        enginePrefs.edit().putString("settings_engine_key", choice.name).apply()
-                                        selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
-                                        profiles = activity?.loadProfiles().orEmpty()
-                                    },
+                                    onEngineChange = { tab = Tab.SERVERS },
+                                    onProtocolChange = { tab = Tab.SERVERS },
                                     message = connectionMessage,
                                     download = downloadMbps,
                                     upload = uploadMbps,
@@ -1027,6 +1017,13 @@ fun HPTunnelApp() {
                                     s = s,
                                     language = language,
                                     engineKey = settingsEngineKey,
+                                    serverCategory = serverCategory,
+                                    onServerCategoryChange = { key ->
+                                        serverCategory = key
+                                        val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") protocolChoice.name else settingsEngineKey
+                                        settingsEngineKey = nextEngine
+                                        enginePrefs.edit().putString("settings_engine_key", nextEngine).apply()
+                                    },
                                     onImportConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveProfile(id, config, fileName)
@@ -1174,6 +1171,7 @@ fun HPTunnelApp() {
                                     settingsEngineKey = settingsEngineKey,
                                     onSettingsEngineChange = { key ->
                                         settingsEngineKey = key
+                                        serverCategory = if (key == "V2RAY") "v2ray" else "wireguard"
                                         enginePrefs.edit().putString("settings_engine_key", key).apply()
                                         if (key != "V2RAY") {
                                             val choice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.AUTO)
@@ -1628,6 +1626,8 @@ private fun ServersScreen(
     s: Strings,
     language: String,
     engineKey: String,
+    serverCategory: String,
+    onServerCategoryChange: (String) -> Unit,
     onImportConfig: (String, String?) -> Unit,
     profiles: List<StoredProfile>,
     selectedId: String?,
@@ -1647,9 +1647,7 @@ private fun ServersScreen(
     onSelect: (StoredProfile) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    var serverCategory by rememberSaveable { mutableStateOf(if (engineKey == "V2RAY") "v2ray" else "wireguard") }
     var showWireGuardImport by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(engineKey) { serverCategory = if (engineKey == "V2RAY") "v2ray" else "wireguard" }
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF101D2D)).padding(4.dp),
@@ -1663,7 +1661,7 @@ private fun ServersScreen(
                 Box(
                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                         .background(if (selectedCategory) Color(0xFF087FE5) else Color.Transparent)
-                        .clickable { serverCategory = key }
+                        .clickable { onServerCategoryChange(key) }
                         .padding(horizontal = 8.dp, vertical = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
