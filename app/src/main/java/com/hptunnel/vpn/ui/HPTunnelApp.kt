@@ -827,8 +827,9 @@ fun HPTunnelApp() {
                         ) {
                             Row(
                                 Modifier
-                                    .widthIn(min = 100.dp)
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    .widthIn(min = 116.dp)
+                                    .height(44.dp)
+                                    .padding(horizontal = 12.dp),
                                 horizontalArrangement = Arrangement.Center,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -843,7 +844,7 @@ fun HPTunnelApp() {
                                     formatDuration(connectedSeconds),
                                     color = if (connected) LocalPalette.current.accentBright else SoftWhite.copy(alpha = 0.75f),
                                     fontFamily = FontFamily.Monospace, // fixed digit width: no jitter, no resizing
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                     maxLines = 1,
                                     softWrap = false
@@ -2163,7 +2164,8 @@ private fun SoftButton(
 @Composable
 private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
     val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
-    // Restore the earlier floating capsule: richer blue glass, soft vertical sheen and a fine rim.
+    // A true floating capsule with a translucent material surface.
+    // The reduced fill lets the scrolling screen remain visible through the bar.
     val barShape = RoundedCornerShape(50)
     Box(
         Modifier
@@ -2176,14 +2178,14 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
                         LocalPalette.current.accent.copy(
                             alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.13f + 0.08f * LocalGlassIntensity.current else 0.16f
                         ),
-                        // A lighter blue-slate body keeps the capsule from looking nearly black.
-                        Color(0xB52B435D),
-                        Color(0xA6263D56)
+                        tokens.navBg,
+                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.035f else 0.025f)
                     )
                 )
             )
             .border(1.5.dp, tokens.navBorder, barShape)
     ) {
+        // Soft moving-content-friendly glass sheen; keep icons and labels crisp.
         Box(
             Modifier
                 .matchParentSize()
