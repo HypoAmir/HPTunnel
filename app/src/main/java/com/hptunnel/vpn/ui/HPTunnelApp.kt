@@ -2651,7 +2651,7 @@ private fun MinimalHomeScreen(
         Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = Color(0xFF9AA0B4), fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
-        InteractiveConnectButton(connected = connected, accent = palette.accent, accentBright = palette.accentBright, accentDeep = palette.accentDeep, onClick = onToggle)
+        InteractiveConnectButton(label = if (connected) s.connected else s.connect, connected = connected, accent = palette.accent, accentBright = palette.accentBright, accentDeep = palette.accentDeep, onClick = onToggle)
         if (message.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Text(message, color = if (connected) palette.accent else Color(0xFF9AA0B4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
@@ -2722,6 +2722,7 @@ private fun MinimalHomeScreen(
 
 @Composable
 private fun InteractiveConnectButton(
+    label: String,
     connected: Boolean,
     accent: Color,
     accentBright: Color,
@@ -2783,7 +2784,7 @@ private fun InteractiveConnectButton(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    if (connected) "قطع اتصال" else "کانکت",
+                    label,
                     color = Color.White,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold,
