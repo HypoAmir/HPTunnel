@@ -516,7 +516,7 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
             drawCircle(accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else formatV2Bytes(usedBytes),
+            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else formatV2Bytes(usedBytes),
                 color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White else Color(0xFF163A59),
                 fontSize = if (showDetails && unlimited) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
             Text(if (!showDetails) (if (isFa) "برای نمایش" else "TAP") else if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else {
