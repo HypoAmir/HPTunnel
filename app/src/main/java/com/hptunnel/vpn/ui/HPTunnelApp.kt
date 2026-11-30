@@ -612,7 +612,8 @@ fun HPTunnelApp() {
     var handshake by remember { mutableStateOf("—") }
     var publicIp by remember { mutableStateOf("") }
     var connectionMessage by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf("English") }    val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
+    var language by remember { mutableStateOf("English") }
+    val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var glassStyle by remember {
         mutableStateOf(
@@ -918,7 +919,8 @@ fun HPTunnelApp() {
                                             connectionMessage = s.requestingPermission
                                             activity?.connectWireGuard(importedConfig, protocolChoice) { result ->
                                                 result.onSuccess {
-                                                    connected = true                                                    connectionMessage = s.tunnelUp
+                                                    connected = true
+                                                    connectionMessage = s.tunnelUp
                                                 }.onFailure { err ->
                                                     connected = false
                                                     val msg = err.message.orEmpty()
