@@ -961,23 +961,11 @@ fun HPTunnelApp() {
                                 .fillMaxSize()
                                 .verticalScroll(scrollState)
                         ) {
-                            AnimatedContent(
-                                targetState = tab,
-                                transitionSpec = {
-                                    (fadeIn(animationSpec = tween(170, easing = FastOutSlowInEasing)) +
-                                        slideInHorizontally(
-                                            animationSpec = tween(210, easing = FastOutSlowInEasing),
-                                            initialOffsetX = { fullWidth -> fullWidth / 18 }
-                                        )) togetherWith
-                                        (fadeOut(animationSpec = tween(110)) +
-                                            slideOutHorizontally(
-                                                animationSpec = tween(150, easing = FastOutSlowInEasing),
-                                                targetOffsetX = { fullWidth -> -fullWidth / 24 }
-                                            ))
-                                },
-                                label = "screen-transition"
-                            ) { page ->
-                            when (page) {
+                            // Render only the active page. AnimatedContent kept both the outgoing and
+                            // incoming screens composed during navigation, doubling expensive
+                            // glass cards, settings controls and server rows on mid-range devices.
+                            key(tab) {
+                            when (tab) {
                                 Tab.HOME -> HomeScreen(
                                     s = s,
                                     connected = connected,
@@ -1149,7 +1137,6 @@ fun HPTunnelApp() {
                                     enginePrefs = enginePrefs,
                                     installedApps = installedApps
                                 )
-                            }
                             }
                             Spacer(Modifier.height(104.dp))
                         }
@@ -2576,7 +2563,9 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.10f), Color.Transparent))))
             }
         }
-        Column(Modifier.animateContentSize(animationSpec = spring(dampingRatio = 0.82f, stiffness = 650f)).padding(16.dp), content = content)
+        // Avoid relaying out every card through animateContentSize during frequent
+        // state updates (traffic counters, ping status and selection changes).
+        Column(Modifier.padding(16.dp), content = content)
     }
 }
 @Composable
