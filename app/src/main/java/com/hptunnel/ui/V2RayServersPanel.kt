@@ -88,6 +88,8 @@ fun V2RayServersPanel(language: String) {
         subscriptionName = store.subscriptionName()
         subscriptionUrl = store.subscriptionUrl()
         subscriptionInfo = store.subscriptionInfo()
+        connected = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+            .getBoolean("connected", false)
     }
 
     fun saveImported(text: String, sourceName: String? = null, url: String = "") {
