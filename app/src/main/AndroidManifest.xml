@@ -40,6 +40,21 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="vpn" />
         </service>
+        <!-- Xray runs in its own process: libXray embeds a Go runtime and must not share
+             a process with the WireGuard/AmneziaWG native Go runtimes. -->
+        <service
+            android:name=".v2ray.V2RayVpnService"
+            android:process=":xray"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="vpn" />
+        </service>
         <activity
             android:name=".MainActivity"
             android:exported="true">
