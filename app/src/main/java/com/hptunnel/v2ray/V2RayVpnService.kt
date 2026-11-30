@@ -117,8 +117,9 @@ class V2RayVpnService : VpnService() {
         root.put("inbounds", JSONArray().put(
             JSONObject()
                 .put("tag", "hptunnel-tun-in")
+                .put("port", 0)
                 .put("protocol", "tun")
-                .put("settings", JSONObject().put("name", "auto").put("mtu", mtu))
+                .put("settings", JSONObject().put("name", "hptunnel0").put("mtu", mtu))
                 .put("sniffing", JSONObject().put("enabled", true).put("destOverride", JSONArray().put("http").put("tls").put("quic")))
         ))
         root.put("dns", JSONObject().put("servers", JSONArray().apply { dnsServers.forEach { put(it) } }))
