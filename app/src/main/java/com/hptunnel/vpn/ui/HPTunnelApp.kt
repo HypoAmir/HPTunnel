@@ -38,6 +38,8 @@ import android.provider.OpenableColumns
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.hptunnel.vpn.MainActivity
 import com.hptunnel.vpn.StoredProfile
 import com.hptunnel.vpn.TunnelProtocol
@@ -594,19 +596,26 @@ fun HPTunnelApp() {
     val activity = context as? MainActivity
     var tab by remember { mutableStateOf(Tab.HOME) }
     var connected by remember { mutableStateOf(false) }
-    var profiles by remember { mutableStateOf(activity?.loadProfiles().orEmpty()) }
-    var importedConfig by remember { mutableStateOf(activity?.loadConfig().orEmpty()) }
-    var selected by remember {
-        mutableStateOf(profiles.firstOrNull { it.config == importedConfig }?.let {
+    // Decrypting saved profiles touches Android Keystore and must never block the UI thread.
+    var profiles by remember { mutableStateOf<List<StoredProfile>>(emptyList()) }
+    var importedConfig by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<ServerConfig?>(null) }
+    var protocolChoice by remember { mutableStateOf(TunnelProtocol.AUTO) }
+    var startupDataLoaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(activity) {
+        val startupData = withContext(Dispatchers.IO) {
+            activity?.loadProfiles().orEmpty() to activity?.loadConfig().orEmpty()
+        }
+        profiles = startupData.first
+        importedConfig = startupData.second
+        selected = profiles.firstOrNull { it.config == importedConfig }?.let {
             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
-        })
-    }
-    var protocolChoice by remember {
-        mutableStateOf(
-            profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
-                ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.AUTO) }
-                ?: TunnelProtocol.AUTO
-        )
+        }
+        protocolChoice = profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
+            ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.AUTO) }
+            ?: TunnelProtocol.AUTO
+        startupDataLoaded = true
     }
     var downloadMbps by remember { mutableStateOf(0.0) }
     var uploadMbps by remember { mutableStateOf(0.0) }
@@ -708,6 +717,8 @@ fun HPTunnelApp() {
     var splashVisible by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(SPLASH_DURATION_MS)
+        // Keep the splash visible until background profile decryption is complete.
+        while (!startupDataLoaded) delay(50)
         splashVisible = false
     }
 
