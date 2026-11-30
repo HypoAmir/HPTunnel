@@ -234,119 +234,67 @@ fun V2RayServersPanel(language: String) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = V2Blue, strokeWidth = 2.dp)
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(
-                Modifier.weight(1f)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(Color(0xFF172638))
-                    .border(1.dp, V2Blue.copy(alpha = 0.32f), RoundedCornerShape(15.dp))
-                    .padding(horizontal = 13.dp, vertical = 11.dp)
-            ) {
-                Text(if (isFa) "اشتراک" else "SUBSCRIPTION", color = V2Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    subscriptionName.ifBlank { if (isFa) "بدون اشتراک" else "No subscription" },
-                    color = V2Text, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                val expiry = subscriptionInfo.expireEpochSeconds?.takeIf { it > 0L }?.let {
-                    SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(it * 1000L))
-                }
-                Text(
-                    if (expiry != null) {
-                        if (isFa) "${profiles.size} سرور • انقضا: $expiry" else "${profiles.size} servers • Expires: $expiry"
-                    } else {
-                        if (isFa) "${profiles.size} سرور" else "${profiles.size} servers"
-                    },
-                    color = V2Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+        if (busy) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = V2Blue, strokeWidth = 2.dp)
             }
-            if (subscriptionUrl.isNotBlank()) {
-                IconButton(
-                    onClick = { importSubscription(subscriptionUrl) },
-                    enabled = !busy,
-                    modifier = Modifier.size(36.dp)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی اشتراک" else "Refresh subscription", tint = V2BlueLight, modifier = Modifier.size(19.dp))
-                }
-            }
-            SubscriptionWaterBubble(
-                fraction = subscriptionInfo.remainingFraction ?: 0f,
-                remainingBytes = subscriptionInfo.remainingBytes,
-                isFa = isFa,
-                quotaKnown = subscriptionInfo.remainingFraction != null
-            )
         }
 
-        if (profiles.isEmpty()) {
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF172638)).padding(18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Icon(Icons.Default.Link, null, tint = V2BlueLight, modifier = Modifier.size(28.dp))
-                Text(if (isFa) "هنوز کانفیگی اضافه نشده" else "No V2Ray profiles yet", color = V2Text, fontWeight = FontWeight.Bold)
-                Text(if (isFa) "از فایل، لینک یا متن کانفیگ وارد کن." else "Import links or an Xray JSON file.", color = V2Muted, fontSize = 11.sp)
-            }
-        } else {
-            profiles.forEach { profile ->
-                val active = selectedId == profile.id
-                Row(
+        if (subscriptions.isNotEmpty()) {
+            Text(if (isFa) "اشتراک‌ها" else "SUBSCRIPTIONS", color = V2BlueLight, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+            subscriptions.forEach { subscription ->
+                val subscriptionProfiles = profiles.filter { it.sourceUrl == subscription.url }
+                Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
                         .background(Color(0xFF172638))
-                        .border(1.dp, if (active) V2Blue.copy(alpha = 0.7f) else Color(0x223B536B), RoundedCornerShape(17.dp))
-                        .clickable { selectedId = profile.id }
-                        .padding(13.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(1.dp, V2Blue.copy(alpha = 0.28f), RoundedCornerShape(17.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(profile.name, color = V2Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            "${profile.protocol.uppercase()}  •  ${profile.server}${profile.port?.let { ":$it" }.orEmpty()}",
-                            color = V2Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        if (active) Text(if (isFa) "انتخاب‌شده" else "SELECTED", color = V2BlueLight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    }
-                    IconButton(onClick = {
-                        if (connected && active) {
-                            activity?.disconnectV2Ray { result ->
-                                result.onSuccess { connected = false }
-                                result.onFailure { Toast.makeText(context, it.message, Toast.LENGTH_LONG).show() }
-                            }
-                        } else {
-                            selectedId = profile.id
-                            val prefs = context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE)
-                            val mtu = prefs.getString("mtu_V2RAY", "")?.toIntOrNull() ?: 1400
-                            val dns = prefs.getString("dns_V2RAY", "").orEmpty().ifBlank { "1.1.1.1" }
-                            val mode = prefs.getString("app_mode_V2RAY", "all") ?: "all"
-                            val apps = prefs.getStringSet("apps_V2RAY", emptySet()).orEmpty().toList()
-                            if (mode == "include" && apps.isEmpty()) {
-                                Toast.makeText(context, if (isFa) "برای این حالت حداقل یک برنامه انتخاب کن." else "Select at least one app for this routing mode.", Toast.LENGTH_LONG).show()
-                            } else {
-                                activity?.connectV2Ray(profile.raw, dns, mtu, mode, apps) { result ->
-                                    result.onSuccess { connected = true }
-                                    result.onFailure {
-                                        connected = false
-                                        Toast.makeText(context, it.message ?: "V2Ray connection failed", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(subscription.name, color = V2Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"}", color = V2Muted, fontSize = 9.sp)
+                            Text(subscriptionRemainingTime(subscription.info.expireEpochSeconds, isFa), color = V2Muted, fontSize = 9.sp)
                         }
-                    }) {
-                        Icon(
-                            if (connected && active) Icons.Default.Stop else Icons.Default.PlayArrow,
-                            contentDescription = null,
-                            tint = V2BlueLight
+                        IconButton(onClick = { importSubscription(subscription.url) }, enabled = !busy, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی" else "Refresh", tint = V2BlueLight, modifier = Modifier.size(18.dp))
+                        }
+                        SubscriptionWaterBubble(
+                            usedFraction = subscription.info.usedFraction ?: if (subscription.info.isUnlimited) 1f else 0f,
+                            usedBytes = subscription.info.usedBytes,
+                            totalBytes = subscription.info.totalBytes,
+                            unlimited = subscription.info.isUnlimited,
+                            isFa = isFa
                         )
                     }
-                    IconButton(onClick = {
-                        val next = profiles.filterNot { it.id == profile.id }
-                        store.saveProfiles(next)
-                        profiles = next
-                        if (selectedId == profile.id) selectedId = ""
-                    }) {
-                        Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF8B8B))
+                    subscriptionProfiles.forEach { profile ->
+                        V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
+                            { selectedId = profile.id }, { connectProfile(profile) }, {
+                                val next = profiles.filterNot { it.id == profile.id }
+                                store.saveProfiles(next); profiles = next
+                                if (selectedId == profile.id) selectedId = ""
+                            })
                     }
                 }
+            }
+        }
+
+        val manualProfiles = profiles.filter { it.sourceUrl.isNullOrBlank() }
+        Text(if (isFa) "کانفیگ‌های عادی" else "MANUAL CONFIGS", color = V2BlueLight, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+        if (manualProfiles.isEmpty()) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFF172638)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Default.Link, null, tint = V2BlueLight, modifier = Modifier.size(25.dp))
+                Text(if (isFa) "کانفیگ دستی‌ای اضافه نشده" else "No manual configs yet", color = V2Text, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            manualProfiles.forEach { profile ->
+                V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
+                    { selectedId = profile.id }, { connectProfile(profile) }, {
+                        val next = profiles.filterNot { it.id == profile.id }
+                        store.saveProfiles(next); profiles = next
+                        if (selectedId == profile.id) selectedId = ""
+                    })
             }
         }
     }
