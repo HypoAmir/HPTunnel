@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hptunnel.vpn.R
 import com.hptunnel.vpn.data.ServerConfig
+import com.hptunnel.vpn.v2ray.V2RayProfile
 
 // ─── Palette (frosted glass + user accent) ─────────────────────────────────
 private val Background = Color(0xFF0A111D)
@@ -344,7 +345,6 @@ private data class Strings(
     val glassIos: String,
     val glassStyleHint: String,
     val protocolLabel: String,
-    val protocolAuto: String,
     val protocolWg: String,
     val protocolAwg: String,
     val protocolV2Ray: String,
@@ -470,7 +470,6 @@ private val En = Strings(
     glassIos = "iOS Liquid Glass",
     glassStyleHint = "Matte is denser. Glassy is clear, bright and transparent.",
     protocolLabel = "TUNNEL ENGINE",
-    protocolAuto = "AUTO",
     protocolWg = "WIREGUARD",
     protocolAwg = "AMNEZIAWG",
     protocolV2Ray = "V2RAY",
@@ -596,7 +595,6 @@ private val Fa = Strings(
     glassIos = "iOS Liquid Glass",
     glassStyleHint = "مات تیره‌تر است. Glassy شفاف، روشن و شیشه‌ای است.",
     protocolLabel = "موتور اتصال",
-    protocolAuto = "خودکار",
     protocolWg = "وایرگارد",
     protocolAwg = "امنزیا",
     protocolV2Ray = "V2Ray",
@@ -616,10 +614,12 @@ fun HPTunnelApp() {
     var profiles by remember { mutableStateOf<List<StoredProfile>>(emptyList()) }
     var importedConfig by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<ServerConfig?>(null) }
-    var protocolChoice by remember { mutableStateOf(TunnelProtocol.AUTO) }
+    var protocolChoice by remember { mutableStateOf(TunnelProtocol.WIREGUARD) }
     val enginePrefs = remember { context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE) }
-    var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "AUTO") ?: "AUTO") }
+    var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "WIREGUARD")?.takeUnless { it == "AUTO" } ?: "WIREGUARD") }
     var serverCategory by rememberSaveable { mutableStateOf(if (settingsEngineKey == "V2RAY") "v2ray" else "wireguard") }
+    var selectedV2RayProfile by remember { mutableStateOf<V2RayProfile?>(null) }
+    var activeConnectionEngine by remember { mutableStateOf("") }
     val installedApps = remember(context) {
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         context.packageManager.queryIntentActivities(launcher, 0)
@@ -643,8 +643,8 @@ fun HPTunnelApp() {
             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
         }
         protocolChoice = profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
-            ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.AUTO) }
-            ?: TunnelProtocol.AUTO
+            ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.WIREGUARD) }
+            ?: TunnelProtocol.WIREGUARD
         startupDataLoaded = true
     }
     var downloadMbps by remember { mutableStateOf(0.0) }
@@ -658,8 +658,8 @@ fun HPTunnelApp() {
     var connectionMessage by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("English") }
     val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
-    var designMode by remember { mutableStateOf(themePrefs.getString("design_mode", "original") == "minimal") }
-    var designSwitchLoading by remember { mutableStateOf(false) }
+    val designMode = true
+    LaunchedEffect(Unit) { themePrefs.edit().putString("design_mode", "minimal").apply() }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var glassStyle by remember {
         mutableStateOf(
@@ -681,19 +681,6 @@ fun HPTunnelApp() {
 
     val s = stringsFor(language)
     val isRtl = language == "فارسی"
-    val designScope = rememberCoroutineScope()
-    val switchDesign: (Boolean) -> Unit = { target ->
-        if (target != designMode && !designSwitchLoading) {
-            designScope.launch {
-                designSwitchLoading = true
-                delay(950)
-                themePrefs.edit().putString("design_mode", if (target) "minimal" else "original").apply()
-                designMode = target
-                tab = Tab.HOME
-                designSwitchLoading = false
-            }
-        }
-    }
     val toggleConnection: () -> Unit = {
         if (connected) {
             activity?.disconnectWireGuard { result ->
@@ -1011,7 +998,7 @@ fun HPTunnelApp() {
                                                 .onFailure { publicIp = s.checkFailed }
                                         }
                                     },
-                                    onSwitchMinimal = { switchDesign(true) }
+                                    onSwitchMinimal = { }
                                 )
 
                                 Tab.SERVERS -> ServersScreen(
@@ -1033,7 +1020,7 @@ fun HPTunnelApp() {
                                         val profile = profiles.firstOrNull { it.id == id }
                                         selected = profile?.let { ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config) }
                                         importedConfig = config
-                                        protocolChoice = TunnelProtocol.AUTO
+                                        protocolChoice = TunnelProtocol.WIREGUARD
                                         settingsEngineKey = "AUTO"
                                         connectionMessage = s.importSuccess
                                     },
@@ -1111,14 +1098,14 @@ fun HPTunnelApp() {
                                             activity?.setActiveProfile(profile.id)
                                             selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
                                             importedConfig = profile.config
-                                            protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.AUTO)
+                                            protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.WIREGUARD)
                                         }
                                     },
                                     onSelect = { profile ->
                                         activity?.setActiveProfile(profile.id)
                                         selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
                                         importedConfig = profile.config
-                                        protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.AUTO)
+                                        protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.WIREGUARD)
                                     },
                                     onDelete = { id ->
                                         activity?.deleteProfile(id)
@@ -1139,7 +1126,7 @@ fun HPTunnelApp() {
                                             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
                                         }
                                         importedConfig = config
-                                        protocolChoice = TunnelProtocol.AUTO
+                                        protocolChoice = TunnelProtocol.WIREGUARD
                                         connectionMessage = s.importSuccess
                                         tab = Tab.SERVERS
                                     }
@@ -1167,7 +1154,7 @@ fun HPTunnelApp() {
                                         themePrefs.edit().putInt("glass_intensity", (glassIntensity * 100).toInt()).apply()
                                     },
                                     designMode = designMode,
-                                    onSwitchDesign = switchDesign,
+                                    onSwitchDesign = { },
                                     protocolChoice = protocolChoice,
                                     settingsEngineKey = settingsEngineKey,
                                     onSettingsEngineChange = { key ->
@@ -1175,7 +1162,7 @@ fun HPTunnelApp() {
                                         serverCategory = if (key == "V2RAY") "v2ray" else "wireguard"
                                         enginePrefs.edit().putString("settings_engine_key", key).apply()
                                         if (key != "V2RAY") {
-                                            val choice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.AUTO)
+                                            val choice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.WIREGUARD)
                                             protocolChoice = choice
                                             selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
                                             profiles = activity?.loadProfiles().orEmpty()
@@ -1204,21 +1191,7 @@ fun HPTunnelApp() {
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            if (designMode) MinimalNavigation(s = s, tab = tab, connected = connected, onTab = { if (it != tab) tab = it }, onConnect = toggleConnection)
-            else FloatingNavigation(s = s, tab = tab, onTab = { if (it != tab) tab = it })
-        }
-        AnimatedVisibility(
-            visible = designSwitchLoading,
-            enter = fadeIn(animationSpec = tween(180)),
-            exit = fadeOut(animationSpec = tween(180))
-        ) {
-            Box(Modifier.fillMaxSize().background(Color(0xF207080B)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = Color(0xFF22D3EE), strokeWidth = 3.dp, modifier = Modifier.size(42.dp))
-                    Spacer(Modifier.height(18.dp))
-                    Text("Switching design…", color = Color(0xFFF4F4F8), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                }
-            }
+            MinimalNavigation(s = s, tab = tab, connected = connected, onTab = { if (it != tab) tab = it }, onConnect = toggleConnection)
         }
         AnimatedVisibility(
             visible = splashVisible,
@@ -1540,7 +1513,7 @@ private fun HomeScreen(
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    TunnelProtocol.AUTO to s.protocolAuto,
+                    TunnelProtocol.WIREGUARD to s.protocolAuto,
                     TunnelProtocol.WIREGUARD to s.protocolWg,
                     TunnelProtocol.AMNEZIAWG to s.protocolAwg
                 ).forEach { (value, label) ->
@@ -1679,7 +1652,7 @@ private fun ServersScreen(
         }
         Spacer(Modifier.height(15.dp))
         if (serverCategory == "v2ray") {
-            V2RayServersPanel(language)
+            V2RayServersPanel(language, onProfileSelected = { profile -> selectedV2RayProfile = profile })
         } else {
         Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2559,7 +2532,7 @@ private fun MinimalHomeScreen(
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
-                    TunnelProtocol.AUTO to s.protocolAuto,
+                    TunnelProtocol.WIREGUARD to s.protocolAuto,
                     TunnelProtocol.WIREGUARD to s.protocolWg,
                     TunnelProtocol.AMNEZIAWG to s.protocolAwg
                 ).forEach { (value, label) ->
