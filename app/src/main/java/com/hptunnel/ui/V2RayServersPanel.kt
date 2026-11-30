@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NetworkPing
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -68,8 +70,6 @@ import java.nio.charset.CodingErrorAction
 import kotlin.math.PI
 import kotlin.math.sin
 
-private val V2Blue = Color(0xFF087FE5)
-private val V2BlueLight = Color(0xFFBFE4FF)
 private val V2Text = Color(0xFFEAF4FF)
 private val V2Muted = Color(0xFF9FB3C8)
 
@@ -91,6 +91,8 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     var editText by remember { mutableStateOf("") }
     var pingResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var pingingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var subscriptionsExpanded by remember { mutableStateOf(context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE).getBoolean("subscriptions_expanded", true)) }
+    var selectedUsageSubscriptionId by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(store) {
         profiles = withContext(Dispatchers.IO) { store.loadProfiles() }
@@ -262,8 +264,20 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
 
         if (subscriptions.isNotEmpty()) {
-            Text(if (isFa) "اشتراک‌ها" else "SUBSCRIPTIONS", color = V2BlueLight, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
-            subscriptions.forEach { subscription ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .clickable {
+                        subscriptionsExpanded = !subscriptionsExpanded
+                        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("subscriptions_expanded", subscriptionsExpanded).apply()
+                    }.padding(vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(if (isFa) "اشتراک‌ها" else "SUBSCRIPTIONS", color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                Text(subscriptions.size.toString(), color = V2Muted, fontSize = 10.sp)
+                Icon(if (subscriptionsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = LocalPalette.current.accentBright)
+            }
+            if (subscriptionsExpanded) subscriptions.forEach { subscription ->
                 val subscriptionProfiles = profiles.filter { it.sourceUrl == subscription.url }
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
@@ -286,7 +300,9 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                             usedBytes = subscription.info.usedBytes,
                             totalBytes = subscription.info.totalBytes,
                             unlimited = subscription.info.isUnlimited,
-                            isFa = isFa
+                            isFa = isFa,
+                            showDetails = selectedUsageSubscriptionId == subscription.id,
+                            onClick = { selectedUsageSubscriptionId = if (selectedUsageSubscriptionId == subscription.id) "" else subscription.id }
                         )
                     }
                     subscriptionProfiles.forEach { profile ->
