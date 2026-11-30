@@ -1009,6 +1009,7 @@ fun HPTunnelApp() {
 
                                 Tab.SERVERS -> ServersScreen(
                                     s = s,
+                                    language = language,
                                     profiles = profiles,
                                     selectedId = selected?.id,
                                     connected = connected,
@@ -1575,6 +1576,7 @@ private fun HomeScreen(
 @Composable
 private fun ServersScreen(
     s: Strings,
+    language: String,
     profiles: List<StoredProfile>,
     selectedId: String?,
     connected: Boolean,
@@ -1593,7 +1595,40 @@ private fun ServersScreen(
     onSelect: (StoredProfile) -> Unit,
     onDelete: (String) -> Unit
 ) {
+    var serverCategory by rememberSaveable { mutableStateOf("wireguard") }
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF101D2D)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            listOf(
+                "v2ray" to if (language == "فارسی") "V2Ray" else "V2Ray",
+                "wireguard" to if (language == "فارسی") "WireGuard + AmneziaWG" else "WireGuard + AmneziaWG"
+            ).forEach { (key, label) ->
+                val selectedCategory = serverCategory == key
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (selectedCategory) V2Blue else Color.Transparent)
+                        .clickable { serverCategory = key }
+                        .padding(horizontal = 8.dp, vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label,
+                        color = if (selectedCategory) Color.White else Muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(15.dp))
+        if (serverCategory == "v2ray") {
+            V2RayServersPanel(language)
+        } else {
+        Column(Modifier.fillMaxWidth()) {
         Text(s.yourServers, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(s.profilesEncrypted, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(14.dp))
@@ -1703,6 +1738,8 @@ private fun ServersScreen(
                     }
                 }
             }
+        }
+    }
         }
     }
 }
