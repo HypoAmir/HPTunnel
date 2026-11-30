@@ -129,9 +129,10 @@ class V2RayVpnService : VpnService() {
             .getOrElse { Base64.getUrlDecoder().decode(compact) }
         val node = JSONObject(String(bytes, StandardCharsets.UTF_8))
         val address = node.optString("add").trim()
-        val port = node.optString("port").toIntOrNull()
+        val port = node.optString("port").toIntOrNull()?.takeIf { it in 1..65535 }
+            ?: error("VMess link has an invalid server port.")
         val id = node.optString("id").trim()
-        require(address.isNotBlank() && port in 1..65535 && id.isNotBlank()) { "VMess link is missing server, port, or UUID." }
+        require(address.isNotBlank() && id.isNotBlank()) { "VMess link is missing server or UUID." }
 
         val user = JSONObject()
             .put("id", id)
