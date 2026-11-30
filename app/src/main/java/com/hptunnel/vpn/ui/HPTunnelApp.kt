@@ -1713,8 +1713,12 @@ private fun ServersScreen(
 ) {
     var showWireGuardImport by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
+        val palette = LocalPalette.current
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFF101D2D)).padding(4.dp),
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF101D2D))
+                .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             listOf(
@@ -1722,16 +1726,29 @@ private fun ServersScreen(
                 "wireguard" to if (language == "فارسی") "WireGuard + AmneziaWG" else "WireGuard + AmneziaWG"
             ).forEach { (key, label) ->
                 val selectedCategory = serverCategory == key
+                val itemShape = RoundedCornerShape(12.dp)
+                val selectedBackground by animateColorAsState(
+                    targetValue = if (selectedCategory) palette.accent.copy(alpha = 0.24f) else Color.Transparent,
+                    animationSpec = tween(160, easing = FastOutSlowInEasing),
+                    label = "server-category-background"
+                )
+                val selectedBorder by animateColorAsState(
+                    targetValue = if (selectedCategory) palette.accent.copy(alpha = 0.78f) else Color.Transparent,
+                    animationSpec = tween(160, easing = FastOutSlowInEasing),
+                    label = "server-category-border"
+                )
                 Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-                        .background(if (selectedCategory) Color(0xFF087FE5) else Color.Transparent)
+                    Modifier.weight(1f)
+                        .clip(itemShape)
+                        .background(selectedBackground)
+                        .border(1.dp, selectedBorder, itemShape)
                         .clickable { onServerCategoryChange(key) }
                         .padding(horizontal = 8.dp, vertical = 11.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         label,
-                        color = if (selectedCategory) Color.White else Muted,
+                        color = if (selectedCategory) palette.accentBright else Muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
