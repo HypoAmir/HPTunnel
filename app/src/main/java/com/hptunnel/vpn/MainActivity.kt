@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private val secureConfigStore by lazy { SecureConfigStore(this) }
     private var pendingConfig: String? = null
     private var pendingProtocol: TunnelProtocol = TunnelProtocol.AUTO
+    private var pendingOptions: TunnelOptions = TunnelOptions()
     private var pendingCallback: ((Result<Unit>) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,16 +39,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun connectWireGuard(config: String, protocol: TunnelProtocol = TunnelProtocol.AUTO, callback: (Result<Unit>) -> Unit) {
+    fun connectWireGuard(
+        config: String,
+        protocol: TunnelProtocol = TunnelProtocol.AUTO,
+        options: TunnelOptions = TunnelOptions(),
+        callback: (Result<Unit>) -> Unit
+    ) {
         val permissionIntent = android.net.VpnService.prepare(this)
         if (permissionIntent != null) {
             pendingConfig = config
             pendingProtocol = protocol
+            pendingOptions = options
             pendingCallback = callback
             @Suppress("DEPRECATION")
             startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST)
         } else {
-            wireGuard.connect(config, protocol, callback)
+            wireGuard.connect(config, protocol, options, callback)
         }
     }
 
@@ -212,7 +219,7 @@ class MainActivity : ComponentActivity() {
             pendingConfig = null
             pendingCallback = null
             if (resultCode == Activity.RESULT_OK && config != null && callback != null) {
-                wireGuard.connect(config, pendingProtocol, callback)
+                wireGuard.connect(config, pendingProtocol, pendingOptions, callback)
             } else callback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
         }
     }
