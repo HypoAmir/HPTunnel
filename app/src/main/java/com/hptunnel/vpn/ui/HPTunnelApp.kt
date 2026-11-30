@@ -779,10 +779,16 @@ fun HPTunnelApp() {
     LaunchedEffect(connected) {
         if (connected) {
             while (true) {
-                val readStats: ((Result<TunnelStats>) -> Unit) -> Unit =
-                    if (activeConnectionEngine == "V2RAY") activity?.let { act -> { callback -> act.readV2RayStats(callback) } }
-                    else activity?.let { act -> { callback -> act.readTunnelStats(callback) } }
-                    ?: { callback -> callback(Result.failure(IllegalStateException("VPN activity unavailable"))) }
+                val readStats: ((Result<TunnelStats>) -> Unit) -> Unit = { callback ->
+                    val currentActivity = activity
+                    if (currentActivity == null) {
+                        callback(Result.failure(IllegalStateException("VPN activity unavailable")))
+                    } else if (activeConnectionEngine == "V2RAY") {
+                        currentActivity.readV2RayStats(callback)
+                    } else {
+                        currentActivity.readTunnelStats(callback)
+                    }
+                }
                 readStats { result ->
                     result.onSuccess { stats ->
                         rxPrevious?.let { downloadMbps = ((stats.rxBytes - it).coerceAtLeast(0) * 8.0 / 1_000_000.0) }
