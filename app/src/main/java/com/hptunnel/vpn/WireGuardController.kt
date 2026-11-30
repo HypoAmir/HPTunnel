@@ -126,14 +126,14 @@ class WireGuardController(context: Context) {
         val next = Regex("(?m)^\\s*\\[[^]]+\\]").find(configText, start + "[Interface]".length)
         val end = next?.range?.first ?: configText.length
         val block = configText.substring(start, end)
-        val managedKeys = setOf("dns", "mtu", "includedapplications", "excludedapplications")
-        val lines = block.lines().filterNot { line ->
-            val key = line.substringBefore("=", "").trim().lowercase()
-            key in managedKeys
-        }.toMutableList()
-
         val dns = options.dnsServers.split(',', ';', '\n')
             .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val lines = block.lines().filterNot { line ->
+            val key = line.substringBefore("=", "").trim().lowercase()
+            key == "includedapplications" || key == "excludedapplications" ||
+                (key == "dns" && dns.isNotEmpty()) ||
+                (key == "mtu" && options.mtu != null)
+        }.toMutableList()
         if (dns.isNotEmpty()) lines += "DNS = " + dns.joinToString(", ")
         options.mtu?.let { lines += "MTU = $it" }
 
