@@ -232,6 +232,8 @@ private fun Color.compositeOverDark(dark: Color): Color {
 private val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.MATTE }
 private val LocalGlassIntensity = staticCompositionLocalOf { 0.72f }
 private val LocalMinimalDesign = staticCompositionLocalOf { false }
+private val LocalDarkGlass = staticCompositionLocalOf { false }
+private val LocalDarkGlassMotion = staticCompositionLocalOf { 0.82f }
 
 private enum class Tab { HOME, SERVERS, IMPORT, SETTINGS }
 
@@ -673,6 +675,9 @@ fun HPTunnelApp() {
     var language by remember { mutableStateOf("English") }
     val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
     val designMode = true
+    var visualTheme by remember { mutableStateOf(themePrefs.getString("visual_theme", "minimal") ?: "minimal") }
+    val darkGlassMode = visualTheme == "dark_glass"
+    var darkGlassMotionLevel by remember { mutableStateOf(themePrefs.getInt("dark_glass_motion", 82).coerceIn(0, 100) / 100f) }
     LaunchedEffect(Unit) { themePrefs.edit().putString("design_mode", "minimal").apply() }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var customPrimaryHex by remember { mutableStateOf(themePrefs.getString("custom_primary", "#2196F3") ?: "#2196F3") }
@@ -850,7 +855,9 @@ fun HPTunnelApp() {
         LocalPalette provides palette,
         LocalGlassStyle provides if (designMode) GlassStyle.MATTE else glassStyle,
         LocalGlassIntensity provides if (designMode) 0.12f else glassIntensity,
-        LocalMinimalDesign provides designMode
+        LocalMinimalDesign provides designMode,
+        LocalDarkGlass provides darkGlassMode,
+        LocalDarkGlassMotion provides darkGlassMotionLevel
     ) {
         Box(Modifier.fillMaxSize()) {
         // Main app content. The floating capsule keeps its translucent glass finish.
@@ -868,6 +875,9 @@ fun HPTunnelApp() {
                     )
                     .padding(innerPadding)
             ) {
+                if (LocalDarkGlass.current) {
+                    DarkGlassAtmosphere(Modifier.fillMaxSize(), LocalDarkGlassMotion.current)
+                }
                 // Soft ambient glow
                 Box(
                     Modifier
@@ -1237,6 +1247,10 @@ fun HPTunnelApp() {
                                     },
                                     designMode = designMode,
                                     onSwitchDesign = { },
+                                    visualTheme = visualTheme,
+                                    onVisualTheme = { value -> visualTheme = value; themePrefs.edit().putString("visual_theme", value).apply() },
+                                    darkGlassMotionLevel = darkGlassMotionLevel,
+                                    onDarkGlassMotionLevel = { value -> darkGlassMotionLevel = value.coerceIn(0f, 1f); themePrefs.edit().putInt("dark_glass_motion", (darkGlassMotionLevel * 100).toInt()).apply() },
                                     protocolChoice = protocolChoice,
                                     settingsEngineKey = settingsEngineKey,
                                     onSettingsEngineChange = { key ->
@@ -2025,6 +2039,10 @@ private fun SettingsScreen(
     onGlassIntensity: (Float) -> Unit,
     designMode: Boolean,
     onSwitchDesign: (Boolean) -> Unit,
+    visualTheme: String,
+    onVisualTheme: (String) -> Unit,
+    darkGlassMotionLevel: Float,
+    onDarkGlassMotionLevel: (Float) -> Unit,
     protocolChoice: TunnelProtocol,
     settingsEngineKey: String,
     onSettingsEngineChange: (String) -> Unit,
@@ -2036,6 +2054,40 @@ private fun SettingsScreen(
         Text(s.settings, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(s.settingsDesc, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(20.dp))
+
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text(if (language == "فارسی") "تم رابط کاربری" else "INTERFACE THEME", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+            Spacer(Modifier.height(7.dp))
+            Text(if (language == "فارسی") "تم اصلی و Dark Glass مستقل هستند؛ تمام بخش‌ها و قابلیت‌ها در هر دو در دسترس می‌مانند." else "Switch the visual style without removing any app feature.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                listOf("minimal" to (if (language == "فارسی") "Minimal" else "Minimal"), "dark_glass" to "Dark Glass").forEach { (id, label) ->
+                    val active = visualTheme == id
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(if (active) LocalPalette.current.accent.copy(alpha = 0.16f) else Color(0x221A2636))
+                        .border(if (active) 1.5.dp else 1.dp, if (active) LocalPalette.current.accent else GlassBorder, RoundedCornerShape(16.dp))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onVisualTheme(id) }
+                        .padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (id == "dark_glass") Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF183451), Color(0xFF07111F))) else Brush.linearGradient(listOf(Color(0xFF171719), Color(0xFF242429)))))
+                        Spacer(Modifier.height(8.dp))
+                        Text(label, color = if (active) LocalPalette.current.accentBright else SoftWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(if (active) (if (language == "فارسی") "فعال" else "ACTIVE") else (if (language == "فارسی") "انتخاب" else "SELECT"), color = Muted, fontSize = 9.sp)
+                    }
+                }
+            }
+        }
+        if (visualTheme == "dark_glass") {
+            Spacer(Modifier.height(12.dp))
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(if (language == "فارسی") "میزان انیمیشن و افکت‌ها" else "MOTION & EFFECT INTENSITY", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(5.dp))
+                Text(if (language == "فارسی") "شدت حرکت ذرات، نورهای محیطی و جلوه‌های بصری Dark Glass را تنظیم کن." else "Tune ambient particles, light movement and visual effects.", color = Muted, fontSize = 12.sp)
+                Slider(value = darkGlassMotionLevel, onValueChange = onDarkGlassMotionLevel, valueRange = 0.15f..1f, colors = SliderDefaults.colors(thumbColor = LocalPalette.current.accentBright, activeTrackColor = LocalPalette.current.accent, inactiveTrackColor = GlassBorder))
+                Text("${(darkGlassMotionLevel * 100).toInt()}%", color = LocalPalette.current.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
 
         GlassCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2542,6 +2594,11 @@ private fun MinimalHomeScreen(
     onToggle: () -> Unit, onChooseServer: () -> Unit
 ) {
     val palette = LocalPalette.current
+    val darkGlass = LocalDarkGlass.current
+    val motion = LocalDarkGlassMotion.current
+    val orbitTransition = rememberInfiniteTransition(label = "dark-glass-core")
+    val orbitAngle by orbitTransition.animateFloat(initialValue = 0f, targetValue = 360f, animationSpec = infiniteRepeatable(tween((12000 / motion.coerceAtLeast(0.15f)).toInt(), easing = LinearEasing)), label = "dark-glass-orbit")
+    val energyPulse by orbitTransition.animateFloat(initialValue = 0.86f, targetValue = 1.08f, animationSpec = infiniteRepeatable(tween((2200 / motion.coerceAtLeast(0.15f)).toInt(), easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "dark-glass-energy")
     val arrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-arrow-fill")
     val pulse by animateFloatAsState(targetValue = if (connected && arrowFill >= 0.99f) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2553,12 +2610,25 @@ private fun MinimalHomeScreen(
             }
         }
         Spacer(Modifier.height(22.dp))
-        Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse; scaleY = pulse }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse * if (darkGlass) energyPulse else 1f; scaleY = pulse * if (darkGlass) energyPulse else 1f }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                drawCircle(brush = Brush.sweepGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright, palette.accent)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
-                drawCircle(color = Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
+                val center = Offset(size.width / 2f, size.height / 2f)
+                if (darkGlass) {
+                    drawCircle(brush = Brush.radialGradient(listOf(palette.accent.copy(alpha = 0.34f), palette.accentDeep.copy(alpha = 0.12f), Color.Transparent), center, size.minDimension * 0.49f), radius = size.minDimension * 0.49f)
+                    drawCircle(color = palette.accent.copy(alpha = 0.12f), radius = size.minDimension * 0.43f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                    drawCircle(color = palette.accentBright.copy(alpha = 0.20f), radius = size.minDimension * 0.36f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
+                    val orbitRadius = size.minDimension * 0.43f
+                    repeat(3) { index ->
+                        val angle = Math.toRadians((orbitAngle + index * 120f).toDouble())
+                        val point = Offset(center.x + kotlin.math.cos(angle).toFloat() * orbitRadius, center.y + kotlin.math.sin(angle).toFloat() * orbitRadius)
+                        drawCircle(color = palette.accentBright.copy(alpha = 0.88f), radius = (3.2f + index * 0.7f).dp.toPx(), center = point)
+                        drawCircle(color = palette.accent.copy(alpha = 0.22f), radius = 8.dp.toPx(), center = point)
+                    }
+                }
+                drawCircle(brush = Brush.sweepGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright, palette.accent)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (darkGlass) 5.dp.toPx() else 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
+                drawCircle(color = if (darkGlass) Color(0xFF091525) else Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
             }
-            BoltGlyph(fill = arrowFill, modifier = Modifier.size(76.dp))
+            BoltGlyph(fill = arrowFill, modifier = Modifier.size(if (darkGlass) 82.dp else 76.dp))
         }
         Spacer(Modifier.height(14.dp))
         Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -2648,13 +2718,15 @@ private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.com
 @Composable
 private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
     val palette = LocalPalette.current
+    val darkGlass = LocalDarkGlass.current
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
-    Surface(color = Color(0xFF121214), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)) {
+    Surface(color = if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME, Modifier.weight(1f)) { onTab(Tab.HOME) }
             MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS, Modifier.weight(1f)) { onTab(Tab.SERVERS) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright))).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accentBright, palette.accentDeep, palette.accent))).border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape).clickable(onClick = onConnect), contentAlignment = Alignment.Center) {
+                    if (darkGlass) Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent))))
                     BoltGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp))
                 }
             }
@@ -2727,6 +2799,24 @@ private fun FitValueText(value: String) {
 }
 
 /** HH:MM:SS (hours grow past two digits only after 99h). */
+@Composable
+private fun DarkGlassAtmosphere(modifier: Modifier = Modifier, intensity: Float) {
+    val transition = rememberInfiniteTransition(label = "dark-glass-atmosphere")
+    val drift by transition.animateFloat(initialValue = -0.10f, targetValue = 0.10f, animationSpec = infiniteRepeatable(tween((9000 / intensity.coerceAtLeast(0.15f)).toInt(), easing = LinearEasing), repeatMode = RepeatMode.Reverse), label = "ambient-drift")
+    val breathe by transition.animateFloat(initialValue = 0.58f, targetValue = 1f, animationSpec = infiniteRepeatable(tween((4200 / intensity.coerceAtLeast(0.15f)).toInt(), easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "ambient-breathe")
+    Canvas(modifier) {
+        val alpha = intensity.coerceIn(0.15f, 1f)
+        drawCircle(brush = Brush.radialGradient(listOf(Color(0xFF1476C8).copy(alpha = 0.22f * breathe * alpha), Color.Transparent), center = Offset(size.width * (0.18f + drift), size.height * 0.18f), radius = size.minDimension * 0.72f), radius = size.minDimension * 0.72f, center = Offset(size.width * (0.18f + drift), size.height * 0.18f))
+        drawCircle(brush = Brush.radialGradient(listOf(Color(0xFF3155A8).copy(alpha = 0.15f * (1f - drift) * alpha), Color.Transparent), center = Offset(size.width * 0.88f, size.height * 0.58f), radius = size.minDimension * 0.66f), radius = size.minDimension * 0.66f, center = Offset(size.width * 0.88f, size.height * 0.58f))
+        repeat(22) { index ->
+            val x = ((index * 73 + 31) % 997) / 997f * size.width
+            val y = ((index * 137 + 79) % 991) / 991f * size.height
+            val twinkle = 0.16f + 0.22f * ((index % 4) / 3f) * breathe
+            drawCircle(Color(0xFF9AD9FF).copy(alpha = twinkle * alpha), radius = (1.0f + (index % 3) * 0.45f).dp.toPx(), center = Offset(x, y))
+        }
+    }
+}
+
 private fun formatDuration(totalSeconds: Long): String {
     val t = totalSeconds.coerceAtLeast(0L)
     return String.format(java.util.Locale.US, "%02d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
@@ -2745,13 +2835,21 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
     val accent = LocalPalette.current.accent
     val tokens = tokensFor(style, accent, LocalGlassIntensity.current)
     val minimal = LocalMinimalDesign.current
+    val darkGlass = LocalDarkGlass.current
     val shape = RoundedCornerShape(if (minimal) 28.dp else tokens.corner)
     Box(
         modifier.clip(shape).then(
-            if (minimal) Modifier.background(Color(0xFF1A1A1B)).border(1.dp, Color(0xFF2E2E32), shape)
-            else Modifier.background(Brush.linearGradient(listOf(tokens.cardTop, tokens.cardBottom, accent.copy(alpha = 0.10f)))).border(tokens.cardBorderWidth, tokens.cardBorder, shape)
+            when {
+                darkGlass -> Modifier.background(Brush.linearGradient(listOf(Color(0xD91B3048), Color(0xB8091424), Color(0xD9162940)))).border(1.2.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.72f), Color.White.copy(alpha = 0.16f), accent.copy(alpha = 0.30f))), shape)
+                minimal -> Modifier.background(Color(0xFF1A1A1B)).border(1.dp, Color(0xFF2E2E32), shape)
+                else -> Modifier.background(Brush.linearGradient(listOf(tokens.cardTop, tokens.cardBottom, accent.copy(alpha = 0.10f)))).border(tokens.cardBorderWidth, tokens.cardBorder, shape)
+            }
         )
     ) {
+        if (darkGlass) {
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.105f), Color.Transparent, accent.copy(alpha = 0.055f)))))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.38f), Color.Transparent))))
+        }
         if (!minimal) {
             if (style == GlassStyle.GLASSY) {
                 Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
