@@ -2109,70 +2109,26 @@ private fun SettingsScreen(
             Spacer(Modifier.height(6.dp))
             Text(s.themeColorHint, color = Muted, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ThemePresets.take(4).forEach { preset ->
-                    val selected = themeId == preset.id
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(preset.accent.copy(alpha = if (selected) 0.35f else 0.18f))
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) preset.accentBright else GlassBorder,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onTheme(preset.id) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(preset.accent)
-                        )
+            ThemePresets.chunked(4).forEach { rowPresets ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowPresets.forEach { preset ->
+                        val selected = themeId == preset.id
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                                .background(if (selected) preset.accent.copy(alpha = 0.20f) else Color.Transparent)
+                                .border(if (selected) 2.dp else 1.dp, if (selected) preset.accentBright else GlassBorder, RoundedCornerShape(13.dp))
+                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onTheme(preset.id) }
+                                .padding(vertical = 8.dp, horizontal = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(Modifier.size(28.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(preset.accent, preset.accentBright))))
+                            Spacer(Modifier.height(5.dp))
+                            Text(preset.id.replace("_", " ").uppercase(), color = if (selected) preset.accentBright else Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
+                    repeat(4 - rowPresets.size) { Spacer(Modifier.weight(1f)) }
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                ThemePresets.drop(4).forEach { preset ->
-                    val selected = themeId == preset.id
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(preset.accent.copy(alpha = if (selected) 0.35f else 0.18f))
-                            .border(
-                                width = if (selected) 2.dp else 1.dp,
-                                color = if (selected) preset.accentBright else GlassBorder,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onTheme(preset.id) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(preset.accent)
-                        )
-                    }
-                }
+                Spacer(Modifier.height(8.dp))
             }
         }
 
