@@ -42,7 +42,7 @@ public static class ProfileParser
         int? port = null;
         if (protocol == "VMESS")
         {
-            var payload = value[schemeEnd + 3..].Split('#')[0];
+            var payload = value[(schemeEnd + 3)..].Split('#')[0];
             var json = Encoding.UTF8.GetString(Convert.FromBase64String(PadBase64(payload)));
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
