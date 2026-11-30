@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -59,6 +61,10 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.URLDecoder
+import java.nio.charset.CodingErrorAction
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -81,6 +87,10 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     var showTextDialog by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf<V2RayProfile?>(null) }
+    var editText by remember { mutableStateOf("") }
+    var pingResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pingingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     LaunchedEffect(store) {
         profiles = withContext(Dispatchers.IO) { store.loadProfiles() }
@@ -140,9 +150,9 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                         val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                         val info = SubscriptionInfo.parse(connection.getHeaderField("subscription-userinfo"))
                         val titleHeader = connection.getHeaderField("profile-title").orEmpty()
-                        val title = runCatching {
-                            String(android.util.Base64.decode(titleHeader, android.util.Base64.DEFAULT), Charsets.UTF_8)
-                        }.getOrDefault(titleHeader).ifBlank { urlText.substringAfterLast('/').ifBlank { "V2Ray Subscription" } }
+                        val title = decodeSubscriptionTitle(titleHeader).ifBlank {
+                            URLDecoder.decode(urlText.substringAfterLast('/').substringBefore('?'), "UTF-8").ifBlank { "V2Ray Subscription" }
+                        }
                         Triple(body, info, title)
                     } finally {
                         connection.disconnect()
@@ -281,12 +291,29 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                     }
                     subscriptionProfiles.forEach { profile ->
                         V2RayProfileRow(profile, selectedId == profile.id, connected && selectedId == profile.id, isFa,
+                            pingResults[profile.id], profile.id in pingingIds,
                             {
                                 selectedId = profile.id
                                 context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
                                     .edit().putString("selected_profile_id", profile.id).apply()
                                 onProfileSelected(profile)
                             }, { connectProfile(profile) }, {
+                                editingProfile = profile
+                                editText = profile.raw
+                            }, {
+                                pingingIds = pingingIds + profile.id
+                                scope.launch(Dispatchers.IO) {
+                                    val started = System.nanoTime()
+                                    val result = runCatching {
+                                        Socket().use { socket -> socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3500) }
+                                        ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
+                                    }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
+                                    withContext(Dispatchers.Main) {
+                                        pingResults = pingResults + (profile.id to result)
+                                        pingingIds = pingingIds - profile.id
+                                    }
+                                }
+                            }, {
                                 val next = profiles.filterNot { it.id == profile.id }
                                 store.saveProfiles(next); profiles = next
                                 if (selectedId == profile.id) {
@@ -330,6 +357,35 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
     }
 
+    if (editingProfile != null) {
+        AlertDialog(
+            onDismissRequest = { editingProfile = null },
+            containerColor = Color(0xFF172638),
+            titleContentColor = V2Text,
+            textContentColor = V2Text,
+            title = { Text(if (isFa) "ویرایش کانفیگ V2Ray" else "Edit V2Ray configuration") },
+            text = {
+                OutlinedTextField(value = editText, onValueChange = { editText = it },
+                    modifier = Modifier.fillMaxWidth().height(230.dp),
+                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = V2BlueLight,
+                        unfocusedBorderColor = V2Muted, focusedTextColor = V2Text, unfocusedTextColor = V2Text))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val old = editingProfile ?: return@TextButton
+                    runCatching { V2RayImportParser.parse(editText).first().copy(id = old.id, sourceUrl = old.sourceUrl) }
+                        .onSuccess { updated ->
+                            profiles = profiles.map { if (it.id == old.id) updated else it }
+                            store.saveProfiles(profiles)
+                            if (selectedId == old.id) onProfileSelected(updated)
+                            editingProfile = null
+                        }.onFailure { Toast.makeText(context, it.message ?: "Invalid config", Toast.LENGTH_LONG).show() }
+                }) { Text(if (isFa) "ذخیره" else "Save", color = V2BlueLight) }
+            },
+            dismissButton = { TextButton(onClick = { editingProfile = null }) { Text(if (isFa) "لغو" else "Cancel", color = V2Muted) } }
+        )
+    }
+
     if (showTextDialog) {
         var input by remember { mutableStateOf(pastedText) }
         AlertDialog(
@@ -371,7 +427,8 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
 @Composable
 private fun V2RayProfileRow(
     profile: V2RayProfile, selected: Boolean, connected: Boolean, isFa: Boolean,
-    onSelect: () -> Unit, onConnect: () -> Unit, onDelete: () -> Unit
+    pingResult: String?, pinging: Boolean,
+    onSelect: () -> Unit, onConnect: () -> Unit, onEdit: () -> Unit, onPing: () -> Unit, onDelete: () -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -384,7 +441,10 @@ private fun V2RayProfileRow(
             Text(profile.name, color = V2Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${profile.protocol.uppercase()}  •  ${profile.server}${profile.port?.let { ":$it" }.orEmpty()}", color = V2Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (selected) Text(if (isFa) "انتخاب‌شده" else "SELECTED", color = V2BlueLight, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+            if (pingResult != null || pinging) Text(pingResult ?: if (isFa) "در حال تست..." else "Pinging…", color = V2BlueLight, fontSize = 9.sp)
         }
+        IconButton(onClick = onPing, enabled = !pinging) { if (pinging) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = V2BlueLight) else Icon(Icons.Default.NetworkPing, contentDescription = if (isFa) "پینگ" else "Ping", tint = V2BlueLight) }
+        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = if (isFa) "ویرایش" else "Edit", tint = V2BlueLight) }
         IconButton(onClick = onConnect) { Icon(if (connected) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, tint = V2BlueLight) }
         IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF8B8B)) }
     }
@@ -451,4 +511,22 @@ private fun formatV2Bytes(bytes: Long): String = when {
     bytes >= 1_000_000L -> String.format(Locale.US, "%.0f MB", bytes / 1_000_000.0)
     bytes >= 1_000L -> String.format(Locale.US, "%.0f KB", bytes / 1_000.0)
     else -> "$bytes B"
+}
+
+
+private fun decodeSubscriptionTitle(header: String): String {
+    if (header.isBlank()) return ""
+    val candidates = listOf(android.util.Base64.DEFAULT,
+        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+        android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP)
+    for (flags in candidates) {
+        val decoded = runCatching {
+            val bytes = android.util.Base64.decode(header.trim(), flags)
+            Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes)).toString()
+        }.getOrNull()?.trim()
+        if (!decoded.isNullOrBlank() && !decoded.contains('\uFFFD')) return decoded
+    }
+    return runCatching { URLDecoder.decode(header, "UTF-8").trim() }.getOrDefault(header.trim())
 }
