@@ -559,10 +559,10 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
                 if (fill > 0f) {
                     val waterY = size.height * (1f - fill).coerceIn(0.025f, 1f)
                     val amplitude = size.height * if (unlimited || fill >= 0.98f) 0.025f else 0.035f
+                    val steps = 64
                     val path = Path().apply {
                         moveTo(0f, size.height)
                         lineTo(0f, waterY)
-                        val steps = 64
                         for (step in 0..steps) {
                             val x = size.width * step / steps
                             val y = waterY + sin((step.toFloat() / steps * 2f * PI + phase).toDouble()).toFloat() * amplitude
