@@ -25,6 +25,7 @@ class V2RayVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     private var libXrayClass: Class<*>? = null
     private var dialerController: Any? = null
+    @Volatile private var statsPolling = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val commandIntent = intent ?: return START_NOT_STICKY
@@ -98,6 +99,7 @@ class V2RayVpnService : VpnService() {
         val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", coreConfig))
         check(response.optBoolean("success")) { response.optString("error", "Xray failed to start.") }
         updateNotification("V2Ray connected")
+        startStatsPolling()
     }
 
     private fun buildCoreConfig(raw: String, fd: Int, mtu: Int, dnsServers: List<String>): String {
@@ -212,6 +214,33 @@ class V2RayVpnService : VpnService() {
         return JSONObject(response)
     }
 
+
+    private fun startStatsPolling() {
+        statsPolling = true
+        Thread {
+            while (statsPolling) {
+                val (rx, tx) = readTunCounters()
+                getSharedPreferences("hptunnel_v2ray_state", MODE_PRIVATE).edit()
+                    .putLong("v2ray_rx_bytes", rx).putLong("v2ray_tx_bytes", tx).apply()
+                try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+            }
+        }.apply { name = "HPTunnel-V2Ray-Stats"; isDaemon = true; start() }
+    }
+
+    private fun readTunCounters(): Pair<Long, Long> {
+        return runCatching {
+            val lines = java.io.File("/proc/net/dev").readLines()
+            val tunLines = lines.drop(2).mapNotNull { line ->
+                val parts = line.trim().split(Regex("\\s+"))
+                val name = parts.firstOrNull()?.removeSuffix(":") ?: return@mapNotNull null
+                if (!name.startsWith("tun")) return@mapNotNull null
+                val values = parts.drop(1).mapNotNull { it.toLongOrNull() }
+                if (values.size < 9) null else values[0] to values[8]
+            }
+            tunLines.fold(0L to 0L) { total, value -> (total.first + value.first) to (total.second + value.second) }
+        }.getOrDefault(0L to 0L)
+    }
+
     private fun stopCoreOnly() {
         val bridge = runCatching { loadLibXray() }.getOrNull()
         if (bridge != null) {
@@ -221,6 +250,7 @@ class V2RayVpnService : VpnService() {
     }
 
     private fun stopTunnel(notify: Boolean = true) {
+        statsPolling = false
         stopCoreOnly()
         runCatching { tun?.close() }
         tun = null
