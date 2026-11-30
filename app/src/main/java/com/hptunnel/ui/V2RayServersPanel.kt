@@ -359,22 +359,18 @@ private fun V2RayProfileRow(
     }
 }
 @Composable
-private fun SubscriptionWaterBubble(fraction: Float, remainingBytes: Long?, isFa: Boolean, quotaKnown: Boolean) {
-    val animatedFraction by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(850), label = "subscription-water-level")
+private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalBytes: Long?, unlimited: Boolean, isFa: Boolean) {
+    val animatedFraction by animateFloatAsState(usedFraction.coerceIn(0f, 1f), tween(850), label = "subscription-used-water")
     val wave = rememberInfiniteTransition(label = "subscription-water-wave")
-    val phase by wave.animateFloat(
-        initialValue = 0f, targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart),
-        label = "subscription-wave-phase"
-    )
+    val phase by wave.animateFloat(0f, (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart), label = "subscription-wave-phase")
     Box(Modifier.size(94.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val circle = Path().apply { addOval(Rect(0f, 0f, size.width, size.height)) }
             clipPath(circle) {
                 drawCircle(Color(0xFFE7F4FF))
-                if (animatedFraction >= 0.995f) {
-                    drawCircle(V2Blue)
-                } else if (animatedFraction > 0f) {
+                if (unlimited || animatedFraction >= 0.995f) drawCircle(V2Blue)
+                else if (animatedFraction > 0f) {
                     val waterY = size.height * (1f - animatedFraction)
                     val amplitude = size.height * 0.035f
                     val path = Path().apply {
@@ -385,9 +381,7 @@ private fun SubscriptionWaterBubble(fraction: Float, remainingBytes: Long?, isFa
                             val y = waterY + sin((step.toFloat() / steps * 2f * PI + phase).toDouble()).toFloat() * amplitude
                             lineTo(x, y)
                         }
-                        lineTo(size.width, size.height)
-                        lineTo(0f, size.height)
-                        close()
+                        lineTo(size.width, size.height); lineTo(0f, size.height); close()
                     }
                     drawPath(path, V2Blue)
                 }
@@ -395,20 +389,28 @@ private fun SubscriptionWaterBubble(fraction: Float, remainingBytes: Long?, isFa
             drawCircle(Color(0xFF62B8FF), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                if (quotaKnown) remainingBytes?.let(::formatV2Bytes) ?: "—" else "—",
-                color = if (animatedFraction > 0.42f) Color.White else Color(0xFF163A59),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                maxLines = 1
-            )
-            Text(
-                if (quotaKnown) "${(fraction.coerceIn(0f, 1f) * 100).toInt()}%" else "—",
-                color = if (animatedFraction > 0.42f) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Text(if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else formatV2Bytes(usedBytes),
+                color = if (animatedFraction > 0.42f || unlimited) Color.White else Color(0xFF163A59),
+                fontSize = if (unlimited) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(if (unlimited) (if (isFa) "حجم" else "DATA") else {
+                val percent = totalBytes?.takeIf { it > 0L }?.let { (usedBytes.toDouble() * 100.0 / it).toInt() }
+                percent?.let { "$it% used" } ?: if (isFa) "مصرف‌شده" else "USED"
+            }, color = if (animatedFraction > 0.42f || unlimited) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
+                fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+private fun subscriptionRemainingTime(expireEpochSeconds: Long?, isFa: Boolean): String {
+    if (expireEpochSeconds == null || expireEpochSeconds <= 0L) return if (isFa) "زمان نامشخص" else "Expiry unknown"
+    val remaining = expireEpochSeconds - System.currentTimeMillis() / 1000L
+    if (remaining <= 0L) return if (isFa) "اشتراک منقضی شده" else "Subscription expired"
+    val days = remaining / 86400L
+    val hours = (remaining % 86400L) / 3600L
+    return if (isFa) {
+        if (days > 0) "${days} روز و ${hours} ساعت باقی‌مانده" else "${hours} ساعت باقی‌مانده"
+    } else {
+        if (days > 0) "${days}d ${hours}h remaining" else "${hours}h remaining"
     }
 }
 
