@@ -140,7 +140,7 @@ private fun tokensFor(style: GlassStyle, accent: Color, intensity: Float = 0.72f
         cardBottom = accent.copy(alpha = 0.08f),
         cardBorder = accent.copy(alpha = 0.35f),
         cardBorderWidth = 1.dp,
-        navBg = Color(0xF01B2B3E),
+        navBg = Color(0x991B2B3E),
         navBorder = accent.copy(alpha = 0.50f),
         buttonBgAlpha = 0.22f,
         buttonBorderAlpha = 0.50f,
@@ -154,7 +154,7 @@ private fun tokensFor(style: GlassStyle, accent: Color, intensity: Float = 0.72f
             cardBottom = accent.copy(alpha = 0.05f + 0.17f * strength),
             cardBorder = Color.White.copy(alpha = 0.20f + 0.38f * strength),
             cardBorderWidth = (0.8f + 0.6f * strength).dp,
-            navBg = Color.White.copy(alpha = 0.07f + 0.17f * strength),
+            navBg = Color.White.copy(alpha = 0.05f + 0.10f * strength),
             navBorder = Color.White.copy(alpha = 0.20f + 0.48f * strength),
             buttonBgAlpha = 0.10f + 0.22f * strength,
             buttonBorderAlpha = 0.25f + 0.48f * strength,
@@ -2153,26 +2153,41 @@ private fun SoftButton(
 @Composable
 private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
     val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
-    val barShape = RoundedCornerShape(24.dp) // floating rounded rectangle, not a full capsule
+    // A true floating capsule with a translucent material surface.
+    // The reduced fill lets the scrolling screen remain visible through the bar.
+    val barShape = RoundedCornerShape(50)
     Box(
         Modifier
             .fillMaxWidth(0.92f)
             .heightIn(min = 66.dp)
             .clip(barShape)
-            .background(tokens.navBg)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        LocalPalette.current.accent.copy(
+                            alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.13f + 0.08f * LocalGlassIntensity.current else 0.16f
+                        ),
+                        tokens.navBg,
+                        Color.White.copy(alpha = if (LocalGlassStyle.current == GlassStyle.GLASSY) 0.035f else 0.025f)
+                    )
+                )
+            )
             .border(1.5.dp, tokens.navBorder, barShape)
     ) {
-        if (LocalGlassStyle.current == GlassStyle.GLASSY) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0x55FFFFFF), Color(0x15FFFFFF))
+        // Soft moving-content-friendly glass sheen; keep icons and labels crisp.
+        Box(
+            Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.13f),
+                            LocalPalette.current.accent.copy(alpha = 0.045f),
+                            Color.Transparent
                         )
                     )
-            )
-        }
+                )
+        )
         Row(
             Modifier
                 .fillMaxWidth()
