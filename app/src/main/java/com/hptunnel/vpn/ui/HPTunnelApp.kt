@@ -165,7 +165,7 @@ private fun tokensFor(style: GlassStyle, accent: Color, intensity: Float = 0.72f
 }
 
 /** Full-screen background driven by accent + glass style */
-private fun backgroundBrush(style: GlassStyle, accent: Color): Brush {
+private fun backgroundBrush(style: GlassStyle, accent: Color, intensity: Float = 0.72f): Brush {
     return when (style) {
         GlassStyle.MATTE -> Brush.verticalGradient(
             listOf(
@@ -174,13 +174,16 @@ private fun backgroundBrush(style: GlassStyle, accent: Color): Brush {
                 Color(0xFF080D16)
             )
         )
-        GlassStyle.GLASSY -> Brush.verticalGradient(
-            listOf(
-                accent.copy(alpha = 0.55f).compositeOverDark(Color(0xFF2A4A6A)),
-                accent.copy(alpha = 0.25f).compositeOverDark(Color(0xFF141E30)),
-                Color(0xFF0A1628)
+        GlassStyle.GLASSY -> {
+            val strength = intensity.coerceIn(0f, 1f)
+            Brush.verticalGradient(
+                listOf(
+                    accent.copy(alpha = 0.20f + 0.35f * strength).compositeOverDark(Color(0xFF2A4A6A)),
+                    accent.copy(alpha = 0.08f + 0.17f * strength).compositeOverDark(Color(0xFF141E30)),
+                    Color(0xFF0A1628)
+                )
             )
-        )
+        }
     }
 }
 
@@ -443,7 +446,7 @@ private val En = Strings(
     glassIntensity = "GLASS INTENSITY",
     glassIntensityHint = "Adjust transparency, reflections and glass depth.",
     glassMatte = "Matte glass",
-    glassIos = "Glassy",
+    glassIos = "iOS Liquid Glass",
     glassStyleHint = "Matte is denser. Glassy is clear, bright and transparent.",
     protocolLabel = "TUNNEL ENGINE",
     protocolAuto = "AUTO",
@@ -568,7 +571,7 @@ private val Fa = Strings(
     glassIntensity = "شدت افکت شیشه‌ای",
     glassIntensityHint = "میزان شفافیت، بازتاب نور و عمق شیشه را تنظیم کنید.",
     glassMatte = "شیشه مات",
-    glassIos = "Glassy",
+    glassIos = "iOS Liquid Glass",
     glassStyleHint = "مات تیره‌تر است. Glassy شفاف، روشن و شیشه‌ای است.",
     protocolLabel = "موتور اتصال",
     protocolAuto = "خودکار",
@@ -617,7 +620,7 @@ fun HPTunnelApp() {
         )
     }
     var glassIntensity by remember {
-        mutableFloatStateOf(themePrefs.getInt("glass_intensity", 72).coerceIn(0, 100) / 100f)
+        mutableStateOf(themePrefs.getInt("glass_intensity", 72).coerceIn(0, 100) / 100f)
     }
     val palette = ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
     var diagnostics by remember { mutableStateOf<DiagnosticsResult?>(null) }
@@ -735,7 +738,7 @@ fun HPTunnelApp() {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        backgroundBrush(LocalGlassStyle.current, LocalPalette.current.accent)
+                        backgroundBrush(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                     )
                     .padding(innerPadding)
             ) {
@@ -784,7 +787,10 @@ fun HPTunnelApp() {
                                     .matchParentSize()
                                     .background(
                                         Brush.verticalGradient(
-                                            listOf(Color(0x55FFFFFF), Color(0x15FFFFFF))
+                                            listOf(
+                            Color.White.copy(alpha = 0.10f + 0.23f * LocalGlassIntensity.current),
+                            Color.White.copy(alpha = 0.03f + 0.06f * LocalGlassIntensity.current)
+                        )
                                         )
                                     )
                             )
@@ -2061,10 +2067,10 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.White.copy(alpha = 0.40f),
-                                accent.copy(alpha = 0.12f),
+                                Color.White.copy(alpha = 0.08f + 0.32f * LocalGlassIntensity.current),
+                                accent.copy(alpha = 0.04f + 0.08f * LocalGlassIntensity.current),
                                 Color.Transparent,
-                                accent.copy(alpha = 0.18f)
+                                accent.copy(alpha = 0.05f + 0.13f * LocalGlassIntensity.current)
                             )
                         )
                     )
