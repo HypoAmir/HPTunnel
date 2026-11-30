@@ -1042,6 +1042,7 @@ fun HPTunnelApp() {
                                     language = language,
                                     engineKey = settingsEngineKey,
                                     serverCategory = serverCategory,
+                                    onV2RayProfileSelected = { profile -> selectedV2RayProfile = profile },
                                     onServerCategoryChange = { key ->
                                         serverCategory = key
                                         val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") protocolChoice.name else settingsEngineKey
@@ -1622,6 +1623,7 @@ private fun ServersScreen(
     language: String,
     engineKey: String,
     serverCategory: String,
+    onV2RayProfileSelected: (V2RayProfile?) -> Unit,
     onServerCategoryChange: (String) -> Unit,
     onImportConfig: (String, String?) -> Unit,
     profiles: List<StoredProfile>,
@@ -1673,7 +1675,7 @@ private fun ServersScreen(
         }
         Spacer(Modifier.height(15.dp))
         if (serverCategory == "v2ray") {
-            V2RayServersPanel(language, onProfileSelected = { profile -> selectedV2RayProfile = profile })
+            V2RayServersPanel(language, onProfileSelected = onV2RayProfileSelected)
         } else {
         Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
