@@ -48,6 +48,8 @@ android {
             pickFirsts += "**/libwg-go.so"
             // The upstream and AmneziaWG tunnel artifacts also both ship libwg-quick.so.
             pickFirsts += "**/libwg-quick.so"
+            // The standard WireGuard AAR and AmneziaWG source both include libwg.so.
+            pickFirsts += "**/libwg.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
