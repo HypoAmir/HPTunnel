@@ -31,10 +31,9 @@ jobs:
       - name: Prepare official AmneziaWG 3.1 source
         run: bash scripts/prepare-awg31.sh
       - name: Build official Xray libXray Android binding
-        env:
-          LIBXRAY_ANDROID_API: '26'
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
         run: |
+          export LIBXRAY_ANDROID_API=26
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
           git clone --depth 1 --branch v26.11.9 https://github.com/XTLS/libXray.git /tmp/libXray
           cd /tmp/libXray
           python3 build/main.py android
