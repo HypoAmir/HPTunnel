@@ -699,23 +699,29 @@ fun HPTunnelApp() {
         } else if (importedConfig.isBlank()) {
             connectionMessage = s.needConfig
         } else {
-            connectionMessage = s.requestingPermission
             val engineKey = protocolChoice.name
-            val selectedApps = enginePrefs.getStringSet("apps_$engineKey", emptySet()).orEmpty()
-            val appMode = enginePrefs.getString("app_mode_$engineKey", "include") ?: "include"
-            val tunnelOptions = TunnelOptions(
-                dnsServers = enginePrefs.getString("dns_$engineKey", "").orEmpty(),
-                mtu = enginePrefs.getString("mtu_$engineKey", "")?.toIntOrNull(),
-                includedApplications = if (appMode == "include") selectedApps else emptySet(),
-                excludedApplications = if (appMode == "exclude") selectedApps else emptySet()
-            )
-            activity?.connectWireGuard(importedConfig, protocolChoice, tunnelOptions) { result ->
-                result.onSuccess {
-                    connected = true
-                    connectionMessage = s.tunnelUp
-                }.onFailure { err ->
-                    connected = false
-                    connectionMessage = err.message?.takeIf { it.isNotBlank() } ?: s.connectionFailed
+            val mtuText = enginePrefs.getString("mtu_$engineKey", "").orEmpty()
+            val mtuValue = mtuText.toIntOrNull()
+            if (mtuText.isNotBlank() && (mtuValue == null || mtuValue !in 576..9000)) {
+                connectionMessage = if (language == "فارسی") "MTU باید بین 576 تا 9000 باشد." else "MTU must be between 576 and 9000."
+            } else {
+                connectionMessage = s.requestingPermission
+                val selectedApps = enginePrefs.getStringSet("apps_$engineKey", emptySet()).orEmpty()
+                val appMode = enginePrefs.getString("app_mode_$engineKey", "include") ?: "include"
+                val tunnelOptions = TunnelOptions(
+                    dnsServers = enginePrefs.getString("dns_$engineKey", "").orEmpty(),
+                    mtu = mtuValue,
+                    includedApplications = if (appMode == "include") selectedApps else emptySet(),
+                    excludedApplications = if (appMode == "exclude") selectedApps else emptySet()
+                )
+                activity?.connectWireGuard(importedConfig, protocolChoice, tunnelOptions) { result ->
+                    result.onSuccess {
+                        connected = true
+                        connectionMessage = s.tunnelUp
+                    }.onFailure { err ->
+                        connected = false
+                        connectionMessage = err.message?.takeIf { it.isNotBlank() } ?: s.connectionFailed
+                    }
                 }
             }
         }
