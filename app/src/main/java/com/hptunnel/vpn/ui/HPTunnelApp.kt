@@ -2130,7 +2130,6 @@ private fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
 
         }
-        }
 
         GlassCard {
             Text(s.themeColor, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
