@@ -1,7 +1,10 @@
 package com.hptunnel.vpn
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import com.hptunnel.vpn.ui.HPTunnelApp
+import com.hptunnel.vpn.v2ray.V2RayVpnService
 
 class MainActivity : ComponentActivity() {
     private lateinit var wireGuard: WireGuardController
@@ -26,10 +30,33 @@ class MainActivity : ComponentActivity() {
     private var pendingProtocol: TunnelProtocol = TunnelProtocol.AUTO
     private var pendingOptions: TunnelOptions = TunnelOptions()
     private var pendingCallback: ((Result<Unit>) -> Unit)? = null
+    private var pendingV2RayConfig: String? = null
+    private var pendingV2RayDns: String = "1.1.1.1"
+    private var pendingV2RayMtu: Int = 1400
+    private var pendingV2RayAppMode: String = "all"
+    private var pendingV2RayPackages: ArrayList<String> = arrayListOf()
+    private var pendingV2RayCallback: ((Result<Unit>) -> Unit)? = null
+    private var pendingV2RayDisconnect = false
+    private val v2RayStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != V2RayVpnService.ACTION_STATUS) return
+            val connected = intent.getBooleanExtra(V2RayVpnService.EXTRA_CONNECTED, false)
+            val error = intent.getStringExtra(V2RayVpnService.EXTRA_ERROR)
+            val callback = pendingV2RayCallback
+            pendingV2RayCallback = null
+            if (callback != null) {
+                if (error != null) callback(Result.failure(IllegalStateException(error)))
+                else callback(Result.success(Unit))
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wireGuard = WireGuardController(this)
+        val statusFilter = IntentFilter(V2RayVpnService.ACTION_STATUS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") registerReceiver(v2RayStatusReceiver, statusFilter)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFA9D7F5), onPrimary = Color(0xFF10253A),
@@ -59,6 +86,57 @@ class MainActivity : ComponentActivity() {
     }
 
     fun disconnectWireGuard(callback: (Result<Unit>) -> Unit) = wireGuard.disconnect(callback)
+
+    fun connectV2Ray(
+        config: String,
+        dns: String = "1.1.1.1",
+        mtu: Int = 1400,
+        appMode: String = "all",
+        packages: List<String> = emptyList(),
+        callback: (Result<Unit>) -> Unit
+    ) {
+        pendingV2RayConfig = config
+        pendingV2RayDns = dns
+        pendingV2RayMtu = mtu
+        pendingV2RayAppMode = appMode
+        pendingV2RayPackages = ArrayList(packages)
+        pendingV2RayCallback = callback
+        val permission = android.net.VpnService.prepare(this)
+        if (permission != null) {
+            @Suppress("DEPRECATION")
+            startActivityForResult(permission, XRAY_VPN_PERMISSION_REQUEST)
+        } else {
+            launchV2RayService()
+        }
+    }
+
+    private fun launchV2RayService() {
+        val config = pendingV2RayConfig ?: run {
+            pendingV2RayCallback?.invoke(Result.failure(IllegalStateException("V2Ray config is missing.")))
+            pendingV2RayCallback = null
+            return
+        }
+        val intent = Intent(this, V2RayVpnService::class.java).apply {
+            action = V2RayVpnService.ACTION_START
+            putExtra(V2RayVpnService.EXTRA_CONFIG, config)
+            putExtra(V2RayVpnService.EXTRA_DNS, pendingV2RayDns)
+            putExtra(V2RayVpnService.EXTRA_MTU, pendingV2RayMtu)
+            putExtra(V2RayVpnService.EXTRA_APP_MODE, pendingV2RayAppMode)
+            putStringArrayListExtra(V2RayVpnService.EXTRA_PACKAGES, pendingV2RayPackages)
+        }
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+    }
+
+    fun disconnectV2Ray(callback: (Result<Unit>) -> Unit) {
+        pendingV2RayCallback = callback
+        pendingV2RayDisconnect = true
+        startService(Intent(this, V2RayVpnService::class.java).setAction(V2RayVpnService.ACTION_STOP))
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(v2RayStatusReceiver) }
+        super.onDestroy()
+    }
     fun saveConfig(config: String) = secureConfigStore.save(config)
     fun loadConfig(): String? = secureConfigStore.load()
     fun clearConfig() = secureConfigStore.clear()
@@ -213,6 +291,14 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Deprecated by Android; retained for WireGuard VPN consent flow")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == XRAY_VPN_PERMISSION_REQUEST) {
+            if (resultCode == Activity.RESULT_OK) launchV2RayService()
+            else {
+                pendingV2RayCallback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
+                pendingV2RayCallback = null
+            }
+            return
+        }
         if (requestCode == VPN_PERMISSION_REQUEST) {
             val config = pendingConfig
             val callback = pendingCallback
@@ -224,5 +310,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object { private const val VPN_PERMISSION_REQUEST = 7401 }
+    companion object {
+        private const val VPN_PERMISSION_REQUEST = 7401
+        private const val XRAY_VPN_PERMISSION_REQUEST = 7402
+    }
 }
