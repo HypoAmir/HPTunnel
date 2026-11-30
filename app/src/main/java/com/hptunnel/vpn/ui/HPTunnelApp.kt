@@ -297,8 +297,7 @@ private data class Strings(
     val readFailed: String,
     val pasteInvalid: String,
     val waiting: String,
-    val notChecked: String,
-    val checkFailed: String,
+    val notChecked: String,    val checkFailed: String,
     val ms: String,
     val rounds: String,
     val noValidProbe: String,
@@ -597,8 +596,7 @@ fun HPTunnelApp() {
     var handshake by remember { mutableStateOf("—") }
     var publicIp by remember { mutableStateOf("") }
     var connectionMessage by remember { mutableStateOf("") }
-    var language by remember { mutableStateOf("English") }
-    val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
+    var language by remember { mutableStateOf("English") }    val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var glassStyle by remember {
         mutableStateOf(
@@ -897,8 +895,7 @@ fun HPTunnelApp() {
                                             connectionMessage = s.requestingPermission
                                             activity?.connectWireGuard(importedConfig, protocolChoice) { result ->
                                                 result.onSuccess {
-                                                    connected = true
-                                                    connectionMessage = s.tunnelUp
+                                                    connected = true                                                    connectionMessage = s.tunnelUp
                                                 }.onFailure { err ->
                                                     connected = false
                                                     val msg = err.message.orEmpty()
@@ -1197,8 +1194,7 @@ private fun HomeScreen(
     publicIp: String,
     onCheckIp: () -> Unit
 ) {
-    val boltFill by animateFloatAsState(
-        targetValue = if (connected) 1f else 0f,
+    val boltFill by animateFloatAsState(        targetValue = if (connected) 1f else 0f,
         animationSpec = tween(durationMillis = 290, easing = FastOutSlowInEasing),
         label = "bolt-fill"
     )
@@ -1497,8 +1493,7 @@ private fun ServersScreen(
                                 ) else Modifier
                             )
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
+                        Row(verticalAlignment = Alignment.CenterVertically) {                            Icon(
                                 if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                                 contentDescription = null,
                                 tint = if (isSelected) LocalPalette.current.accent else Muted,
@@ -1797,8 +1792,7 @@ private fun SettingsScreen(s: Strings, language: String, onLanguage: (String) ->
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center
-                        )
-                    }
+                        )                    }
                 }
             }
         }
@@ -2081,11 +2075,11 @@ private fun SoftButton(
 @Composable
 private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
     val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent)
-    val barShape = RoundedCornerShape(50) // fully pill / capsule
+    val barShape = RoundedCornerShape(24.dp) // floating rounded rectangle, not a full capsule
     Box(
         Modifier
-            .fillMaxWidth(0.84f) // narrower capsule reads as rounder / more circular
-            .heightIn(min = 60.dp)
+            .fillMaxWidth(0.92f)
+            .heightIn(min = 66.dp)
             .clip(barShape)
             .background(tokens.navBg)
             .border(1.5.dp, tokens.navBorder, barShape)
@@ -2097,14 +2091,13 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
                     .background(
                         Brush.verticalGradient(
                             listOf(Color(0x55FFFFFF), Color(0x15FFFFFF))
-                        )
-                    )
+                        )                    )
             )
         }
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 7.dp),
+                .padding(horizontal = 7.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -2144,13 +2137,13 @@ private fun NavItem(
     Column(
         Modifier
             .graphicsLayer { scaleX = navScale; scaleY = navScale }
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(15.dp))
             .background(capsuleColor)
             .clickable(
                 interactionSource = navInteraction,
                 indication = null
             ) { onClick() }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
@@ -2163,8 +2156,11 @@ private fun NavItem(
         Text(
             label,
             color = if (selected) LocalPalette.current.accentBright else SoftWhite.copy(alpha = 0.9f),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
