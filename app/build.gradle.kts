@@ -46,6 +46,8 @@ android {
             // Both upstream WireGuard and AmneziaWG package libwg-go.so.
             // Keep a single copy so the APK can be merged.
             pickFirsts += "**/libwg-go.so"
+            // The upstream and AmneziaWG tunnel artifacts also both ship libwg-quick.so.
+            pickFirsts += "**/libwg-quick.so"
         }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
