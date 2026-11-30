@@ -170,6 +170,10 @@ fun V2RayServersPanel(language: String) {
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text("V2Ray", color = V2Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Xray Engine", color = V2BlueLight, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(
                 Modifier.weight(1f)
