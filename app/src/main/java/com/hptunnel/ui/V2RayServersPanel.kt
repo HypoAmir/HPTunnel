@@ -230,7 +230,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(13.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentLight)
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
                 Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(6.dp))
