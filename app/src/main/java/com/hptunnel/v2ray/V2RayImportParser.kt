@@ -85,8 +85,10 @@ object V2RayImportParser {
         val uri = URI(link)
         val fragment = uri.rawFragment?.let(::decode).orEmpty()
         val parsedUri = if (scheme == "ss") parseShadowsocksUri(uri) else uri
-        val host = parsedUri.host ?: "Unknown server"
+        val host = parsedUri.host?.takeIf { it.isNotBlank() }
+            ?: error("The $scheme link has no valid server address.")
         val port = parsedUri.port.takeIf { it in 1..65535 }
+            ?: error("The $scheme link has no valid server port.")
         val name = fragment.ifBlank { "$scheme-" + (index + 1) }
         return V2RayProfile(stableId(link), name, scheme, host, port, link)
     }
@@ -96,8 +98,11 @@ object V2RayImportParser {
         val decoded = runCatching { decodeBase64(encoded) }
             .getOrElse { throw IllegalArgumentException("Invalid VMess base64 payload.") }
         val json = JSONObject(decoded)
-        val host = json.optString("add").ifBlank { "Unknown server" }
+        val host = json.optString("add").takeIf { it.isNotBlank() }
+            ?: error("VMess link has no server address.")
         val port = json.optString("port").toIntOrNull()?.takeIf { it in 1..65535 }
+            ?: error("VMess link has an invalid server port.")
+        require(json.optString("id").isNotBlank()) { "VMess link has no UUID." }
         val name = json.optString("ps").ifBlank { "vmess-" + (index + 1) }
         return V2RayProfile(stableId(link), name, "vmess", host, port, link)
     }
