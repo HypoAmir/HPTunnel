@@ -14,11 +14,6 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.2.1"
-    }
-
-    buildFeatures { compose = true }
-
-    defaultConfig {
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
@@ -30,6 +25,8 @@ android {
             }
         }
     }
+
+    buildFeatures { compose = true }
 
     externalNativeBuild {
         cmake {
