@@ -54,7 +54,9 @@ target_compile_definitions(hptunnel_openvpn PRIVATE
 add_core_dependencies(hptunnel_openvpn)
 
 find_library(ANDROID_LOG_LIBRARY log REQUIRED)
-target_link_libraries(hptunnel_openvpn PRIVATE ${ANDROID_LOG_LIBRARY})
+# OpenVPN 3 findcoredeps.cmake uses the plain signature for this target.
+# Keep this call plain as well; CMake forbids mixing signatures per target.
+target_link_libraries(hptunnel_openvpn ${ANDROID_LOG_LIBRARY})
 
 set_target_properties(hptunnel_openvpn PROPERTIES
     CXX_STANDARD 20
