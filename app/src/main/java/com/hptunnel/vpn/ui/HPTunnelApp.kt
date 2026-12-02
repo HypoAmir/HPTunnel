@@ -1875,13 +1875,13 @@ private fun ServersScreen(
     // The bottom navigation must always open the engine overview, regardless of the active tunnel engine.
     // Use remember (not rememberSaveable) so leaving the Servers tab resets its internal page on re-entry.
     var selectedEngine by remember { mutableStateOf("ALL") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var activeFilter by rememberSaveable { mutableStateOf("ALL") }
     BackHandler(enabled = selectedEngine != "ALL") {
         selectedEngine = "ALL"
         query = ""
         activeFilter = "ALL"
     }
-    var query by rememberSaveable { mutableStateOf("") }
-    var activeFilter by rememberSaveable { mutableStateOf("ALL") }
     var favorites by rememberSaveable {
         mutableStateOf(context.getSharedPreferences("hptunnel_server_ui", android.content.Context.MODE_PRIVATE)
             .getStringSet("favorites", emptySet()).orEmpty().toSet())
