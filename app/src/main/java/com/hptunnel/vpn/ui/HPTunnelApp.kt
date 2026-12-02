@@ -633,9 +633,9 @@ fun HPTunnelApp() {
             Triple(activity?.loadProfiles().orEmpty(), activity?.loadActiveOpenVpnProfile(), activity?.loadOpenVpnProfiles().orEmpty())
         }
         profiles = startupData.first
-        importedConfig = startupData.second
         openVpnProfiles = startupData.third
-        selectedOpenVpnId = openVpnProfiles.firstOrNull { it.config == importedConfig }?.id
+        importedConfig = startupData.second?.config ?: activity?.loadConfig().orEmpty()
+        selectedOpenVpnId = startupData.second?.id
         selected = startupData.second?.let { ServerConfig(it.id, it.name, "🔐", "OpenVPN profile", it.config) }
             ?: profiles.firstOrNull { it.config == importedConfig }?.let {
             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
