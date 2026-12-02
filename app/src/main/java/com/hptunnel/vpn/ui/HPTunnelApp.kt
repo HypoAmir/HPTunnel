@@ -1865,9 +1865,9 @@ private fun ServersScreen(
     data class EngineCard(val key: String, val title: String, val accent: Color, val count: Int, val subtitle: String)
     val context = LocalContext.current
     val isFa = language == "فارسی"
-    var selectedEngine by rememberSaveable { mutableStateOf(when (engineKey) {
-        "OPENVPN" -> "OPENVPN"; "AMNEZIAWG" -> "AMNEZIAWG"; "V2RAY" -> "XRAY"; else -> "ALL"
-    }) }
+    // The bottom navigation must always open the engine overview, regardless of the active tunnel engine.
+    // Use remember (not rememberSaveable) so leaving the Servers tab resets its internal page on re-entry.
+    var selectedEngine by remember { mutableStateOf("ALL") }
     var query by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf("ALL") }
     var favorites by rememberSaveable {
