@@ -2001,7 +2001,7 @@ private fun ServersScreen(
         }
 
         GlassCard(Modifier.fillMaxWidth()) {
-            Text(if (isFa) "برای مشاهده سرورها، یکی از چهار موتور بالا را انتخاب کن." else "Select one of the four engines above to view its server profiles.", color = Muted, fontSize = 12.sp)
+            Text(if (isFa) "برای مشاهده سرورها، یکی از سه کارت بالا را انتخاب کن." else "Select one of the three cards above to view server profiles.", color = Muted, fontSize = 12.sp)
         }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
