@@ -624,11 +624,16 @@ fun HPTunnelApp() {
     var connected by remember { mutableStateOf(false) }
     // Decrypting saved profiles touches Android Keystore and must never block the UI thread.
     var profiles by remember { mutableStateOf<List<StoredProfile>>(emptyList()) }
+    var openVpnProfiles by remember { mutableStateOf<List<OpenVpnProfile>>(emptyList()) }
+    var selectedOpenVpnId by remember { mutableStateOf<String?>(null) }
+    var showOpenVpnCredentials by remember { mutableStateOf(false) }
+    var openVpnUsername by remember { mutableStateOf("") }
+    var openVpnPassword by remember { mutableStateOf("") }
     var importedConfig by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<ServerConfig?>(null) }
     var protocolChoice by remember { mutableStateOf(TunnelProtocol.WIREGUARD) }
     val enginePrefs = remember { context.getSharedPreferences("hptunnel_engine_settings", android.content.Context.MODE_PRIVATE) }
-    var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "WIREGUARD")?.takeIf { it in setOf("WIREGUARD", "AMNEZIAWG", "V2RAY") } ?: "WIREGUARD") }
+    var settingsEngineKey by remember { mutableStateOf(enginePrefs.getString("settings_engine_key", "WIREGUARD")?.takeIf { it in setOf("WIREGUARD", "AMNEZIAWG", "OPENVPN", "V2RAY") } ?: "WIREGUARD") }
     var serverCategory by rememberSaveable { mutableStateOf(if (settingsEngineKey == "V2RAY") "v2ray" else "wireguard") }
     var selectedV2RayProfile by remember { mutableStateOf<V2RayProfile?>(null) }
     var activeConnectionEngine by remember { mutableStateOf("") }
@@ -651,12 +656,25 @@ fun HPTunnelApp() {
         }
         profiles = startupData.first
         importedConfig = startupData.second
-        selected = profiles.firstOrNull { it.config == importedConfig }?.let {
-            ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
+        val openVpnStartup = withContext(Dispatchers.IO) {
+            activity?.loadOpenVpnProfiles().orEmpty() to activity?.loadActiveOpenVpnProfile()
         }
-        protocolChoice = profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
-            ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.WIREGUARD) }
-            ?: TunnelProtocol.WIREGUARD
+        openVpnProfiles = openVpnStartup.first
+        selectedOpenVpnId = openVpnStartup.second?.id
+        if (openVpnStartup.second != null) {
+            val active = openVpnStartup.second!!
+            importedConfig = active.config
+            selected = ServerConfig(active.id, active.name, "🔐", "OpenVPN profile", active.config)
+            protocolChoice = TunnelProtocol.OPENVPN
+            settingsEngineKey = "OPENVPN"
+        } else {
+            selected = profiles.firstOrNull { it.config == importedConfig }?.let {
+                ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
+            }
+            protocolChoice = profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
+                ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.WIREGUARD) }
+                ?: TunnelProtocol.WIREGUARD
+        }
         selectedV2RayProfile = withContext(Dispatchers.IO) {
             val selectedV2RayId = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
                 .getString("selected_profile_id", "").orEmpty()
@@ -704,9 +722,34 @@ fun HPTunnelApp() {
 
     val s = stringsFor(language)
     val isRtl = language == "فارسی"
+    val connectOpenVpnNow: (String, String) -> Unit = { username, password ->
+        val mtuText = enginePrefs.getString("mtu_OPENVPN", "").orEmpty()
+        val mtuValue = mtuText.toIntOrNull()
+        if (mtuText.isNotBlank() && (mtuValue == null || mtuValue !in 576..9000)) {
+            connectionMessage = if (language == "فارسی") "MTU باید بین 576 تا 9000 باشد." else "MTU must be between 576 and 9000."
+        } else {
+            connectionMessage = s.requestingPermission
+            activity?.connectOpenVpn(
+                importedConfig, username, password,
+                dnsServers = enginePrefs.getString("dns_OPENVPN", "").orEmpty(),
+                mtu = mtuValue,
+                ipv6Enabled = enginePrefs.getBoolean("openvpn_ipv6", true),
+                redirectGateway = enginePrefs.getBoolean("openvpn_redirect_gateway", true),
+                blockOutsideDns = enginePrefs.getBoolean("openvpn_block_outside_dns", true)
+            ) { result ->
+                result.onSuccess { connected = true; activeConnectionEngine = "OPENVPN"; connectionMessage = s.tunnelUp }
+                result.onFailure { connected = false; connectionMessage = it.message ?: s.connectionFailed }
+            }
+        }
+    }
     val toggleConnection: () -> Unit = {
         if (connected) {
-            if (activeConnectionEngine == "V2RAY") {
+            if (activeConnectionEngine == "OPENVPN") {
+                activity?.disconnectOpenVpn { result ->
+                    result.onSuccess { connected = false; activeConnectionEngine = ""; connectionMessage = s.disconnected }
+                    result.onFailure { connectionMessage = it.message ?: s.disconnectFailed }
+                }
+            } else if (activeConnectionEngine == "V2RAY") {
                 activity?.disconnectV2Ray { result ->
                     result.onSuccess { connected = false; activeConnectionEngine = ""; connectionMessage = s.disconnected }
                     result.onFailure { connectionMessage = it.message ?: s.disconnectFailed }
@@ -717,6 +760,14 @@ fun HPTunnelApp() {
                     result.onFailure { connectionMessage = it.message ?: s.disconnectFailed }
                 }
             }
+        } else if (settingsEngineKey == "OPENVPN" || protocolChoice == TunnelProtocol.OPENVPN) {
+            val profile = openVpnProfiles.firstOrNull { it.id == selectedOpenVpnId }
+            if (profile == null || importedConfig.isBlank()) {
+                connectionMessage = if (language == "فارسی") "ابتدا یک پروفایل OpenVPN انتخاب کن." else "Select an OpenVPN profile first."
+                tab = Tab.SERVERS
+            } else if (Regex("(?im)^\\s*auth-user-pass\\s*$").containsMatchIn(importedConfig)) {
+                showOpenVpnCredentials = true
+            } else connectOpenVpnNow("", "")
         } else if (settingsEngineKey == "V2RAY") {
             val profile = selectedV2RayProfile
             if (profile == null) {
