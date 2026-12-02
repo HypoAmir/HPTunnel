@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
     private var pendingOpenVpnIpv6: Boolean = true
     private var pendingOpenVpnRedirect: Boolean = true
     private var pendingOpenVpnBlockDns: Boolean = true
+    private var pendingOpenVpnAppMode: String = "all"
+    private var pendingOpenVpnPackages: ArrayList<String> = arrayListOf()
     private var pendingOpenVpnCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingOpenVpnDisconnect = false
     private val v2RayStatsReceiver = object : BroadcastReceiver() {
@@ -207,6 +209,8 @@ class MainActivity : ComponentActivity() {
         ipv6Enabled: Boolean = true,
         redirectGateway: Boolean = true,
         blockOutsideDns: Boolean = true,
+        appMode: String = "all",
+        packages: List<String> = emptyList(),
         callback: (Result<Unit>) -> Unit
     ) {
         pendingOpenVpnConfig = config
@@ -217,6 +221,8 @@ class MainActivity : ComponentActivity() {
         pendingOpenVpnIpv6 = ipv6Enabled
         pendingOpenVpnRedirect = redirectGateway
         pendingOpenVpnBlockDns = blockOutsideDns
+        pendingOpenVpnAppMode = appMode
+        pendingOpenVpnPackages = ArrayList(packages)
         pendingOpenVpnCallback = callback
         pendingOpenVpnDisconnect = false
         val permission = android.net.VpnService.prepare(this)
@@ -242,6 +248,8 @@ class MainActivity : ComponentActivity() {
                             putExtra(OpenVpnVpnService.EXTRA_IPV6, pendingOpenVpnIpv6)
                             putExtra(OpenVpnVpnService.EXTRA_REDIRECT, pendingOpenVpnRedirect)
                             putExtra(OpenVpnVpnService.EXTRA_BLOCK_DNS, pendingOpenVpnBlockDns)
+                            putExtra(OpenVpnVpnService.EXTRA_APP_MODE, pendingOpenVpnAppMode)
+                            putStringArrayListExtra(OpenVpnVpnService.EXTRA_PACKAGES, pendingOpenVpnPackages)
                         }
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
                     }
