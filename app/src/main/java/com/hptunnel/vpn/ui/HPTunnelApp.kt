@@ -997,7 +997,13 @@ fun HPTunnelApp() {
                                     protocol = protocolChoice,
                                     onProtocolChange = { choice ->
                                         protocolChoice = choice
-                                        selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
+                                        if (choice != TunnelProtocol.OPENVPN && selectedOpenVpnId != null) {
+                                            selectedOpenVpnId = null
+                                            activity?.setActiveOpenVpnProfile(null)
+                                            selected = null
+                                            importedConfig = ""
+                                        }
+                                        if (selectedOpenVpnId == null) selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
                                         profiles = activity?.loadProfiles().orEmpty()
                                     },
                                     message = connectionMessage,
@@ -1191,7 +1197,13 @@ fun HPTunnelApp() {
                                     protocolChoice = protocolChoice,
                                     onProtocolChange = {
                                         protocolChoice = it
-                                        selected?.id?.let { id -> activity?.setProfileProtocol(id, it) }
+                                        if (it != TunnelProtocol.OPENVPN && selectedOpenVpnId != null) {
+                                            selectedOpenVpnId = null
+                                            activity?.setActiveOpenVpnProfile(null)
+                                            selected = null
+                                            importedConfig = ""
+                                        }
+                                        if (selectedOpenVpnId == null) selected?.id?.let { id -> activity?.setProfileProtocol(id, it) }
                                         profiles = activity?.loadProfiles().orEmpty()
                                     },
                                     enginePrefs = enginePrefs,
