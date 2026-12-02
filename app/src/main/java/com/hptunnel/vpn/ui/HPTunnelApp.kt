@@ -1869,18 +1869,14 @@ private fun ServersScreen(
     onSelectOpenVpn: (OpenVpnProfile) -> Unit = {}, onDeleteOpenVpn: (String) -> Unit = {},
     onImportOpenVpn: () -> Unit = {}, onImportWireGuard: () -> Unit = {}
 ) {
-    data class EngineCard(val key: String, val title: String, val accent: Color, val count: Int, val subtitle: String)
+    data class EngineCard(val key: String, val title: String, val accent: Color, val count: Int, val subtitle: String, val subscriptionCount: Int = 0)
     val context = LocalContext.current
     val isFa = language == "فارسی"
     // The bottom navigation must always open the engine overview, regardless of the active tunnel engine.
     // Use remember (not rememberSaveable) so leaving the Servers tab resets its internal page on re-entry.
     var selectedEngine by remember { mutableStateOf("ALL") }
-    var query by rememberSaveable { mutableStateOf("") }
-    var activeFilter by rememberSaveable { mutableStateOf("ALL") }
     BackHandler(enabled = selectedEngine != "ALL") {
         selectedEngine = "ALL"
-        query = ""
-        activeFilter = "ALL"
     }
     var favorites by rememberSaveable {
         mutableStateOf(context.getSharedPreferences("hptunnel_server_ui", android.content.Context.MODE_PRIVATE)
@@ -1890,11 +1886,13 @@ private fun ServersScreen(
     val awgProfiles = profiles.filter { it.protocolOverride == "AMNEZIAWG" }
     val combinedWgProfiles = profiles.filter { it.protocolOverride != "OPENVPN" }
     val v2RayLogo = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.ic_engine_v2ray_logo)?.asImageBitmap() }
-    val xrayCount = remember(context) { runCatching { V2RayProfileStore(context).loadProfiles().count { it.sourceUrl.isNullOrBlank() } }.getOrDefault(0) }
+    val xrayStore = remember(context) { V2RayProfileStore(context) }
+    val xrayServerCount = remember(context) { runCatching { xrayStore.loadProfiles().size }.getOrDefault(0) }
+    val xraySubscriptionCount = remember(context) { runCatching { xrayStore.loadSubscriptions().size }.getOrDefault(0) }
     val engineCards = listOf(
         EngineCard("WIREGUARD", "WireGuard + AmneziaWG", Color(0xFF398DFF), combinedWgProfiles.size, if (isFa) "WireGuard و نسخه ضد فیلتر Amnezia" else "Standard and obfuscated WireGuard"),
         EngineCard("OPENVPN", "OpenVPN", Color(0xFFFF922E), openVpnProfiles.size, if (isFa) "اتصال منعطف و قابل‌اعتماد" else "Flexible & reliable VPN"),
-        EngineCard("XRAY", "V2Ray", Color(0xFF13D6B0), xrayCount, if (isFa) "پروکسی پیشرفته و سریع" else "Advanced proxy engine")
+        EngineCard("XRAY", "V2Ray", Color(0xFF13D6B0), xrayServerCount, if (isFa) "پروکسی پیشرفته و سریع" else "Advanced proxy engine", xraySubscriptionCount)
     )
     fun toggleFavorite(key: String) {
         favorites = if (key in favorites) favorites - key else favorites + key
@@ -1936,30 +1934,6 @@ private fun ServersScreen(
                 }
             }
 
-            OutlinedTextField(
-            value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(if (isFa) "جست‌وجوی سرور..." else "Search servers...", color = Muted) },
-            leadingIcon = { Text("⌕", color = Muted, fontSize = 25.sp) }, singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = SoftWhite, unfocusedTextColor = SoftWhite,
-                focusedBorderColor = Color(0xFF3B8DFF), unfocusedBorderColor = Color(0x334D75B5),
-                cursorColor = Color(0xFF58B8FF), focusedContainerColor = Color(0x9915233A),
-                unfocusedContainerColor = Color(0x7715233A)
-            )
-        )
-
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xFF151F39)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            listOf("ALL" to if (isFa) "همه" else "All", "SERVERS" to if (isFa) "سرورها" else "Servers", "FAVORITES" to if (isFa) "علاقه‌مندی‌ها" else "Favorites").forEach { (key, label) ->
-                val active = activeFilter == key
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(26.dp))
-                    .background(if (active) Brush.horizontalGradient(listOf(Color(0xFF176BFF), Color(0xFF21A7FF))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
-                    .clickable { activeFilter = key }.padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
-                    Text(label, color = if (active) Color.White else Color(0xFFAAB9DD), fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-                }
-            }
-        }
-
         engineCards.forEach { card ->
             val selected = page == card.key
             val localizedTitle = if (isFa) when (card.key) {
@@ -1977,11 +1951,11 @@ private fun ServersScreen(
                     Box(Modifier.size(68.dp).clip(CircleShape).background(Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f)))).border(1.dp, card.accent.copy(alpha = .7f), CircleShape), contentAlignment = Alignment.Center) {
                         when (card.key) {
                             "WIREGUARD" -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Image(painter = painterResource(R.drawable.ic_engine_wireguard), contentDescription = "WireGuard", modifier = Modifier.size(29.dp), contentScale = ContentScale.Fit)
-                                Image(painter = painterResource(R.drawable.ic_engine_amneziawg), contentDescription = "AmneziaWG", modifier = Modifier.size(29.dp), contentScale = ContentScale.Fit)
+                                Image(painter = painterResource(R.drawable.ic_engine_wireguard), contentDescription = "WireGuard", modifier = Modifier.size(29.dp).clip(CircleShape), contentScale = ContentScale.Fit)
+                                Image(painter = painterResource(R.drawable.ic_engine_amneziawg), contentDescription = "AmneziaWG", modifier = Modifier.size(29.dp).clip(CircleShape), contentScale = ContentScale.Fit)
                             }
-                            "XRAY" -> if (v2RayLogo != null) Image(bitmap = v2RayLogo, contentDescription = "V2Ray", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
-                                else Image(painter = painterResource(R.drawable.ic_engine_v2ray), contentDescription = "V2Ray", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
+                            "XRAY" -> if (v2RayLogo != null) Image(bitmap = v2RayLogo, contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)
+                                else Image(painter = painterResource(R.drawable.ic_engine_v2ray), contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)
                             else -> Image(painter = painterResource(R.drawable.ic_engine_openvpn), contentDescription = "OpenVPN", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
                         }
                     }
@@ -1992,7 +1966,13 @@ private fun ServersScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Storage, null, tint = card.accent, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(card.count.toString() + if (isFa) " سرور" else " servers", color = card.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                    if (card.key == "XRAY") {
+                        if (isFa) "${card.count} سرور  •  ${card.subscriptionCount} اشتراک"
+                        else "${card.count} servers  •  ${card.subscriptionCount} subscriptions"
+                    } else card.count.toString() + if (isFa) " سرور" else " servers",
+                    color = card.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
+                )
                         }
                     }
                     Text(if (selected) "⌄" else "›", color = Color.White, fontSize = 27.sp)
@@ -2005,7 +1985,7 @@ private fun ServersScreen(
         }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { selectedEngine = "ALL"; query = ""; activeFilter = "ALL" }) {
+                TextButton(onClick = { selectedEngine = "ALL" }) {
                     Text(if (isFa) "‹ بازگشت" else "‹ Back", color = LocalPalette.current.accent, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.weight(1f))
@@ -2025,10 +2005,8 @@ private fun ServersScreen(
         } else {
             val accent = if (page == "WIREGUARD") Color(0xFF398DFF) else Color(0xFFFF922E)
             val wgRows = combinedWgProfiles
-            val visibleWg = wgRows.filter { it.name.contains(query, true) || it.endpoint.contains(query, true) }
-                .filter { activeFilter != "FAVORITES" || ("WG:" + it.id) in favorites }
-            val visibleOpenVpn = openVpnProfiles.filter { it.name.contains(query, true) || it.config.contains(query, true) }
-                .filter { activeFilter != "FAVORITES" || ("OVPN:" + it.id) in favorites }
+            val visibleWg = wgRows
+            val visibleOpenVpn = openVpnProfiles
 
             Text(if (isFa) when (page) {
                 "WIREGUARD" -> "سرورهای WireGuard و AmneziaWG"; else -> "سرورهای OpenVPN"
