@@ -134,7 +134,7 @@ private val ThemePresets = listOf(
     AppPalette("lime", Color(0xFFBEF264), Color(0xFFD9F99D), Color(0xFF84CC16))
 )
 
-private val LocalPalette = staticCompositionLocalOf { ThemePresets.first() }
+internal val LocalPalette = staticCompositionLocalOf { ThemePresets.first() }
 
 enum class GlassStyle { MATTE, GLASSY }
 
