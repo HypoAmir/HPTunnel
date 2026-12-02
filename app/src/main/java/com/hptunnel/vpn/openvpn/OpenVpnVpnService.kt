@@ -1,0 +1,114 @@
+package com.hptunnel.vpn.openvpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.IpPrefix
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import com.hptunnel.vpn.MainActivity
+import java.net.InetAddress
+
+class OpenVpnVpnService : VpnService() {
+    private var builder: Builder? = null
+    private var tun: ParcelFileDescriptor? = null
+    @Volatile private var nativeHandle = 0L
+    external fun nativeStart(profile: String, username: String, password: String): Long
+    external fun nativeStop(handle: Long)
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> { if (nativeHandle != 0L) nativeStop(nativeHandle) else stopTunnel() }
+            ACTION_START -> {
+                startForeground(7433, notification("Starting OpenVPN…"))
+                val profile = intent.getStringExtra(EXTRA_PROFILE).orEmpty()
+                Thread {
+                    val result = runCatching { nativeStart(profile, "", "") }
+                    result.onSuccess { handle ->
+                        nativeHandle = handle
+                        if (handle == 0L) { sendStatus(false, "OpenVPN could not initialize the profile."); stopTunnel() }
+                    }.onFailure { sendStatus(false, it.message ?: "OpenVPN failed."); stopTunnel() }
+                }.start()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    fun nativeTunBuilderNew(): Boolean { builder = Builder().setSession("HPTunnel OpenVPN"); return true }
+    fun nativeTunAddAddress(ip: String, prefix: Int, ipv6: Boolean): Boolean = runCatching {
+        builder?.addAddress(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null
+    }.getOrDefault(false)
+    fun nativeTunRerouteGateway(v4: Boolean, v6: Boolean): Boolean = runCatching {
+        val b = builder ?: return false
+        if (v4) b.addRoute("0.0.0.0", 0)
+        if (v6) b.addRoute("::", 0)
+        true
+    }.getOrDefault(false)
+    fun nativeTunAddRoute(ip: String, prefix: Int, metric: Int, ipv6: Boolean): Boolean = runCatching {
+        builder?.addRoute(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null
+    }.getOrDefault(false)
+    fun nativeTunExcludeRoute(ip: String, prefix: Int, metric: Int, ipv6: Boolean): Boolean = runCatching {
+        val b = builder ?: return false
+        if (Build.VERSION.SDK_INT >= 33) b.excludeRoute(IpPrefix(InetAddress.getByName(ip), prefix))
+        true
+    }.getOrDefault(false)
+    fun nativeTunAddDns(ip: String): Boolean = runCatching { builder?.addDnsServer(ip) != null }.getOrDefault(false)
+    fun nativeTunSetMtu(mtu: Int): Boolean = runCatching { builder?.setMtu(mtu.coerceIn(576, 9000)) != null }.getOrDefault(false)
+    fun nativeTunSetSessionName(name: String): Boolean = runCatching { builder?.setSession(name.take(128)) != null }.getOrDefault(false)
+    fun nativeTunEstablish(): Int {
+        val pfd = builder?.establish() ?: return -1
+        builder = null
+        tun = pfd
+        return pfd.detachFd().also { tun = null }
+    }
+    fun nativeTunTeardown() { builder = null; runCatching { tun?.close() }; tun = null }
+    fun nativeProtectSocket(fd: Int): Boolean = fd >= 0 && protect(fd)
+
+    fun onNativeEvent(name: String, info: String, error: Boolean, fatal: Boolean) {
+        when (name.uppercase()) {
+            "CONNECTED" -> { updateNotification("OpenVPN connected"); sendStatus(true, null) }
+            "DISCONNECTED", "EXITING", "FATAL" -> {
+                nativeHandle = 0L
+                sendStatus(false, info.ifBlank { if (error) "OpenVPN connection failed." else null })
+                if (fatal || name.equals("EXITING", true)) stopTunnel()
+            }
+        }
+    }
+    fun onNativeLog(message: String) {
+        sendBroadcast(Intent(ACTION_LOG).setPackage(packageName).putExtra(EXTRA_LOG, message.take(4000)))
+    }
+    private fun stopTunnel() {
+        nativeHandle = 0L; builder = null; runCatching { tun?.close() }; tun = null
+        stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+    }
+    override fun onRevoke() { if (nativeHandle != 0L) nativeStop(nativeHandle); stopTunnel(); super.onRevoke() }
+    override fun onDestroy() { if (nativeHandle != 0L) nativeStop(nativeHandle); stopTunnel(); super.onDestroy() }
+    private fun sendStatus(connected: Boolean, error: String?) {
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_CONNECTED, connected).putExtra(EXTRA_ERROR, error))
+    }
+    private fun notification(message: String): Notification {
+        val channel = "hptunnel_openvpn"
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(channel, "OpenVPN connection", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(this, channel).setSmallIcon(com.hptunnel.vpn.R.drawable.ic_hptunnel_mark)
+            .setContentTitle("HPTunnel").setContentText(message).setContentIntent(open).setOngoing(true).build()
+    }
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java).notify(7433, notification(message))
+    }
+    companion object {
+        const val ACTION_START = "com.hptunnel.vpn.openvpn.START"
+        const val ACTION_STOP = "com.hptunnel.vpn.openvpn.STOP"
+        const val ACTION_STATUS = "com.hptunnel.vpn.openvpn.STATUS"
+        const val ACTION_LOG = "com.hptunnel.vpn.openvpn.LOG"
+        const val EXTRA_PROFILE = "profile"
+        const val EXTRA_CONNECTED = "connected"
+        const val EXTRA_ERROR = "error"
+        const val EXTRA_LOG = "log"
+    }
+}
