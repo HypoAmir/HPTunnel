@@ -1330,6 +1330,9 @@ fun HPTunnelApp() {
                                         }
                                         importedConfig = config
                                         protocolChoice = TunnelProtocol.WIREGUARD
+                                        settingsEngineKey = "WIREGUARD"
+                                        serverCategory = "wireguard"
+                                        enginePrefs.edit().putString("settings_engine_key", "WIREGUARD").apply()
                                         connectionMessage = s.importSuccess
                                         tab = Tab.SERVERS
                                     }
