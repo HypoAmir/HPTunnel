@@ -1887,8 +1887,8 @@ private fun ServersScreen(
     val combinedWgProfiles = profiles.filter { it.protocolOverride != "OPENVPN" }
     val v2RayLogo = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.ic_engine_v2ray_logo)?.asImageBitmap() }
     val xrayStore = remember(context) { V2RayProfileStore(context) }
-    val xrayServerCount = remember(context) { runCatching { xrayStore.loadProfiles().size }.getOrDefault(0) }
-    val xraySubscriptionCount = remember(context) { runCatching { xrayStore.loadSubscriptions().size }.getOrDefault(0) }
+    val xrayServerCount = runCatching { xrayStore.loadProfiles().size }.getOrDefault(0)
+    val xraySubscriptionCount = runCatching { xrayStore.loadSubscriptions().size }.getOrDefault(0)
     val engineCards = listOf(
         EngineCard("WIREGUARD", "WireGuard + AmneziaWG", Color(0xFF398DFF), combinedWgProfiles.size, if (isFa) "WireGuard و نسخه ضد فیلتر Amnezia" else "Standard and obfuscated WireGuard"),
         EngineCard("OPENVPN", "OpenVPN", Color(0xFFFF922E), openVpnProfiles.size, if (isFa) "اتصال منعطف و قابل‌اعتماد" else "Flexible & reliable VPN"),
