@@ -2027,7 +2027,6 @@ private fun ServersScreen(
                 }
             }
         }
-        }
         if (pingMessage.isNotBlank()) Text(pingMessage, color = Muted, fontSize = 11.sp)
         if (profiles.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
