@@ -1891,7 +1891,6 @@ private fun ServersScreen(
                 }
             }
 
-        if (selectedEngine == "ALL") {
             OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(if (isFa) "جست‌وجوی سرور..." else "Search servers...", color = Muted) },
@@ -1905,7 +1904,6 @@ private fun ServersScreen(
             )
         )
 
-        if (selectedEngine == "ALL") {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xFF151F39)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("ALL" to if (isFa) "همه" else "All", "SERVERS" to if (isFa) "سرورها" else "Servers", "FAVORITES" to if (isFa) "علاقه‌مندی‌ها" else "Favorites").forEach { (key, label) ->
                 val active = activeFilter == key
@@ -1917,7 +1915,6 @@ private fun ServersScreen(
             }
         }
 
-        if (selectedEngine == "ALL") {
         engineCards.forEach { card ->
             val selected = selectedEngine == card.key
             val localizedTitle = if (isFa) when (card.key) {
@@ -1950,10 +1947,9 @@ private fun ServersScreen(
             }
         }
 
-        if (selectedEngine == "ALL") {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(if (isFa) "برای مشاهده سرورها، یکی از چهار موتور بالا را انتخاب کن." else "Select one of the four engines above to view its server profiles.", color = Muted, fontSize = 12.sp)
-            }
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text(if (isFa) "برای مشاهده سرورها، یکی از چهار موتور بالا را انتخاب کن." else "Select one of the four engines above to view its server profiles.", color = Muted, fontSize = 12.sp)
+        }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { selectedEngine = "ALL"; query = ""; activeFilter = "ALL" }) {
