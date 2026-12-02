@@ -14,9 +14,29 @@ android {
         targetSdk = 35
         versionCode = 3
         versionName = "0.2.1"
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++20")
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH")
+                System.getenv("OPENVPN3_ANDROID_DEPS")?.takeIf { it.isNotBlank() }?.let {
+                    arguments += listOf(
+                    "-DCMAKE_PREFIX_PATH=$it",
+                    "-DASIO_INCLUDE_DIR=$it/include"
+                )
+                }
+            }
+        }
     }
 
     buildFeatures { compose = true }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
 
     buildTypes {
         release {
