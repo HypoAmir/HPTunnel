@@ -1845,6 +1845,56 @@ private fun HomeScreen(
     }
 }
 
+@Composable
+private fun EngineBrandLogo(engine: String) {
+    Canvas(Modifier.size(43.dp)) {
+        val stroke = 3.2.dp.toPx()
+        val white = Color.White
+        val w = size.width
+        val h = size.height
+        when (engine) {
+            "WIREGUARD" -> {
+                val p = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * .12f, h * .22f)
+                    lineTo(w * .30f, h * .78f)
+                    lineTo(w * .49f, h * .38f)
+                    lineTo(w * .68f, h * .78f)
+                    lineTo(w * .88f, h * .22f)
+                }
+                drawPath(p, white, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            "AMNEZIAWG" -> {
+                val shield = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(w * .5f, h * .08f)
+                    lineTo(w * .86f, h * .22f)
+                    lineTo(w * .81f, h * .60f)
+                    quadraticTo(w * .72f, h * .82f, w * .5f, h * .93f)
+                    quadraticTo(w * .28f, h * .82f, w * .19f, h * .60f)
+                    lineTo(w * .14f, h * .22f)
+                    close()
+                }
+                drawPath(shield, white, style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawLine(white, Offset(w * .34f, h * .61f), Offset(w * .5f, h * .31f), stroke, cap = StrokeCap.Round)
+                drawLine(white, Offset(w * .5f, h * .31f), Offset(w * .66f, h * .61f), stroke, cap = StrokeCap.Round)
+                drawLine(white, Offset(w * .40f, h * .52f), Offset(w * .60f, h * .52f), stroke, cap = StrokeCap.Round)
+            }
+            "OPENVPN" -> {
+                drawCircle(white, radius = w * .22f, center = Offset(w * .5f, h * .34f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
+                drawRoundRect(white, topLeft = Offset(w * .28f, h * .48f), size = androidx.compose.ui.geometry.Size(w * .44f, h * .40f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * .08f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke))
+                drawCircle(white, radius = w * .045f, center = Offset(w * .5f, h * .62f))
+                drawLine(white, Offset(w * .5f, h * .66f), Offset(w * .5f, h * .77f), stroke, cap = StrokeCap.Round)
+            }
+            else -> {
+                drawLine(white, Offset(w * .18f, h * .20f), Offset(w * .50f, h * .80f), stroke, cap = StrokeCap.Round)
+                drawLine(white, Offset(w * .50f, h * .80f), Offset(w * .82f, h * .20f), stroke, cap = StrokeCap.Round)
+                drawCircle(white, radius = w * .10f, center = Offset(w * .18f, h * .20f))
+                drawCircle(white, radius = w * .10f, center = Offset(w * .82f, h * .20f))
+                drawCircle(white, radius = w * .10f, center = Offset(w * .50f, h * .80f))
+            }
+        }
+    }
+}
+
 // ─── Servers ───────────────────────────────────────────────────────────────
 @Composable
 private fun ServersScreen(
@@ -1881,7 +1931,7 @@ private fun ServersScreen(
         EngineCard("WIREGUARD", "WireGuard", Color(0xFF168BFF), wgProfiles.size, if (isFa) "عملکرد بالا و امن" else "High performance & secure"),
         EngineCard("AMNEZIAWG", "AmneziaWG", Color(0xFF9B4DFF), awgProfiles.size, if (isFa) "نسل جدید و ضد فیلتر WireGuard" else "Obfuscated WireGuard engine"),
         EngineCard("OPENVPN", "OpenVPN", Color(0xFFFF922E), openVpnProfiles.size, if (isFa) "اتصال منعطف و قابل‌اعتماد" else "Flexible & reliable VPN"),
-        EngineCard("XRAY", "Xray", Color(0xFF13D6B0), xrayCount, if (isFa) "پروکسی پیشرفته و سریع" else "Advanced proxy engine")
+        EngineCard("XRAY", "V2Ray", Color(0xFF13D6B0), xrayCount, if (isFa) "پروکسی پیشرفته و سریع" else "Advanced proxy engine")
     )
     fun toggleFavorite(key: String) {
         favorites = if (key in favorites) favorites - key else favorites + key
@@ -1951,7 +2001,7 @@ private fun ServersScreen(
             val selected = page == card.key
             val localizedTitle = if (isFa) when (card.key) {
                 "WIREGUARD" -> "سرورهای WireGuard"; "AMNEZIAWG" -> "سرورهای AmneziaWG"
-                "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای Xray"
+                "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای V2Ray"
             } else card.title + " servers"
             Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(25.dp))
                 .background(Brush.linearGradient(listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
@@ -1962,7 +2012,7 @@ private fun ServersScreen(
                 }
                 Row(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(68.dp).clip(CircleShape).background(Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f)))).border(1.dp, card.accent.copy(alpha = .7f), CircleShape), contentAlignment = Alignment.Center) {
-                        Text(when (card.key) { "WIREGUARD" -> "W"; "AMNEZIAWG" -> "A"; "OPENVPN" -> "O"; else -> "X" }, color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
+                        EngineBrandLogo(card.key)
                     }
                     Spacer(Modifier.width(15.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1993,7 +2043,7 @@ private fun ServersScreen(
                         "WIREGUARD" -> "WireGuard"
                         "AMNEZIAWG" -> "AmneziaWG"
                         "OPENVPN" -> "OpenVPN"
-                        else -> "Xray"
+                        else -> "V2Ray"
                     },
                     color = SoftWhite, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
                 )
