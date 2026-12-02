@@ -1880,17 +1880,19 @@ private fun ServersScreen(
             return@Column
         }
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(if (isFa) "سرورها" else "Servers", color = SoftWhite, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (isFa) "موتور اتصال و پروفایل موردنظرت را انتخاب کن" else "Choose an engine and select a server profile", color = Muted, fontSize = 12.sp)
+        if (selectedEngine == "ALL") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (isFa) "سرورها" else "Servers", color = SoftWhite, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (isFa) "موتور اتصال و پروفایل موردنظرت را انتخاب کن" else "Choose an engine and select a server profile", color = Muted, fontSize = 12.sp)
+                }
+                TextButton(onClick = { showSubscriptions = true }) {
+                    Text(if (isFa) "اشتراک‌ها" else "Subscriptions", color = Color(0xFF13D6B0), fontWeight = FontWeight.Bold)
+                }
             }
-            TextButton(onClick = { showSubscriptions = true }) {
-                Text(if (isFa) "اشتراک‌ها" else "Subscriptions", color = Color(0xFF13D6B0), fontWeight = FontWeight.Bold)
-            }
-        }
 
-        OutlinedTextField(
+        if (selectedEngine == "ALL") {
+            OutlinedTextField(
             value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(if (isFa) "جست‌وجوی سرور..." else "Search servers...", color = Muted) },
             leadingIcon = { Text("⌕", color = Muted, fontSize = 25.sp) }, singleLine = true,
@@ -1903,6 +1905,7 @@ private fun ServersScreen(
             )
         )
 
+        if (selectedEngine == "ALL") {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xFF151F39)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("ALL" to if (isFa) "همه" else "All", "SERVERS" to if (isFa) "سرورها" else "Servers", "FAVORITES" to if (isFa) "علاقه‌مندی‌ها" else "Favorites").forEach { (key, label) ->
                 val active = activeFilter == key
@@ -1914,6 +1917,7 @@ private fun ServersScreen(
             }
         }
 
+        if (selectedEngine == "ALL") {
         engineCards.forEach { card ->
             val selected = selectedEngine == card.key
             val localizedTitle = if (isFa) when (card.key) {
@@ -1923,7 +1927,7 @@ private fun ServersScreen(
             Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(25.dp))
                 .background(Brush.linearGradient(listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
                 .border(if (selected) 1.8.dp else 1.dp, card.accent.copy(alpha = if (selected) .9f else .38f), RoundedCornerShape(25.dp))
-                .clickable { chooseEngine(if (selected) "ALL" else card.key) }) {
+                .clickable { chooseEngine(card.key) }) {
                 Canvas(Modifier.matchParentSize()) {
                     for (i in 0..5) drawCircle(card.accent.copy(alpha = .04f + i * .008f), radius = size.height * (.28f + i * .12f), center = Offset(size.width * .9f, size.height * .5f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
                 }
@@ -1950,14 +1954,25 @@ private fun ServersScreen(
             GlassCard(Modifier.fillMaxWidth()) {
                 Text(if (isFa) "برای مشاهده سرورها، یکی از چهار موتور بالا را انتخاب کن." else "Select one of the four engines above to view its server profiles.", color = Muted, fontSize = 12.sp)
             }
-        } else if (selectedEngine == "XRAY") {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(if (isFa) "پروفایل‌های Xray و اشتراک‌ها در بخش جداگانه مدیریت می‌شوند." else "Xray profiles and subscriptions are managed in their separate area.", color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Spacer(Modifier.height(8.dp))
-                SoftButton(onClick = { showSubscriptions = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isFa) "مدیریت پروفایل‌ها و اشتراک‌های Xray" else "Manage Xray profiles & subscriptions", fontWeight = FontWeight.Bold)
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { selectedEngine = "ALL"; query = ""; activeFilter = "ALL" }) {
+                    Text(if (isFa) "‹ بازگشت" else "‹ Back", color = LocalPalette.current.accent, fontWeight = FontWeight.Bold)
                 }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    when (selectedEngine) {
+                        "WIREGUARD" -> "WireGuard"
+                        "AMNEZIAWG" -> "AmneziaWG"
+                        "OPENVPN" -> "OpenVPN"
+                        else -> "Xray"
+                    },
+                    color = SoftWhite, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
+                )
             }
+        }
+        if (selectedEngine == "XRAY") {
+            V2RayServersPanel(language, onProfileSelected = onV2RayProfileSelected)
         } else {
             val accent = when (selectedEngine) { "WIREGUARD" -> Color(0xFF168BFF); "AMNEZIAWG" -> Color(0xFF9B4DFF); else -> Color(0xFFFF922E) }
             val wgRows = if (selectedEngine == "WIREGUARD") wgProfiles else awgProfiles
@@ -2015,6 +2030,7 @@ private fun ServersScreen(
                     }
                 }
             }
+        }
         }
         if (pingMessage.isNotBlank()) Text(pingMessage, color = Muted, fontSize = 11.sp)
         if (profiles.isNotEmpty()) {
