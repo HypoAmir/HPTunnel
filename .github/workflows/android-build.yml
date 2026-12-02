@@ -60,6 +60,24 @@ jobs:
           echo "OPENVPN3_LZ4_INCLUDE_DIR=$(dirname "$LZ4_HEADER")" >> "$GITHUB_ENV"
           echo "OPENVPN3_LZ4_LIBRARY=$LZ4_LIBRARY" >> "$GITHUB_ENV"
 
+          # OpenVPN's FindPkgConfig shim delegates OpenSSL discovery to CMake.
+          # Export exact target-triplet paths so CMake never picks host libraries.
+          OPENSSL_HEADER="$(find "$DEPS_PREFIX" -type f -path '*/include/openssl/ssl.h' ! -path '*/debug/*' -print -quit)"
+          OPENSSL_CRYPTO="$(find "$DEPS_PREFIX" -type f -name libcrypto.a ! -path '*/debug/*' -print -quit)"
+          OPENSSL_SSL="$(find "$DEPS_PREFIX" -type f -name libssl.a ! -path '*/debug/*' -print -quit)"
+          if [ -z "$OPENSSL_HEADER" ] || [ -z "$OPENSSL_CRYPTO" ] || [ -z "$OPENSSL_SSL" ]; then
+            echo "Android OpenSSL files missing from vcpkg triplet: $DEPS_PREFIX"
+            find "$DEPS_PREFIX" \( -iname 'ssl.h' -o -iname 'libcrypto*' -o -iname 'libssl*' \) -print || true
+            exit 1
+          fi
+          OPENSSL_INCLUDE_DIR="$(dirname "$(dirname "$OPENSSL_HEADER")")"
+          echo "OPENVPN3_OPENSSL_INCLUDE_DIR=$OPENSSL_INCLUDE_DIR" >> "$GITHUB_ENV"
+          echo "OPENVPN3_OPENSSL_CRYPTO_LIBRARY=$OPENSSL_CRYPTO" >> "$GITHUB_ENV"
+          echo "OPENVPN3_OPENSSL_SSL_LIBRARY=$OPENSSL_SSL" >> "$GITHUB_ENV"
+          echo "Discovered OpenSSL include: $OPENSSL_INCLUDE_DIR"
+          echo "Discovered OpenSSL crypto: $OPENSSL_CRYPTO"
+          echo "Discovered OpenSSL ssl: $OPENSSL_SSL"
+
           PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/debug/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
           echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
           echo "Discovered LZ4 header: $LZ4_HEADER"
