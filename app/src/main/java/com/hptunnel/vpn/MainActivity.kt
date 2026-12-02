@@ -101,6 +101,7 @@ class MainActivity : ComponentActivity() {
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installCrashRecorder()
         wireGuard = WireGuardController(this)
         val statusFilter = IntentFilter(V2RayVpnService.ACTION_STATUS)
         val openVpnFilter = IntentFilter(OpenVpnVpnService.ACTION_STATUS)
@@ -113,13 +114,65 @@ class MainActivity : ComponentActivity() {
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS))
             registerReceiver(openVpnStatusReceiver, openVpnFilter)
         }
+        val savedCrashReport = getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
+            .getString(CRASH_REPORT_KEY, null)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFA9D7F5), onPrimary = Color(0xFF10253A),
                 background = Color(0xFF0A111D), surface = Color(0xFF172638),
                 onSurface = Color(0xFFEAF4FF)
-            )) { HPTunnelApp() }
+            )) {
+                HPTunnelApp()
+                if (!savedCrashReport.isNullOrBlank()) {
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = {},
+                        title = { androidx.compose.material3.Text("گزارش خطای برنامه") },
+                        text = { androidx.compose.material3.Text("در اجرای قبلی برنامه خطایی رخ داده. گزارش آن را برای بررسی ارسال کن.") },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "HPTunnel crash report")
+                                    putExtra(Intent.EXTRA_TEXT, savedCrashReport)
+                                }
+                                startActivity(Intent.createChooser(shareIntent, "ارسال گزارش خطا"))
+                                getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE).edit().remove(CRASH_REPORT_KEY).apply()
+                            }) { androidx.compose.material3.Text("ارسال گزارش") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE).edit().remove(CRASH_REPORT_KEY).apply()
+                            }) { androidx.compose.material3.Text("فعلاً نه") }
+                        }
+                    )
+                }
+            }
         }
+    }
+
+    private fun installCrashRecorder() {
+        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try {
+                val report = buildString {
+                    appendLine("HPTunnel crash report")
+                    appendLine("Time: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()))
+                    appendLine("Android: " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")")
+                    appendLine("Device: " + Build.MANUFACTURER + " " + Build.MODEL)
+                    appendLine("Thread: " + thread.name)
+                    appendLine()
+                    appendLine(android.util.Log.getStackTraceString(throwable))
+                }
+                getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE).edit().putString(CRASH_REPORT_KEY, report).commit()
+            } catch (_: Throwable) {
+            }
+            previousHandler?.uncaughtException(thread, throwable)
+        }
+    }
+
+    companion object {
+        private const val CRASH_PREFS = "hptunnel_crash_reports"
+        private const val CRASH_REPORT_KEY = "latest_crash_report"
     }
 
     fun connectWireGuard(
