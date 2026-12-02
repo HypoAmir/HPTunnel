@@ -144,7 +144,7 @@ class MainActivity : ComponentActivity() {
                         dismissButton = {
                             androidx.compose.material3.TextButton(onClick = {
                                 getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE).edit().remove(CRASH_REPORT_KEY).apply()
-                                crashReportToShare = null
+                                crashReportToShare.value = null
                             }) { androidx.compose.material3.Text("فعلاً نه") }
                         }
                     )
