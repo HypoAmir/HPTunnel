@@ -24,6 +24,8 @@ class OpenVpnVpnService : VpnService() {
     private var ipv6Enabled: Boolean = true
     private var redirectGateway: Boolean = true
     private var blockOutsideDns: Boolean = true
+    private var appMode: String = "all"
+    private var routedPackages: ArrayList<String> = arrayListOf()
     external fun nativeStart(profile: String, username: String, password: String): Long
     external fun nativeStop(handle: Long)
 
@@ -39,6 +41,8 @@ class OpenVpnVpnService : VpnService() {
                 ipv6Enabled = intent.getBooleanExtra(EXTRA_IPV6, true)
                 redirectGateway = intent.getBooleanExtra(EXTRA_REDIRECT, true)
                 blockOutsideDns = intent.getBooleanExtra(EXTRA_BLOCK_DNS, true)
+                appMode = intent.getStringExtra(EXTRA_APP_MODE).orEmpty().ifBlank { "all" }
+                routedPackages = intent.getStringArrayListExtra(EXTRA_PACKAGES) ?: arrayListOf()
                 Thread {
                     val username = intent.getStringExtra(EXTRA_USERNAME).orEmpty()
                     val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
@@ -56,6 +60,14 @@ class OpenVpnVpnService : VpnService() {
 
     fun nativeTunBuilderNew(): Boolean {
         val b = Builder().setSession("HPTunnel OpenVPN")
+        try {
+            when (appMode) {
+                "include" -> routedPackages.forEach(b::addAllowedApplication)
+                "exclude" -> routedPackages.forEach(b::addDisallowedApplication)
+            }
+        } catch (error: android.content.pm.PackageManager.NameNotFoundException) {
+            return false
+        }
         if (customDns.isNotEmpty()) customDns.forEach { address ->
             if (!address.contains(':') || ipv6Enabled) {
                 b.addDnsServer(address)
@@ -160,6 +172,8 @@ class OpenVpnVpnService : VpnService() {
         const val EXTRA_IPV6 = "ipv6"
         const val EXTRA_REDIRECT = "redirect"
         const val EXTRA_BLOCK_DNS = "block_dns"
+        const val EXTRA_APP_MODE = "app_mode"
+        const val EXTRA_PACKAGES = "packages"
         const val EXTRA_CONNECTED = "connected"
         const val EXTRA_ERROR = "error"
         const val EXTRA_LOG = "log"
