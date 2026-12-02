@@ -1103,17 +1103,22 @@ fun HPTunnelApp() {
                                     engineKey = settingsEngineKey,
                                     onEngineChange = { key ->
                                         settingsEngineKey = key
-                                        serverCategory = when (key) { "V2RAY" -> "xray"; "OPENVPN" -> "openvpn"; else -> "wireguard" }
-                                        if (key == "OPENVPN") protocolChoice = TunnelProtocol.OPENVPN
+                                        serverCategory = when (key) {
+                                            "V2RAY" -> "xray"
+                                            "OPENVPN" -> "openvpn"
+                                            else -> "wireguard"
+                                        }
+                                        if (key != "V2RAY") {
+                                            protocolChoice = runCatching { TunnelProtocol.valueOf(key) }
+                                                .getOrDefault(protocolChoice)
+                                        }
                                         enginePrefs.edit().putString("settings_engine_key", key).apply()
-                                        tab = Tab.SERVERS
                                     },
                                     onProtocolChange = { protocol ->
                                         protocolChoice = protocol
                                         settingsEngineKey = protocol.name
                                         serverCategory = if (protocol == TunnelProtocol.OPENVPN) "openvpn" else "wireguard"
                                         enginePrefs.edit().putString("settings_engine_key", protocol.name).apply()
-                                        tab = Tab.SERVERS
                                     },
                                     message = connectionMessage,
                                     download = downloadMbps,
@@ -1248,6 +1253,9 @@ fun HPTunnelApp() {
                                             selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
                                             importedConfig = profile.config
                                             protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.WIREGUARD)
+                                            settingsEngineKey = protocolChoice.name
+                                            serverCategory = "wireguard"
+                                            enginePrefs.edit().putString("settings_engine_key", protocolChoice.name).apply()
                                         }
                                     },
                                     onSelect = { profile ->
