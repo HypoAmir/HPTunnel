@@ -51,7 +51,7 @@ jobs:
           # Discover the actual triplet files instead of guessing whether the
           # vcpkg port exports a CMake config package or a particular layout.
           LZ4_HEADER="$(find "$DEPS_PREFIX" -type f -name lz4.h ! -path '*/debug/*' -print -quit)"
-          LZ4_LIBRARY="$(find "$DEPS_PREFIX" -type f \\( -name liblz4.a -o -name liblz4.so \\) ! -path '*/debug/*' -print -quit)"
+          LZ4_LIBRARY="$(find "$DEPS_PREFIX" -type f \( -name liblz4.a -o -name liblz4.so \) ! -path '*/debug/*' -print -quit)"
           if [ -z "$LZ4_HEADER" ] || [ -z "$LZ4_LIBRARY" ]; then
             echo "Android LZ4 files missing from vcpkg triplet: $DEPS_PREFIX"
             find "$DEPS_PREFIX" -iname '*lz4*' -print || true
