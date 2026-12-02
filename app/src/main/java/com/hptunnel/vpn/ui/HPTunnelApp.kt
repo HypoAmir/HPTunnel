@@ -1891,7 +1891,6 @@ private fun ServersScreen(
                 }
             }
         }
-    }
 
         Spacer(Modifier.height(20.dp))
         Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورهای OpenVPN" else "OPENVPN SERVERS", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
