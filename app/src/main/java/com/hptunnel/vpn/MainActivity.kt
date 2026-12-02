@@ -117,14 +117,14 @@ class MainActivity : ComponentActivity() {
         val savedCrashReport = getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
             .getString(CRASH_REPORT_KEY, null)
         setContent {
-            var crashReportToShare by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(savedCrashReport) }
+            val crashReportToShare = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(savedCrashReport) }
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFA9D7F5), onPrimary = Color(0xFF10253A),
                 background = Color(0xFF0A111D), surface = Color(0xFF172638),
                 onSurface = Color(0xFFEAF4FF)
             )) {
                 HPTunnelApp()
-                if (!crashReportToShare.isNullOrBlank()) {
+                if (!crashReportToShare.value.isNullOrBlank()) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = {},
                         title = { androidx.compose.material3.Text("گزارش خطای برنامه") },
@@ -134,11 +134,11 @@ class MainActivity : ComponentActivity() {
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_SUBJECT, "HPTunnel crash report")
-                                    putExtra(Intent.EXTRA_TEXT, crashReportToShare)
+                                    putExtra(Intent.EXTRA_TEXT, crashReportToShare.value)
                                 }
                                 startActivity(Intent.createChooser(shareIntent, "ارسال گزارش خطا"))
                                 getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE).edit().remove(CRASH_REPORT_KEY).apply()
-                                crashReportToShare = null
+                                crashReportToShare.value = null
                             }) { androidx.compose.material3.Text("ارسال گزارش") }
                         },
                         dismissButton = {
@@ -176,6 +176,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val CRASH_PREFS = "hptunnel_crash_reports"
         private const val CRASH_REPORT_KEY = "latest_crash_report"
+        private const val VPN_PERMISSION_REQUEST = 7401
+        private const val XRAY_VPN_PERMISSION_REQUEST = 7402
     }
 
     fun connectWireGuard(
@@ -555,8 +557,4 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object {
-        private const val VPN_PERMISSION_REQUEST = 7401
-        private const val XRAY_VPN_PERMISSION_REQUEST = 7402
-    }
 }
