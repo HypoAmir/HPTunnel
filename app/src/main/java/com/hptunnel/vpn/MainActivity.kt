@@ -16,6 +16,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import java.net.URL
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
@@ -312,6 +314,37 @@ class MainActivity : ComponentActivity() {
             withContext(Dispatchers.Main) { callback(result) }
         }
     }
+    fun pingAllOpenVpnProfiles(profiles: List<OpenVpnProfile>, callback: (Result<Map<String, Long?>>) -> Unit) {
+        CoroutineScope(Dispatchers.IO).launch {
+            val result = runCatching {
+                val values = linkedMapOf<String, Long?>()
+                profiles.forEach { profile ->
+                    val remotes = Regex("(?im)^\\s*remote\\s+(\\S+)(?:\\s+(\\d+))?(?:\\s+(tcp(?:-client)?|udp))?").findAll(profile.config).toList()
+                    val defaultProto = Regex("(?im)^\\s*proto\\s+(tcp(?:-client)?|udp)\\s*$").find(profile.config)?.groupValues?.getOrNull(1)?.lowercase() ?: "udp"
+                    val attempts = remotes.mapNotNull { match ->
+                        val host = match.groupValues[1].trim('[', ']')
+                        val port = match.groupValues[2].toIntOrNull() ?: 1194
+                        val proto = match.groupValues[3].ifBlank { defaultProto }.lowercase()
+                        runCatching {
+                            val address = InetAddress.getByName(host)
+                            val started = System.nanoTime()
+                            val reachable = if (proto.startsWith("tcp")) {
+                                Socket().use { socket ->
+                                    socket.connect(InetSocketAddress(address, port), 2500)
+                                    true
+                                }
+                            } else address.isReachable(1800)
+                            if (reachable) ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L) else null
+                        }.getOrNull()
+                    }
+                    values[profile.id] = attempts.filterNotNull().minOrNull()
+                }
+                values
+            }
+            withContext(Dispatchers.Main) { callback(result) }
+        }
+    }
+
     fun readTunnelStats(callback: (Result<TunnelStats>) -> Unit) = wireGuard.readStats(callback)
     fun readV2RayStats(callback: (Result<TunnelStats>) -> Unit) {
         val prefs = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
