@@ -1838,7 +1838,6 @@ private fun ServersScreen(
     }) }
     var query by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf("ALL") }
-    var showSubscriptions by rememberSaveable { mutableStateOf(false) }
     var favorites by rememberSaveable {
         mutableStateOf(context.getSharedPreferences("hptunnel_server_ui", android.content.Context.MODE_PRIVATE)
             .getStringSet("favorites", emptySet()).orEmpty().toSet())
@@ -1864,30 +1863,14 @@ private fun ServersScreen(
             "OPENVPN" -> onServerCategoryChange("openvpn")
             "XRAY" -> onServerCategoryChange("xray")
         }
-        showSubscriptions = false
     }
 
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        if (showSubscriptions) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { showSubscriptions = false; selectedEngine = "ALL" }) {
-                    Text(if (isFa) "بازگشت به سرورها" else "Back to servers", color = LocalPalette.current.accent)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(if (isFa) "اشتراک‌های V2Ray" else "V2Ray subscriptions", color = SoftWhite, fontWeight = FontWeight.Bold)
-            }
-            V2RayServersPanel(language, onProfileSelected = onV2RayProfileSelected)
-            return@Column
-        }
-
         if (selectedEngine == "ALL") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(if (isFa) "سرورها" else "Servers", color = SoftWhite, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
                     Text(if (isFa) "موتور اتصال و پروفایل موردنظرت را انتخاب کن" else "Choose an engine and select a server profile", color = Muted, fontSize = 12.sp)
-                }
-                TextButton(onClick = { showSubscriptions = true }) {
-                    Text(if (isFa) "اشتراک‌ها" else "Subscriptions", color = Color(0xFF13D6B0), fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -1984,9 +1967,6 @@ private fun ServersScreen(
             }, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
             if (selectedEngine == "OPENVPN") {
-                SoftButton(onClick = onImportOpenVpn, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isFa) "افزودن پروفایل OpenVPN (.ovpn)" else "Add OpenVPN profile (.ovpn)", fontWeight = FontWeight.Bold)
-                }
                 if (visibleOpenVpn.isEmpty()) GlassCard(Modifier.fillMaxWidth()) {
                     Text(if (isFa) "هنوز پروفایل OpenVPN اضافه نشده." else "No OpenVPN profiles yet.", color = Muted, fontSize = 12.sp)
                 } else visibleOpenVpn.forEach { profile ->
