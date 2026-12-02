@@ -15,6 +15,7 @@ import java.net.InetAddress
 
 class OpenVpnVpnService : VpnService() {
     init { System.loadLibrary("hptunnel_openvpn") }
+    init { System.loadLibrary("hptunnel_openvpn") }
     private var builder: Builder? = null
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var nativeHandle = 0L
@@ -28,7 +29,9 @@ class OpenVpnVpnService : VpnService() {
                 startForeground(7433, notification("Starting OpenVPN…"))
                 val profile = intent.getStringExtra(EXTRA_PROFILE).orEmpty()
                 Thread {
-                    val result = runCatching { nativeStart(profile, "", "") }
+                    val username = intent.getStringExtra(EXTRA_USERNAME).orEmpty()
+                    val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
+                    val result = runCatching { nativeStart(profile, username, password) }
                     result.onSuccess { handle ->
                         nativeHandle = handle
                         if (handle == 0L) { sendStatus(false, "OpenVPN could not initialize the profile."); stopTunnel() }
@@ -111,6 +114,10 @@ class OpenVpnVpnService : VpnService() {
         const val ACTION_STATUS = "com.hptunnel.vpn.openvpn.STATUS"
         const val ACTION_LOG = "com.hptunnel.vpn.openvpn.LOG"
         const val EXTRA_PROFILE = "profile"
+        const val EXTRA_USERNAME = "username"
+        const val EXTRA_PASSWORD = "password"
+        const val EXTRA_USERNAME = "username"
+        const val EXTRA_PASSWORD = "password"
         const val EXTRA_CONNECTED = "connected"
         const val EXTRA_ERROR = "error"
         const val EXTRA_LOG = "log"

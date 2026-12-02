@@ -41,6 +41,8 @@ class MainActivity : ComponentActivity() {
     private var pendingV2RayCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingV2RayDisconnect = false
     private var pendingOpenVpnConfig: String? = null
+    private var pendingOpenVpnUsername: String = ""
+    private var pendingOpenVpnPassword: String = ""
     private var pendingOpenVpnCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingOpenVpnDisconnect = false
     private val v2RayStatsReceiver = object : BroadcastReceiver() {
@@ -191,11 +193,17 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    fun connectOpenVpn(config: String, callback: (Result<Unit>) -> Unit) {
-        pendingOpenVpnConfig = config; pendingOpenVpnCallback = callback; pendingOpenVpnDisconnect = false
+    fun connectOpenVpn(config: String, username: String = "", password: String = "", callback: (Result<Unit>) -> Unit) {
+        pendingOpenVpnConfig = config
+        pendingOpenVpnUsername = username
+        pendingOpenVpnPassword = password
+        pendingOpenVpnCallback = callback
+        pendingOpenVpnDisconnect = false
         val permission = android.net.VpnService.prepare(this)
-        if (permission != null) { @Suppress("DEPRECATION"); startActivityForResult(permission, 7403) }
-        else launchOpenVpnService()
+        if (permission != null) {
+            @Suppress("DEPRECATION")
+            startActivityForResult(permission, 7403)
+        } else launchOpenVpnService()
     }
     private fun launchOpenVpnService() {
         val config = pendingOpenVpnConfig
@@ -207,6 +215,8 @@ class MainActivity : ComponentActivity() {
                         val intent = Intent(this, OpenVpnVpnService::class.java).apply {
                             action = OpenVpnVpnService.ACTION_START
                             putExtra(OpenVpnVpnService.EXTRA_PROFILE, config)
+                            putExtra(OpenVpnVpnService.EXTRA_USERNAME, pendingOpenVpnUsername)
+                            putExtra(OpenVpnVpnService.EXTRA_PASSWORD, pendingOpenVpnPassword)
                         }
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
                     }

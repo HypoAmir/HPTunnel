@@ -655,6 +655,9 @@ fun HPTunnelApp() {
     var handshake by remember { mutableStateOf("—") }
     var publicIp by remember { mutableStateOf("") }
     var connectionMessage by remember { mutableStateOf("") }
+    var showOpenVpnCredentials by remember { mutableStateOf(false) }
+    var openVpnUsername by remember { mutableStateOf("") }
+    var openVpnPassword by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("English") }
     val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
     var designMode by remember { mutableStateOf(themePrefs.getString("design_mode", "original") == "minimal") }
@@ -695,19 +698,26 @@ fun HPTunnelApp() {
     }
     val toggleConnection: () -> Unit = {
         if (connected) {
-            activity?.disconnectWireGuard { result ->
-                result.onSuccess {
-                    connected = false
-                    connectionMessage = s.disconnected
-                }.onFailure {
-                    connectionMessage = it.message ?: s.disconnectFailed
+            if (protocolChoice == TunnelProtocol.OPENVPN) {
+                activity?.disconnectOpenVpn { result ->
+                    result.onSuccess { connected = false; connectionMessage = s.disconnected }
+                        .onFailure { connectionMessage = it.message ?: s.disconnectFailed }
                 }
+            } else activity?.disconnectWireGuard { result ->
+                result.onSuccess { connected = false; connectionMessage = s.disconnected }
+                    .onFailure { connectionMessage = it.message ?: s.disconnectFailed }
             }
         } else if (protocolChoice == TunnelProtocol.OPENVPN) {
-            connectionMessage = if (selectedOpenVpnId == null || importedConfig.isBlank()) {
-                if (language == "فارسی") "ابتدا یک پروفایل .ovpn از بخش Import اضافه و انتخاب کن." else "Import and select an .ovpn profile first."
+            if (selectedOpenVpnId == null || importedConfig.isBlank()) {
+                connectionMessage = if (language == "فارسی") "ابتدا یک پروفایل .ovpn از بخش Import اضافه و انتخاب کن." else "Import and select an .ovpn profile first."
+            } else if (Regex("(?im)^\\s*auth-user-pass\\s*$").containsMatchIn(importedConfig)) {
+                showOpenVpnCredentials = true
             } else {
-                if (language == "فارسی") "موتور OpenVPN در حال آماده‌سازی است؛ پس از تأیید بیلد هسته، اتصال فعال می‌شود." else "OpenVPN engine is being prepared. Connection will be enabled after the core build is verified."
+                connectionMessage = s.requestingPermission
+                activity?.connectOpenVpn(importedConfig) { result ->
+                    result.onSuccess { connected = true; connectionMessage = s.tunnelUp }
+                        .onFailure { connected = false; connectionMessage = it.message ?: s.connectionFailed }
+                }
             }
         } else if (importedConfig.isBlank()) {
             connectionMessage = s.needConfig
