@@ -14,6 +14,7 @@ import com.hptunnel.vpn.MainActivity
 import java.net.InetAddress
 
 class OpenVpnVpnService : VpnService() {
+    init { System.loadLibrary("hptunnel_openvpn") }
     private var builder: Builder? = null
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var nativeHandle = 0L
@@ -57,6 +58,8 @@ class OpenVpnVpnService : VpnService() {
         true
     }.getOrDefault(false)
     fun nativeTunAddDns(ip: String): Boolean = runCatching { builder?.addDnsServer(ip) != null }.getOrDefault(false)
+    fun nativeTunAddSearchDomain(domain: String): Boolean = runCatching { builder?.addSearchDomain(domain) != null }.getOrDefault(false)
+    fun nativeTunAllowFamily(family: Int): Boolean = runCatching { builder?.allowFamily(family) != null }.getOrDefault(false)
     fun nativeTunSetMtu(mtu: Int): Boolean = runCatching { builder?.setMtu(mtu.coerceIn(576, 9000)) != null }.getOrDefault(false)
     fun nativeTunSetSessionName(name: String): Boolean = runCatching { builder?.setSession(name.take(128)) != null }.getOrDefault(false)
     fun nativeTunEstablish(): Int {

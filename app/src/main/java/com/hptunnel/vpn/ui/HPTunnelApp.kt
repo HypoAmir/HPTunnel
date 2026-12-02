@@ -1963,7 +1963,7 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }?.substringBeforeLast('.', missingDelimiterValue = "")?.takeIf { it.isNotBlank() }
                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
-                require(text.contains("client", ignoreCase = true) && Regex("(?im)^\\\\s*remote\\\\s+\\\\S+").containsMatchIn(text)) { "Invalid .ovpn profile: client and remote directives are required." }
+                require(text.contains("client", ignoreCase = true) && Regex("(?im)^\\s*remote\\s+\\S+").containsMatchIn(text)) { "Invalid .ovpn profile: client and remote directives are required." }
                 name to text
             }.onSuccess { (name, config) -> onOpenVpnConfig(config, name) }
                 .onFailure { Toast.makeText(context, it.message ?: s.readFailed, Toast.LENGTH_LONG).show() }
