@@ -1856,144 +1856,208 @@ private fun ServersScreen(
     onSelect: (StoredProfile) -> Unit,
     onDelete: (String) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
-        Text(s.yourServers, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Text(s.profilesEncrypted, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(14.dp))
+    val context = LocalContext.current
+    val isFa = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val xrayProfiles = remember(context) {
+        runCatching { com.hptunnel.vpn.v2ray.V2RayProfileStore(context).loadProfiles() }.getOrDefault(emptyList())
+    }
+    var selectedEngine by rememberSaveable { mutableStateOf("ALL") }
+    var activeFilter by rememberSaveable { mutableStateOf("ALL") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var favorites by rememberSaveable {
+        mutableStateOf(context.getSharedPreferences("hptunnel_server_ui", android.content.Context.MODE_PRIVATE)
+            .getStringSet("favorites", emptySet()).orEmpty().toSet())
+    }
+    val wgProfiles = profiles.filter { !it.protocolOverride.contains("AMNEZIA", true) }
+    val awgProfiles = profiles.filter { it.protocolOverride.contains("AMNEZIA", true) }
+    val allCount = profiles.size + openVpnProfiles.size + xrayProfiles.size
+    val engineCards = listOf(
+        Triple("WIREGUARD", "WireGuard", Color(0xFF168BFF)) to Triple(wgProfiles.size, "High performance & secure", "عملکرد بالا و امن"),
+        Triple("AMNEZIA", "AmneziaWG", Color(0xFF9B4DFF)) to Triple(awgProfiles.size, "Next-gen WireGuard fork", "نسل جدید و ضد فیلتر WireGuard"),
+        Triple("OPENVPN", "OpenVPN", Color(0xFFFF922E)) to Triple(openVpnProfiles.size, "Flexible & reliable VPN", "اتصال منعطف و قابل‌اعتماد"),
+        Triple("XRAY", "Xray", Color(0xFF13D6B0)) to Triple(xrayProfiles.size, "Advanced proxy solution", "راهکار پیشرفته پراکسی")
+    )
+    val visibleWg = wgProfiles.filter { it.name.contains(query, true) || it.endpoint.contains(query, true) }
+        .filter { activeFilter != "FAVORITES" || "WG:${it.id}" in favorites }
+    val visibleAwg = awgProfiles.filter { it.name.contains(query, true) || it.endpoint.contains(query, true) }
+        .filter { activeFilter != "FAVORITES" || "WG:${it.id}" in favorites }
+    val visibleOpenVpn = openVpnProfiles.filter { it.name.contains(query, true) }
+        .filter { activeFilter != "FAVORITES" || "OVPN:${it.id}" in favorites }
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onRunPingAll, enabled = profiles.isNotEmpty() && !pingRunning) {
-                if (pingRunning) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = LocalPalette.current.accent)
-                else Icon(Icons.Default.Speed, contentDescription = s.pingAll, tint = LocalPalette.current.accent, modifier = Modifier.size(20.dp))
+    fun toggleFavorite(key: String) {
+        favorites = if (key in favorites) favorites - key else favorites + key
+        context.getSharedPreferences("hptunnel_server_ui", android.content.Context.MODE_PRIVATE)
+            .edit().putStringSet("favorites", favorites).apply()
+    }
+
+    Column(Modifier.fillMaxWidth().padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("HPTunnel", color = SoftWhite, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (isFa) "اتصال امن • سریع • آزاد" else "Secure • Fast • Free", color = Muted, fontSize = 12.sp)
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF172744)).border(1.dp, Color(0xFF5579C8).copy(alpha=.35f), CircleShape).clickable { activeFilter = "ALL"; query = "" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Speed, null, tint = Color(0xFF9FCBFF), modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(44.dp).clip(CircleShape).background(Color(0xFF172744)).border(1.dp, Color(0xFF5579C8).copy(alpha=.35f), CircleShape).clickable { onRunPingAll() }, contentAlignment = Alignment.Center) {
+                if (pingRunning) CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF58B8FF), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Storage, null, tint = Color(0xFF9FCBFF), modifier = Modifier.size(21.dp))
             }
         }
-        if (pingMessage.isNotBlank()) {
-            Text(pingMessage, color = Muted, fontSize = 11.sp, lineHeight = 14.sp)
-        }
 
-        Spacer(Modifier.height(16.dp))
-
-        if (profiles.isEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(s.noProfiles, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(s.noProfilesHint, color = Muted, fontSize = 12.sp, lineHeight = 16.sp)
-            }
-        } else {
-            Text(
-                "${s.savedProfiles}  •  ${profiles.size}",
-                color = LocalPalette.current.accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold
+        OutlinedTextField(
+            value = query, onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(if (isFa) "جست‌وجوی سرور..." else "Search servers...", color = Muted) },
+            leadingIcon = { Text("⌕", color = Muted, fontSize = 25.sp) },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = SoftWhite, unfocusedTextColor = SoftWhite,
+                focusedBorderColor = Color(0xFF3B8DFF), unfocusedBorderColor = Color(0x334D75B5),
+                cursorColor = Color(0xFF58B8FF), focusedContainerColor = Color(0x9915233A),
+                unfocusedContainerColor = Color(0x7715233A)
             )
-            Spacer(Modifier.height(10.dp))
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
+        )
+
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Color(0xFF151F39)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("ALL" to if (isFa) "همه" else "All", "SERVERS" to if (isFa) "سرورها" else "Servers", "FAVORITES" to if (isFa) "علاقه‌مندی‌ها" else "Favorites").forEach { (key, label) ->
+                val active = activeFilter == key
+                Box(Modifier.weight(1f).clip(RoundedCornerShape(26.dp)).background(if (active) Brush.horizontalGradient(listOf(Color(0xFF176BFF), Color(0xFF21A7FF))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))).clickable { activeFilter = key }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active) Color.White else Color(0xFFAAB9DD), fontSize = 12.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+                }
+            }
+        }
+
+        if (pingMessage.isNotBlank()) Text(pingMessage, color = Muted, fontSize = 11.sp)
+
+        engineCards.forEach { (meta, details) ->
+            val (key, title, accent) = meta
+            val (count, subtitleEn, subtitleFa) = details
+            val selected = selectedEngine == key
+            val subtitle = if (isFa) subtitleFa else subtitleEn
+            val iconLabel = when (key) { "WIREGUARD" -> "W"; "AMNEZIA" -> "A"; "OPENVPN" -> "O"; else -> "X" }
+            Box(
+                Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(27.dp))
+                    .background(Brush.linearGradient(listOf(accent.copy(alpha=.24f), Color(0xFF111C35).copy(alpha=.97f), accent.copy(alpha=.12f))))
+                    .border(if (selected) 1.8.dp else 1.dp, accent.copy(alpha=if (selected) .9f else .38f), RoundedCornerShape(27.dp))
+                    .clickable { selectedEngine = if (selected) "ALL" else key }
             ) {
-                profiles.forEach { profile ->
-                    val isSelected = selectedId == profile.id
-                    val ping = profile.latencyMs
-                    val pingColor = when {
-                        ping == null -> Muted
-                        ping < 100 -> Color(0xFF7DFFB3)
-                        ping <= 200 -> Color(0xFFFFD666)
-                        else -> Color(0xFFFF8B8B)
+                Canvas(Modifier.matchParentSize()) {
+                    val stroke = 1.3.dp.toPx()
+                    for (i in 0..5) {
+                        drawCircle(accent.copy(alpha=.035f + i*.008f), radius=size.height*(.28f+i*.12f), center=Offset(size.width*.88f,size.height*.52f), style=Stroke(stroke))
                     }
-                    GlassCard(
-                        Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (isSelected) Modifier.border(
-                                    1.5.dp,
-                                    LocalPalette.current.accent.copy(alpha = 0.45f),
-                                    RoundedCornerShape(22.dp)
-                                ) else Modifier
-                            )
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {                            Icon(
-                                if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                contentDescription = null,
-                                tint = if (isSelected) LocalPalette.current.accent else Muted,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(
-                                Modifier
-                                    .weight(1f)
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null
-                                    ) { onSelect(profile) }
-                            ) {
-                                Text(
-                                    profile.name,
-                                    color = SoftWhite,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    profile.endpoint,
-                                    color = Muted,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        if (isSelected) s.selected else s.tapToSelect,
-                                        color = LocalPalette.current.accent,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(Modifier.width(10.dp))
-                                    Text(
-                                        if (ping != null) "${s.pingLabel}: ${ping} ${s.ms}" else "${s.pingLabel}: —",
-                                        color = pingColor,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold
-                                    )
-                                }
-                            }
-                            TextButton(onClick = { onDelete(profile.id) }) {
-                                Text(s.delete, color = Danger, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                            }
+                }
+                Row(Modifier.fillMaxSize().padding(horizontal=19.dp, vertical=15.dp), verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.size(76.dp).clip(CircleShape).background(Brush.radialGradient(listOf(accent.copy(alpha=.85f), accent.copy(alpha=.22f)))).border(1.dp, accent.copy(alpha=.7f), CircleShape), contentAlignment=Alignment.Center) {
+                        Text(iconLabel, color = Color.White, fontSize = 35.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.width(17.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(if (isFa) when(key) { "WIREGUARD" -> "سرورهای WireGuard"; "AMNEZIA" -> "سرورهای AmneziaWG"; "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای Xray" } else "$title Servers", color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(subtitle, color = Color(0xFFB4C3E2), fontSize = 12.sp, maxLines = 1)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Storage, null, tint = accent, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(7.dp))
+                            Text(if (isFa) "$count سرور" else "$count Servers", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                    Box(Modifier.size(39.dp).clip(CircleShape).background(Color.White.copy(alpha=.08f)), contentAlignment = Alignment.Center) {
+                        Text(if (selected) "⌄" else "›", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Light)
                     }
                 }
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورهای OpenVPN" else "OPENVPN SERVERS", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
-        Spacer(Modifier.height(9.dp))
-        if (openVpnProfiles.isEmpty()) {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "هنوز پروفایل OpenVPN وارد نشده" else "No OpenVPN profiles imported", color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "فایل‌های .ovpn در این بخش جدا از WireGuard نگهداری می‌شوند." else "Your .ovpn profiles are stored separately from WireGuard servers.", color = Muted, fontSize = 11.sp)
+        if (selectedEngine != "ALL") {
+            val engineTitle = when (selectedEngine) {
+                "WIREGUARD" -> if (isFa) "سرورهای WireGuard" else "WireGuard servers"
+                "AMNEZIA" -> if (isFa) "سرورهای AmneziaWG" else "AmneziaWG servers"
+                "OPENVPN" -> if (isFa) "سرورهای OpenVPN" else "OpenVPN servers"
+                else -> if (isFa) "سرورهای Xray" else "Xray servers"
             }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                openVpnProfiles.forEach { profile ->
-                    val active = selectedOpenVpnId == profile.id
-                    GlassCard(Modifier.fillMaxWidth().then(if (active) Modifier.border(1.5.dp, LocalPalette.current.accent, RoundedCornerShape(22.dp)) else Modifier)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(if (active) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, contentDescription = null, tint = if (active) LocalPalette.current.accent else Muted)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f).clickable { onSelectOpenVpn(profile) }) {
-                                Text(profile.name, color = SoftWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text(".ovpn • OpenVPN 3 Core", color = Muted, fontSize = 11.sp)
-                                Text(if (active) (if (LocalLayoutDirection.current == LayoutDirection.Rtl) "انتخاب‌شده" else "SELECTED") else (if (LocalLayoutDirection.current == LayoutDirection.Rtl) "برای انتخاب لمس کن" else "TAP TO SELECT"), color = LocalPalette.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
-                            TextButton(onClick = { onDeleteOpenVpn(profile.id) }) { Text(s.delete, color = Danger, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+            Text(engineTitle, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            when (selectedEngine) {
+                "WIREGUARD", "AMNEZIA" -> {
+                    val rows = if (selectedEngine == "WIREGUARD") visibleWg else visibleAwg
+                    if (rows.isEmpty()) {
+                        GlassCard(Modifier.fillMaxWidth()) {
+                            Text(if (isFa) "هنوز سروری وارد نشده" else "No servers added yet", color = SoftWhite, fontWeight = FontWeight.Bold)
+                            Text(if (isFa) "از بخش ورود، فایل کانفیگ را اضافه کن." else "Import a configuration to add your first server.", color = Muted, fontSize = 12.sp)
+                        }
+                    } else rows.forEach { profile ->
+                        val active = selectedId == profile.id
+                        val favKey = "WG:${profile.id}"
+                        ServerGlassRow(profile.name, profile.endpoint, if (active) (if (isFa) "انتخاب‌شده" else "SELECTED") else "${profile.latencyMs?.let { "$it ms" } ?: "—"}", active, favKey in favorites, if (selectedEngine == "AMNEZIA") Color(0xFF9B4DFF) else Color(0xFF168BFF), { onSelect(profile) }, { toggleFavorite(favKey) }) {
+                            onDelete(profile.id)
+                        }
+                    }
+                    if (selectedEngine == "WIREGUARD" && profiles.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        SoftButton(onClick = onRunPingAll, enabled = !pingRunning) {
+                            Icon(Icons.Default.Speed, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(7.dp)); Text(if (isFa) "پینگ همه سرورها" else "Ping all servers")
                         }
                     }
                 }
+                "OPENVPN" -> {
+                    if (visibleOpenVpn.isEmpty()) {
+                        GlassCard(Modifier.fillMaxWidth()) {
+                            Text(if (isFa) "هنوز پروفایل OpenVPN وارد نشده" else "No OpenVPN profiles imported", color = SoftWhite, fontWeight = FontWeight.Bold)
+                            Text(if (isFa) "فایل‌های .ovpn به‌صورت مستقل در این بخش نمایش داده می‌شوند." else "Imported .ovpn profiles appear here, separately from other engines.", color = Muted, fontSize = 12.sp)
+                        }
+                    } else visibleOpenVpn.forEach { profile ->
+                        val active = selectedOpenVpnId == profile.id
+                        val favKey = "OVPN:${profile.id}"
+                        ServerGlassRow(profile.name, ".ovpn • OpenVPN 3 Core", if (active) (if (isFa) "انتخاب‌شده" else "SELECTED") else if (isFa) "برای انتخاب لمس کن" else "TAP TO SELECT", active, favKey in favorites, Color(0xFFFF922E), { onSelectOpenVpn(profile) }, { toggleFavorite(favKey) }) { onDeleteOpenVpn(profile.id) }
+                    }
+                }
+                "XRAY" -> {
+                    if (activeFilter == "FAVORITES") {
+                        Text(if (isFa) "علاقه‌مندی‌های Xray از داخل فهرست Xray مدیریت می‌شوند." else "Manage Xray favorites from the Xray profile list.", color = Muted, fontSize = 12.sp)
+                    }
+                    V2RayServersPanel(language = if (isFa) "فارسی" else "English")
+                }
             }
+        } else {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("ⓘ", color = Color(0xFF55B8FF), fontSize = 22.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(if (isFa) "برای مشاهده جزئیات و اتصال، یکی از موتورهای بالا را انتخاب کن." else "Choose an engine above to view its servers and connect.", color = Color(0xFFB9C9EA), fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerGlassRow(
+    title: String, subtitle: String, status: String, selected: Boolean, favorite: Boolean,
+    accent: Color, onSelect: () -> Unit, onFavorite: () -> Unit, onDelete: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp))
+            .background(Brush.linearGradient(listOf(accent.copy(alpha=.17f), Color(0xCC17243B))))
+            .border(1.dp, accent.copy(alpha=if (selected) .75f else .3f), RoundedCornerShape(19.dp))
+            .padding(start=14.dp, end=8.dp, top=12.dp, bottom=12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(accent.copy(alpha=.22f)), contentAlignment = Alignment.Center) {
+            Icon(if (selected) Icons.Default.CheckCircle else Icons.Default.Storage, null, tint = accent, modifier = Modifier.size(19.dp))
+        }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f).clickable(onClick = onSelect), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = SoftWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(status, color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        IconButton(onClick = onFavorite) {
+            Text(if (favorite) "★" else "☆", color = if (favorite) Color(0xFFFFD76A) else Muted, fontSize = 22.sp)
+        }
+        IconButton(onClick = onDelete) {
+            Text("×", color = Danger, fontSize = 23.sp)
         }
     }
 }
