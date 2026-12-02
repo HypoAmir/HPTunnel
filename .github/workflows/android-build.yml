@@ -19,6 +19,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify pinned OpenVPN 3 Core source
+        run: |
+          test -f third_party/openvpn3/client/ovpncli.hpp
+          test -f third_party/openvpn3/openvpn/tun/builder/base.hpp
+          grep -q 'SPDX-License-Identifier' third_party/openvpn3/client/ovpncli.hpp
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
