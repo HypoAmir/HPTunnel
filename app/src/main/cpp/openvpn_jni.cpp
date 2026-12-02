@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MPL-2.0 OR AGPL-3.0-only WITH openvpn3-openssl-exception
 #include <jni.h>
 #include <cstdint>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -47,6 +48,7 @@ struct Session {
     JavaVM* vm = nullptr;
     jobject service = nullptr;
     std::unique_ptr<HptunnelOpenVPNClient> client;
+    std::atomic<bool> terminal_event{false};
 
     ~Session() {
         if (!vm || !service) return;
@@ -171,6 +173,8 @@ struct Session {
     }
 
     void call_event(const openvpn::ClientAPI::Event& event) {
+        if (event.name == "DISCONNECTED" || event.name == "EXITING" || event.name == "FATAL")
+            terminal_event.store(true, std::memory_order_release);
         bool attached = false;
         JNIEnv* env = get_env(attached);
         if (!env) return;
@@ -309,6 +313,14 @@ Java_com_hptunnel_vpn_openvpn_OpenVpnVpnService_nativeStart(JNIEnv* env, jobject
     std::thread([session, handle]() {
         const auto status = session->client->connect();
         if (status.error) session->call_string("onNativeLog", status.message);
+        if (!session->terminal_event.exchange(true, std::memory_order_acq_rel)) {
+            openvpn::ClientAPI::Event event;
+            event.name = "DISCONNECTED";
+            event.info = status.message;
+            event.error = status.error;
+            event.fatal = status.error;
+            session->call_event(event);
+        }
         std::lock_guard<std::mutex> lock(g_sessions_mutex);
         g_session_map.erase(handle);
     }).detach();

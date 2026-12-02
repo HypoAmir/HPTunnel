@@ -1263,6 +1263,40 @@ fun HPTunnelApp() {
         }
         }
     }
+    if (showOpenVpnCredentials) {
+        AlertDialog(
+            onDismissRequest = { showOpenVpnCredentials = false },
+            containerColor = BackgroundMid,
+            titleContentColor = SoftWhite,
+            textContentColor = SoftWhite,
+            title = { Text(if (language == "فارسی") "ورود به سرور OpenVPN" else "OpenVPN credentials", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = openVpnUsername, onValueChange = { openVpnUsername = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (language == "فارسی") "نام کاربری" else "Username") })
+                    OutlinedTextField(value = openVpnPassword, onValueChange = { openVpnPassword = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (language == "فارسی") "رمز عبور" else "Password") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (openVpnUsername.isBlank() || openVpnPassword.isBlank()) {
+                        Toast.makeText(context, if (language == "فارسی") "نام کاربری و رمز عبور را وارد کن." else "Enter your username and password.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        showOpenVpnCredentials = false
+                        connectionMessage = s.requestingPermission
+                        activity?.connectOpenVpn(importedConfig, openVpnUsername, openVpnPassword, dnsServers = enginePrefs.getString("dns_OPENVPN", "").orEmpty(),
+                                                mtu = enginePrefs.getString("mtu_OPENVPN", "").orEmpty().toIntOrNull(),
+                                                ipv6Enabled = enginePrefs.getBoolean("openvpn_ipv6", true),
+                                                redirectGateway = enginePrefs.getBoolean("openvpn_redirect_gateway", true),
+                                                blockOutsideDns = enginePrefs.getBoolean("openvpn_block_outside_dns", true)) { result ->
+                            result.onSuccess { connected = true; connectionMessage = s.tunnelUp }
+                                .onFailure { connected = false; connectionMessage = it.message ?: s.connectionFailed }
+                        }
+                    }
+                }) { Text(if (language == "فارسی") "اتصال" else "Connect", color = Color(0xFFA9D7F5), fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = { TextButton(onClick = { showOpenVpnCredentials = false }) { Text(s.cancel, color = Muted) } }
+        )
+    }
 }
 
 // ─── Splash / loading screen ───────────────────────────────────────────────

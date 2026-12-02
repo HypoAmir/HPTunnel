@@ -116,6 +116,7 @@ class OpenVpnVpnService : VpnService() {
         when (name.uppercase()) {
             "CONNECTED" -> { updateNotification("OpenVPN connected"); sendStatus(true, null) }
             "DISCONNECTED", "EXITING", "FATAL" -> {
+                stopRequested = true
                 nativeHandle = 0L
                 sendStatus(false, info.ifBlank { if (error) "OpenVPN connection failed." else null })
                 stopTunnel(notify = false)
