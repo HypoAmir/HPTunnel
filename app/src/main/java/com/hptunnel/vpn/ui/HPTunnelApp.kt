@@ -90,6 +90,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.CornerRadius
@@ -1885,7 +1886,17 @@ private fun ServersScreen(
     val wgProfiles = profiles.filter { it.protocolOverride != "AMNEZIAWG" }
     val awgProfiles = profiles.filter { it.protocolOverride == "AMNEZIAWG" }
     val combinedWgProfiles = profiles.filter { it.protocolOverride != "OPENVPN" }
-    val v2RayLogo = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.ic_engine_v2ray_logo)?.asImageBitmap() }
+    val v2RayLogo = remember(context) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 28) {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.resources, R.drawable.ic_engine_v2ray_logo)).asImageBitmap()
+            } else {
+                context.resources.openRawResource(R.drawable.ic_engine_v2ray_logo).use {
+                    BitmapFactory.decodeStream(it)?.asImageBitmap()
+                }
+            }
+        }.getOrNull()
+    }
     val xrayStore = remember(context) { V2RayProfileStore(context) }
     val xrayServerCount = runCatching { xrayStore.loadProfiles().size }.getOrDefault(0)
     val xraySubscriptionCount = runCatching { xrayStore.loadSubscriptions().size }.getOrDefault(0)
@@ -1940,7 +1951,7 @@ private fun ServersScreen(
                 "WIREGUARD" -> "سرورهای WireGuard و AmneziaWG"
                 "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای V2Ray"
             } else card.title + " servers"
-            Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(25.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = 132.dp).clip(RoundedCornerShape(25.dp))
                 .background(Brush.linearGradient(listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
                 .border(if (selected) 1.8.dp else 1.dp, card.accent.copy(alpha = if (selected) .9f else .38f), RoundedCornerShape(25.dp))
                 .clickable { chooseEngine(card.key) }) {
@@ -1963,16 +1974,25 @@ private fun ServersScreen(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(localizedTitle, color = SoftWhite, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         Text(card.subtitle, color = Color(0xFFB4C3E2), fontSize = 11.sp, maxLines = 1)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Storage, null, tint = card.accent, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                    if (card.key == "XRAY") {
-                        if (isFa) "${card.count} سرور  •  ${card.subscriptionCount} اشتراک"
-                        else "${card.count} servers  •  ${card.subscriptionCount} subscriptions"
-                    } else card.count.toString() + if (isFa) " سرور" else " servers",
-                    color = card.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold
-                )
+                        if (card.key == "XRAY") {
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Storage, null, tint = card.accent, modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (isFa) "${card.count} سرور" else "${card.count} servers", color = card.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Default.Storage, null, tint = card.accent.copy(alpha = 0.82f), modifier = Modifier.size(13.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (isFa) "${card.subscriptionCount} اشتراک" else "${card.subscriptionCount} subscriptions", color = card.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Storage, null, tint = card.accent, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(card.count.toString() + if (isFa) " سرور" else " servers", color = card.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            }
                         }
                     }
                     Text(if (selected) "⌄" else "›", color = Color.White, fontSize = 27.sp)
