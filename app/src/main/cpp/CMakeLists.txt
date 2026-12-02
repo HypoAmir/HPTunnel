@@ -47,11 +47,17 @@ target_include_directories(hptunnel_openvpn PRIVATE
 )
 
 target_compile_definitions(hptunnel_openvpn PRIVATE
-    OPENVPN_PLATFORM_ANDROID
     ENABLE_EXTERNAL_PKI
 )
 
+# OpenVPN 3 upstream adds a bare pthread library whenever UNIX is true.
+# Android's bionic exposes pthread APIs through libc; NDK has no libpthread.
+# Suppress only that generic upstream branch while configuring dependencies.
+set(_HPTUNNEL_SAVED_UNIX "${UNIX}")
+set(UNIX FALSE)
 add_core_dependencies(hptunnel_openvpn)
+set(UNIX "${_HPTUNNEL_SAVED_UNIX}")
+unset(_HPTUNNEL_SAVED_UNIX)
 
 find_library(ANDROID_LOG_LIBRARY log REQUIRED)
 # OpenVPN 3 findcoredeps.cmake uses the plain signature for this target.
