@@ -117,13 +117,14 @@ class MainActivity : ComponentActivity() {
         val savedCrashReport = getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
             .getString(CRASH_REPORT_KEY, null)
         setContent {
+            var crashReportToShare by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(savedCrashReport) }
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFFA9D7F5), onPrimary = Color(0xFF10253A),
                 background = Color(0xFF0A111D), surface = Color(0xFF172638),
                 onSurface = Color(0xFFEAF4FF)
             )) {
                 HPTunnelApp()
-                if (!savedCrashReport.isNullOrBlank()) {
+                if (!crashReportToShare.isNullOrBlank()) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = {},
                         title = { androidx.compose.material3.Text("گزارش خطای برنامه") },
@@ -133,15 +134,17 @@ class MainActivity : ComponentActivity() {
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
                                     putExtra(Intent.EXTRA_SUBJECT, "HPTunnel crash report")
-                                    putExtra(Intent.EXTRA_TEXT, savedCrashReport)
+                                    putExtra(Intent.EXTRA_TEXT, crashReportToShare)
                                 }
                                 startActivity(Intent.createChooser(shareIntent, "ارسال گزارش خطا"))
                                 getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE).edit().remove(CRASH_REPORT_KEY).apply()
+                                crashReportToShare = null
                             }) { androidx.compose.material3.Text("ارسال گزارش") }
                         },
                         dismissButton = {
                             androidx.compose.material3.TextButton(onClick = {
                                 getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE).edit().remove(CRASH_REPORT_KEY).apply()
+                                crashReportToShare = null
                             }) { androidx.compose.material3.Text("فعلاً نه") }
                         }
                     )
