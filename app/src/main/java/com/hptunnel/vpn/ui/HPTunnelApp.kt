@@ -2514,6 +2514,7 @@ private fun MinimalEngineSettingsSection(
                 listOf(
                     "WIREGUARD" to "WireGuard",
                     "AMNEZIAWG" to "AmneziaWG",
+                    "OPENVPN" to "OpenVPN",
                     "V2RAY" to "V2Ray"
                 ).forEach { (engine, label) ->
                     FilterChip(
@@ -2578,6 +2579,26 @@ private fun MinimalEngineSettingsSection(
                     unfocusedTextColor = SoftWhite
                 )
             )
+        }
+
+        if (key == "OPENVPN") {
+            var ipv6Enabled by remember(key) { mutableStateOf(prefs.getBoolean("openvpn_ipv6", true)) }
+            var redirectGateway by remember(key) { mutableStateOf(prefs.getBoolean("openvpn_redirect_gateway", true)) }
+            var blockOutsideDns by remember(key) { mutableStateOf(prefs.getBoolean("openvpn_block_outside_dns", true)) }
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(if (fa) "تنظیمات اختصاصی OpenVPN" else "OPENVPN ADVANCED", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(if (fa) "این گزینه‌ها فقط برای پروفایل‌های OpenVPN ذخیره می‌شوند." else "These options apply only to OpenVPN profiles.", color = Muted, fontSize = 11.sp)
+                listOf(
+                    Triple(if (fa) "پشتیبانی IPv6" else "Enable IPv6", ipv6Enabled, { value: Boolean -> ipv6Enabled = value; prefs.edit().putBoolean("openvpn_ipv6", value).apply() }),
+                    Triple(if (fa) "استفاده از مسیر پیش‌فرض VPN" else "Redirect default gateway", redirectGateway, { value: Boolean -> redirectGateway = value; prefs.edit().putBoolean("openvpn_redirect_gateway", value).apply() }),
+                    Triple(if (fa) "جلوگیری از نشت DNS" else "Block DNS outside tunnel", blockOutsideDns, { value: Boolean -> blockOutsideDns = value; prefs.edit().putBoolean("openvpn_block_outside_dns", value).apply() })
+                ).forEach { (label, checked, onChange) ->
+                    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = SoftWhite, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = checked, onCheckedChange = onChange)
+                    }
+                }
+            }
         }
 
         var tunnelAppsExpanded by rememberSaveable { mutableStateOf(false) }
