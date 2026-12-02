@@ -196,7 +196,7 @@ class OpenVpnVpnService : VpnService() {
         for (iface in candidates) {
             val rx = runCatching { TrafficStats.getRxBytes(iface.name) }.getOrDefault(-1L)
             val tx = runCatching { TrafficStats.getTxBytes(iface.name) }.getOrDefault(-1L)
-            if (rx >= 0L && tx >= 0L) return rx to tx
+            if (rx > 0L || tx > 0L) return rx.coerceAtLeast(0L) to tx.coerceAtLeast(0L)
         }
         val sysfs = candidates.fold(0L to 0L) { total, iface ->
             val base = java.io.File("/sys/class/net/" + iface.name + "/statistics")
