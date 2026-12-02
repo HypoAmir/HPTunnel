@@ -36,6 +36,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.os.Build
@@ -87,6 +88,8 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
+import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.geometry.CornerRadius
@@ -623,6 +626,7 @@ fun HPTunnelApp() {
     val context = LocalContext.current
     val activity = context as? MainActivity
     var tab by remember { mutableStateOf(Tab.HOME) }
+    BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME }
     var connected by remember { mutableStateOf(false) }
     // Decrypting saved profiles touches Android Keystore and must never block the UI thread.
     var profiles by remember { mutableStateOf<List<StoredProfile>>(emptyList()) }
@@ -1869,6 +1873,11 @@ private fun ServersScreen(
     // The bottom navigation must always open the engine overview, regardless of the active tunnel engine.
     // Use remember (not rememberSaveable) so leaving the Servers tab resets its internal page on re-entry.
     var selectedEngine by remember { mutableStateOf("ALL") }
+    BackHandler(enabled = selectedEngine != "ALL") {
+        selectedEngine = "ALL"
+        query = ""
+        activeFilter = "ALL"
+    }
     var query by rememberSaveable { mutableStateOf("") }
     var activeFilter by rememberSaveable { mutableStateOf("ALL") }
     var favorites by rememberSaveable {
@@ -1877,10 +1886,11 @@ private fun ServersScreen(
     }
     val wgProfiles = profiles.filter { it.protocolOverride != "AMNEZIAWG" }
     val awgProfiles = profiles.filter { it.protocolOverride == "AMNEZIAWG" }
+    val combinedWgProfiles = profiles.filter { it.protocolOverride != "OPENVPN" }
+    val v2RayLogo = remember(context) { BitmapFactory.decodeResource(context.resources, R.drawable.ic_engine_v2ray_logo)?.asImageBitmap() }
     val xrayCount = remember(context) { runCatching { V2RayProfileStore(context).loadProfiles().count { it.sourceUrl.isNullOrBlank() } }.getOrDefault(0) }
     val engineCards = listOf(
-        EngineCard("WIREGUARD", "WireGuard", Color(0xFF168BFF), wgProfiles.size, if (isFa) "عملکرد بالا و امن" else "High performance & secure"),
-        EngineCard("AMNEZIAWG", "AmneziaWG", Color(0xFF9B4DFF), awgProfiles.size, if (isFa) "نسل جدید و ضد فیلتر WireGuard" else "Obfuscated WireGuard engine"),
+        EngineCard("WIREGUARD", "WireGuard + AmneziaWG", Color(0xFF398DFF), combinedWgProfiles.size, if (isFa) "WireGuard و نسخه ضد فیلتر Amnezia" else "Standard and obfuscated WireGuard"),
         EngineCard("OPENVPN", "OpenVPN", Color(0xFFFF922E), openVpnProfiles.size, if (isFa) "اتصال منعطف و قابل‌اعتماد" else "Flexible & reliable VPN"),
         EngineCard("XRAY", "V2Ray", Color(0xFF13D6B0), xrayCount, if (isFa) "پروکسی پیشرفته و سریع" else "Advanced proxy engine")
     )
@@ -1951,7 +1961,7 @@ private fun ServersScreen(
         engineCards.forEach { card ->
             val selected = page == card.key
             val localizedTitle = if (isFa) when (card.key) {
-                "WIREGUARD" -> "سرورهای WireGuard"; "AMNEZIAWG" -> "سرورهای AmneziaWG"
+                "WIREGUARD" -> "سرورهای WireGuard و AmneziaWG"
                 "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای V2Ray"
             } else card.title + " servers"
             Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(25.dp))
@@ -1963,19 +1973,15 @@ private fun ServersScreen(
                 }
                 Row(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(68.dp).clip(CircleShape).background(Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f)))).border(1.dp, card.accent.copy(alpha = .7f), CircleShape), contentAlignment = Alignment.Center) {
-                        Image(
-                            painter = painterResource(
-                                when (card.key) {
-                                    "WIREGUARD" -> R.drawable.ic_engine_wireguard
-                                    "AMNEZIAWG" -> R.drawable.ic_engine_amneziawg
-                                    "OPENVPN" -> R.drawable.ic_engine_openvpn
-                                    else -> R.drawable.ic_engine_v2ray
-                                }
-                            ),
-                            contentDescription = card.title,
-                            modifier = Modifier.size(43.dp),
-                            contentScale = ContentScale.Fit
-                        )
+                        when (card.key) {
+                            "WIREGUARD" -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Image(painter = painterResource(R.drawable.ic_engine_wireguard), contentDescription = "WireGuard", modifier = Modifier.size(29.dp), contentScale = ContentScale.Fit)
+                                Image(painter = painterResource(R.drawable.ic_engine_amneziawg), contentDescription = "AmneziaWG", modifier = Modifier.size(29.dp), contentScale = ContentScale.Fit)
+                            }
+                            "XRAY" -> if (v2RayLogo != null) Image(bitmap = v2RayLogo, contentDescription = "V2Ray", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
+                                else Image(painter = painterResource(R.drawable.ic_engine_v2ray), contentDescription = "V2Ray", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
+                            else -> Image(painter = painterResource(R.drawable.ic_engine_openvpn), contentDescription = "OpenVPN", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
+                        }
                     }
                     Spacer(Modifier.width(15.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -2003,8 +2009,7 @@ private fun ServersScreen(
                 Spacer(Modifier.weight(1f))
                 Text(
                     when (page) {
-                        "WIREGUARD" -> "WireGuard"
-                        "AMNEZIAWG" -> "AmneziaWG"
+                        "WIREGUARD" -> "WireGuard + AmneziaWG"
                         "OPENVPN" -> "OpenVPN"
                         else -> "V2Ray"
                     },
@@ -2016,17 +2021,17 @@ private fun ServersScreen(
         if (page == "XRAY") {
             V2RayServersPanel(language, onProfileSelected = onV2RayProfileSelected)
         } else {
-            val accent = when (page) { "WIREGUARD" -> Color(0xFF168BFF); "AMNEZIAWG" -> Color(0xFF9B4DFF); else -> Color(0xFFFF922E) }
-            val wgRows = if (page == "WIREGUARD") wgProfiles else awgProfiles
+            val accent = if (page == "WIREGUARD") Color(0xFF398DFF) else Color(0xFFFF922E)
+            val wgRows = combinedWgProfiles
             val visibleWg = wgRows.filter { it.name.contains(query, true) || it.endpoint.contains(query, true) }
                 .filter { activeFilter != "FAVORITES" || ("WG:" + it.id) in favorites }
             val visibleOpenVpn = openVpnProfiles.filter { it.name.contains(query, true) || it.config.contains(query, true) }
                 .filter { activeFilter != "FAVORITES" || ("OVPN:" + it.id) in favorites }
 
             Text(if (isFa) when (page) {
-                "WIREGUARD" -> "سرورهای WireGuard"; "AMNEZIAWG" -> "سرورهای AmneziaWG"; else -> "سرورهای OpenVPN"
+                "WIREGUARD" -> "سرورهای WireGuard و AmneziaWG"; else -> "سرورهای OpenVPN"
             } else when (page) {
-                "WIREGUARD" -> "WireGuard servers"; "AMNEZIAWG" -> "AmneziaWG servers"; else -> "OpenVPN servers"
+                "WIREGUARD" -> "WireGuard + AmneziaWG servers"; else -> "OpenVPN servers"
             }, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
             if (page == "OPENVPN") {
@@ -2070,12 +2075,14 @@ private fun ServersScreen(
                 } else visibleWg.forEach { profile ->
                     val active = selectedId == profile.id
                     val key = "WG:" + profile.id
-                    GlassCard(Modifier.fillMaxWidth().border(if (active) 1.5.dp else 1.dp, accent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
+                    val profileAccent = if (profile.protocolOverride == "AMNEZIAWG") Color(0xFFB18AFF) else Color(0xFF55B5FF)
+                    GlassCard(Modifier.fillMaxWidth().border(if (active) 1.5.dp else 1.dp, profileAccent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onSelect(profile) }) {
                                 Text(profile.name, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(profile.endpoint, color = Muted, fontSize = 11.sp)
-                                Text(if (active) if (isFa) "انتخاب‌شده" else "SELECTED" else (profile.latencyMs?.let { it.toString() + " ms" } ?: "—"), color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(if (profile.protocolOverride == "AMNEZIAWG") "AMNEZIAWG" else "WIREGUARD", color = profileAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                Text(if (active) if (isFa) "انتخاب‌شده" else "SELECTED" else (profile.latencyMs?.let { it.toString() + " ms" } ?: "—"), color = profileAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                             TextButton(onClick = { toggleFavorite(key) }) { Text(if (key in favorites) "★" else "☆", color = Color(0xFFFFD76A), fontSize = 20.sp) }
                             TextButton(onClick = { onDelete(profile.id) }) { Text("×", color = Color(0xFFFF7777), fontSize = 22.sp) }
