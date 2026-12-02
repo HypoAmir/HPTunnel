@@ -18,6 +18,7 @@ class OpenVpnProfileStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("hptunnel_openvpn_profiles", Context.MODE_PRIVATE)
     private val alias = "hptunnel.openvpn.aes"
     private val idsKey = "profile_ids"
+    private val activeKey = "active_profile_id"
 
     @Synchronized fun save(id: String, config: String, displayName: String? = null) {
         require(id.matches(Regex("[A-Za-z0-9_-]{1,64}")))
@@ -34,9 +35,22 @@ class OpenVpnProfileStore(context: Context) {
         .mapNotNull { id -> decrypt(id)?.let { OpenVpnProfile(id, prefs.getString("name_$id", "OpenVPN server") ?: "OpenVPN server", it) } }
         .sortedBy { it.name.lowercase() }
 
+    @Synchronized fun setActive(id: String?) {
+        val editor = prefs.edit()
+        if (id.isNullOrBlank()) editor.remove(activeKey) else editor.putString(activeKey, id)
+        editor.apply()
+    }
+
+    @Synchronized fun loadActive(): OpenVpnProfile? {
+        val id = prefs.getString(activeKey, null) ?: return null
+        return list().firstOrNull { it.id == id }
+    }
+
     @Synchronized fun delete(id: String) {
         val ids = (prefs.getStringSet(idsKey, emptySet()) ?: emptySet()).toMutableSet().apply { remove(id) }
-        prefs.edit().remove("profile_$id").remove("name_$id").putStringSet(idsKey, ids).apply()
+        val editor = prefs.edit().remove("profile_$id").remove("name_$id").putStringSet(idsKey, ids)
+        if (prefs.getString(activeKey, null) == id) editor.remove(activeKey)
+        editor.apply()
     }
 
     private fun decrypt(id: String): String? = runCatching {
