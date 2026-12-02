@@ -1,0 +1,49 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(hptunnel_openvpn LANGUAGES C CXX)
+
+if(NOT ANDROID)
+    message(FATAL_ERROR "The HPTunnel OpenVPN native target must be built with the Android NDK.")
+endif()
+
+set(OPENVPN3_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../../third_party/openvpn3")
+if(NOT EXISTS "${OPENVPN3_SOURCE_DIR}/client/ovpncli.cpp")
+    message(FATAL_ERROR "Pinned OpenVPN 3 Core source is missing. Initialize Git submodules recursively.")
+endif()
+
+# OpenVPN 3's dependency helper expects pkg-config. Android dependencies are
+# supplied as CMake packages by vcpkg, so the local shim maps OpenSSL to its
+# imported CMake targets without ever resolving host libraries.
+list(PREPEND CMAKE_MODULE_PATH
+    "${CMAKE_CURRENT_LIST_DIR}/cmake"
+    "${OPENVPN3_SOURCE_DIR}/cmake"
+)
+
+include("${OPENVPN3_SOURCE_DIR}/cmake/findcoredeps.cmake")
+
+add_library(hptunnel_openvpn SHARED
+    "${OPENVPN3_SOURCE_DIR}/client/ovpncli.cpp"
+    "${OPENVPN3_SOURCE_DIR}/openvpn/openssl/xkey/xkey_provider.c"
+    "${OPENVPN3_SOURCE_DIR}/openvpn/openssl/xkey/xkey_helper.c"
+    "openvpn_jni.cpp"
+)
+
+target_include_directories(hptunnel_openvpn PRIVATE
+    "${OPENVPN3_SOURCE_DIR}"
+    "${OPENVPN3_SOURCE_DIR}/client"
+)
+
+target_compile_definitions(hptunnel_openvpn PRIVATE
+    OPENVPN_PLATFORM_ANDROID
+    ENABLE_EXTERNAL_PKI
+)
+
+add_core_dependencies(hptunnel_openvpn)
+
+find_library(ANDROID_LOG_LIBRARY log REQUIRED)
+target_link_libraries(hptunnel_openvpn PRIVATE ${ANDROID_LOG_LIBRARY})
+
+set_target_properties(hptunnel_openvpn PROPERTIES
+    CXX_STANDARD 20
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)

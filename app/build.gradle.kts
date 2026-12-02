@@ -18,6 +18,26 @@ android {
 
     buildFeatures { compose = true }
 
+    defaultConfig {
+        ndk { abiFilters += listOf("arm64-v8a") }
+        externalNativeBuild {
+            cmake {
+                cppFlags += listOf("-std=c++20")
+                arguments += listOf("-DANDROID_STL=c++_shared")
+                System.getenv("OPENVPN3_ANDROID_DEPS")?.takeIf { it.isNotBlank() }?.let {
+                    arguments += listOf("-DCMAKE_PREFIX_PATH=$it")
+                }
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

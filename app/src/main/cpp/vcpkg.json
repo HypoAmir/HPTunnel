@@ -1,0 +1,10 @@
+{
+  "name": "hptunnel-openvpn3-android",
+  "version-string": "1.0.0",
+  "dependencies": [
+    "asio",
+    "fmt",
+    "lz4",
+    "openssl"
+  ]
+}
