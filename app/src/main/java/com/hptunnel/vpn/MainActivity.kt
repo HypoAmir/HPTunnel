@@ -54,6 +54,15 @@ class MainActivity : ComponentActivity() {
     private var pendingOpenVpnPackages: ArrayList<String> = arrayListOf()
     private var pendingOpenVpnCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingOpenVpnDisconnect = false
+    private val openVpnStatsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != OpenVpnVpnService.ACTION_STATS) return
+            getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+                .putLong("openvpn_rx_bytes", intent.getLongExtra(OpenVpnVpnService.EXTRA_RX_BYTES, 0L))
+                .putLong("openvpn_tx_bytes", intent.getLongExtra(OpenVpnVpnService.EXTRA_TX_BYTES, 0L))
+                .apply()
+        }
+    }
     private val v2RayStatsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != V2RayVpnService.ACTION_STATS) return
@@ -112,6 +121,8 @@ class MainActivity : ComponentActivity() {
         } else {
             registerReceiver(v2RayStatusReceiver, statusFilter)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS))
+            registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS))
             registerReceiver(openVpnStatusReceiver, openVpnFilter)
         }
         val savedCrashReport = getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
@@ -273,6 +284,8 @@ class MainActivity : ComponentActivity() {
         packages: List<String> = emptyList(),
         callback: (Result<Unit>) -> Unit
     ) {
+        getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+            .putLong("openvpn_rx_bytes", 0L).putLong("openvpn_tx_bytes", 0L).apply()
         pendingOpenVpnConfig = config
         pendingOpenVpnUsername = username
         pendingOpenVpnPassword = password
@@ -333,6 +346,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(v2RayStatusReceiver) }
         runCatching { unregisterReceiver(v2RayStatsReceiver) }
+        runCatching { unregisterReceiver(openVpnStatsReceiver) }
         runCatching { unregisterReceiver(openVpnStatusReceiver) }
         super.onDestroy()
     }
@@ -409,6 +423,14 @@ class MainActivity : ComponentActivity() {
         callback(Result.success(TunnelStats(
             prefs.getLong("v2ray_rx_bytes", 0L),
             prefs.getLong("v2ray_tx_bytes", 0L),
+            null
+        )))
+    }
+    fun readOpenVpnStats(callback: (Result<TunnelStats>) -> Unit) {
+        val prefs = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+        callback(Result.success(TunnelStats(
+            prefs.getLong("openvpn_rx_bytes", 0L),
+            prefs.getLong("openvpn_tx_bytes", 0L),
             null
         )))
     }
