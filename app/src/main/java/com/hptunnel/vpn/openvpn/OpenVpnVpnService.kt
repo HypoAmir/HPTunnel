@@ -20,6 +20,11 @@ class OpenVpnVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var nativeHandle = 0L
     @Volatile private var stopRequested = false
+    private var customDns: List<String> = emptyList()
+    private var customMtu: Int = 0
+    private var ipv6Enabled: Boolean = true
+    private var redirectGateway: Boolean = true
+    private var blockOutsideDns: Boolean = true
     external fun nativeStart(profile: String, username: String, password: String): Long
     external fun nativeStop(handle: Long)
 
@@ -30,6 +35,11 @@ class OpenVpnVpnService : VpnService() {
                 stopRequested = false
                 startForeground(7433, notification("Starting OpenVPN…"))
                 val profile = intent.getStringExtra(EXTRA_PROFILE).orEmpty()
+                customDns = intent.getStringExtra(EXTRA_DNS).orEmpty().split(',').map(String::trim).filter(String::isNotBlank)
+                customMtu = intent.getIntExtra(EXTRA_MTU, 0)
+                ipv6Enabled = intent.getBooleanExtra(EXTRA_IPV6, true)
+                redirectGateway = intent.getBooleanExtra(EXTRA_REDIRECT, true)
+                blockOutsideDns = intent.getBooleanExtra(EXTRA_BLOCK_DNS, true)
                 Thread {
                     val username = intent.getStringExtra(EXTRA_USERNAME).orEmpty()
                     val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
@@ -45,28 +55,40 @@ class OpenVpnVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
-    fun nativeTunBuilderNew(): Boolean { builder = Builder().setSession("HPTunnel OpenVPN"); return true }
+    fun nativeTunBuilderNew(): Boolean {
+        val b = Builder().setSession("HPTunnel OpenVPN")
+        if (customDns.isNotEmpty()) customDns.forEach { b.addDnsServer(it) }
+        builder = b
+        return true
+    }
     fun nativeTunAddAddress(ip: String, prefix: Int, ipv6: Boolean): Boolean = runCatching {
+        if (ipv6 && !ipv6Enabled) return@runCatching true
         builder?.addAddress(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null
     }.getOrDefault(false)
     fun nativeTunRerouteGateway(v4: Boolean, v6: Boolean): Boolean = runCatching {
         val b = builder ?: return false
+        if (!redirectGateway) return true
         if (v4) b.addRoute("0.0.0.0", 0)
-        if (v6) b.addRoute("::", 0)
+        if (v6 && ipv6Enabled) b.addRoute("::", 0)
         true
     }.getOrDefault(false)
     fun nativeTunAddRoute(ip: String, prefix: Int, metric: Int, ipv6: Boolean): Boolean = runCatching {
+        if (ipv6 && !ipv6Enabled) return@runCatching true
         builder?.addRoute(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null
     }.getOrDefault(false)
     fun nativeTunExcludeRoute(ip: String, prefix: Int, metric: Int, ipv6: Boolean): Boolean = runCatching {
+        if (ipv6 && !ipv6Enabled) return@runCatching true
         val b = builder ?: return false
         if (Build.VERSION.SDK_INT >= 33) b.excludeRoute(IpPrefix(InetAddress.getByName(ip), prefix))
         true
     }.getOrDefault(false)
-    fun nativeTunAddDns(ip: String): Boolean = runCatching { builder?.addDnsServer(ip) != null }.getOrDefault(false)
+    fun nativeTunAddDns(ip: String): Boolean = runCatching { customDns.isNotEmpty() || builder?.addDnsServer(ip) != null }.getOrDefault(false)
     fun nativeTunAddSearchDomain(domain: String): Boolean = runCatching { builder?.addSearchDomain(domain) != null }.getOrDefault(false)
-    fun nativeTunAllowFamily(family: Int): Boolean = runCatching { builder?.allowFamily(family) != null }.getOrDefault(false)
-    fun nativeTunSetMtu(mtu: Int): Boolean = runCatching { builder?.setMtu(mtu.coerceIn(576, 9000)) != null }.getOrDefault(false)
+    fun nativeTunAllowFamily(family: Int): Boolean = runCatching {
+        if (family == android.system.OsConstants.AF_INET6 && !ipv6Enabled) true
+        else builder?.allowFamily(family) != null
+    }.getOrDefault(false)
+    fun nativeTunSetMtu(mtu: Int): Boolean = runCatching { builder?.setMtu((if (customMtu in 576..9000) customMtu else mtu).coerceIn(576, 9000)) != null }.getOrDefault(false)
     fun nativeTunSetSessionName(name: String): Boolean = runCatching { builder?.setSession(name.take(128)) != null }.getOrDefault(false)
     fun nativeTunEstablish(): Int {
         val pfd = builder?.establish() ?: return -1
@@ -119,6 +141,11 @@ class OpenVpnVpnService : VpnService() {
         const val EXTRA_PROFILE = "profile"
         const val EXTRA_USERNAME = "username"
         const val EXTRA_PASSWORD = "password"
+        const val EXTRA_DNS = "dns"
+        const val EXTRA_MTU = "mtu"
+        const val EXTRA_IPV6 = "ipv6"
+        const val EXTRA_REDIRECT = "redirect"
+        const val EXTRA_BLOCK_DNS = "block_dns"
         const val EXTRA_USERNAME = "username"
         const val EXTRA_PASSWORD = "password"
         const val EXTRA_CONNECTED = "connected"

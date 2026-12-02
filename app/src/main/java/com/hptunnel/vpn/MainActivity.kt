@@ -43,6 +43,11 @@ class MainActivity : ComponentActivity() {
     private var pendingOpenVpnConfig: String? = null
     private var pendingOpenVpnUsername: String = ""
     private var pendingOpenVpnPassword: String = ""
+    private var pendingOpenVpnDns: String = ""
+    private var pendingOpenVpnMtu: Int = 0
+    private var pendingOpenVpnIpv6: Boolean = true
+    private var pendingOpenVpnRedirect: Boolean = true
+    private var pendingOpenVpnBlockDns: Boolean = true
     private var pendingOpenVpnCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingOpenVpnDisconnect = false
     private val v2RayStatsReceiver = object : BroadcastReceiver() {
@@ -193,10 +198,25 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    fun connectOpenVpn(config: String, username: String = "", password: String = "", callback: (Result<Unit>) -> Unit) {
+    fun connectOpenVpn(
+        config: String,
+        username: String = "",
+        password: String = "",
+        dnsServers: String = "",
+        mtu: Int? = null,
+        ipv6Enabled: Boolean = true,
+        redirectGateway: Boolean = true,
+        blockOutsideDns: Boolean = true,
+        callback: (Result<Unit>) -> Unit
+    ) {
         pendingOpenVpnConfig = config
         pendingOpenVpnUsername = username
         pendingOpenVpnPassword = password
+        pendingOpenVpnDns = dnsServers
+        pendingOpenVpnMtu = mtu ?: 0
+        pendingOpenVpnIpv6 = ipv6Enabled
+        pendingOpenVpnRedirect = redirectGateway
+        pendingOpenVpnBlockDns = blockOutsideDns
         pendingOpenVpnCallback = callback
         pendingOpenVpnDisconnect = false
         val permission = android.net.VpnService.prepare(this)
@@ -217,6 +237,11 @@ class MainActivity : ComponentActivity() {
                             putExtra(OpenVpnVpnService.EXTRA_PROFILE, config)
                             putExtra(OpenVpnVpnService.EXTRA_USERNAME, pendingOpenVpnUsername)
                             putExtra(OpenVpnVpnService.EXTRA_PASSWORD, pendingOpenVpnPassword)
+                            putExtra(OpenVpnVpnService.EXTRA_DNS, pendingOpenVpnDns)
+                            putExtra(OpenVpnVpnService.EXTRA_MTU, pendingOpenVpnMtu)
+                            putExtra(OpenVpnVpnService.EXTRA_IPV6, pendingOpenVpnIpv6)
+                            putExtra(OpenVpnVpnService.EXTRA_REDIRECT, pendingOpenVpnRedirect)
+                            putExtra(OpenVpnVpnService.EXTRA_BLOCK_DNS, pendingOpenVpnBlockDns)
                         }
                         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
                     }

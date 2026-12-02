@@ -1965,6 +1965,41 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
     val context = LocalContext.current
     var showPaste by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
+    var pendingOpenVpnImport by remember { mutableStateOf<Pair<String, String?>?>(null) }
+
+    val openVpnMaterialPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        val pending = pendingOpenVpnImport
+        pendingOpenVpnImport = null
+        if (pending != null) {
+            runCatching {
+                val files = uris.mapNotNull { uri ->
+                    val fileName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: return@mapNotNull null
+                    val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: return@mapNotNull null
+                    fileName.substringAfterLast('/').substringAfterLast('\\').lowercase() to content
+                }.toMap()
+                var resolved = pending.first
+                val refs = Regex("""(?im)^\s*(ca|cert|key|dh|tls-auth|tls-crypt|tls-crypt-v2|extra-certs|crl-verify|secret)\s+["']?([^\s"']+)["']?(?:\s+(\S+))?\s*(?:#.*)?$""").findAll(resolved).toList()
+                val missing = refs.map { it.groupValues[2].substringAfterLast('/').substringAfterLast('\\').lowercase() }.distinct().filterNot(files::containsKey)
+                require(missing.isEmpty()) { "Missing OpenVPN profile files: ${missing.joinToString()}" }
+                refs.forEach { match ->
+                    val directive = match.groupValues[1].lowercase()
+                    val fileName = match.groupValues[2].substringAfterLast('/').substringAfterLast('\\').lowercase()
+                    val body = files.getValue(fileName).trim()
+                    val replacement = "<${directive}>\n${body}\n</${directive}>" +
+                        if (directive == "tls-auth" && match.groupValues.getOrNull(3).orEmpty().isNotBlank()) "\nkey-direction ${match.groupValues[3]}" else ""
+                    resolved = resolved.replace(match.value, replacement)
+                }
+                resolved = Regex("""(?im)^\s*auth-user-pass\s+\S+\s*$""").replace(resolved, "auth-user-pass")
+                require(!Regex("""(?im)^\s*(pkcs12|askpass)\s+\S+""").containsMatchIn(resolved)) {
+                    "This profile references a PKCS#12 bundle or key passphrase file. Export its certificate and key as PEM files, then import those files with the profile."
+                }
+                resolved
+            }.onSuccess { config -> onOpenVpnConfig(config, pending.second) }
+                .onFailure { Toast.makeText(context, it.message ?: s.readFailed, Toast.LENGTH_LONG).show() }
+        }
+    }
 
     val openVpnFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -1975,7 +2010,14 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
                 val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
                 require(text.contains("client", ignoreCase = true) && Regex("(?im)^\\s*remote\\s+\\S+").containsMatchIn(text)) { "Invalid .ovpn profile: client and remote directives are required." }
                 name to text
-            }.onSuccess { (name, config) -> onOpenVpnConfig(config, name) }
+            }.onSuccess { (name, config) ->
+                val refs = Regex("""(?im)^\s*(ca|cert|key|dh|tls-auth|tls-crypt|tls-crypt-v2|extra-certs|crl-verify|secret)\s+["']?([^\s"']+)""").findAll(config).toList()
+                if (refs.isEmpty()) onOpenVpnConfig(Regex("""(?im)^\s*auth-user-pass\s+\S+\s*$""").replace(config, "auth-user-pass"), name)
+                else {
+                    pendingOpenVpnImport = config to name
+                    openVpnMaterialPicker.launch(arrayOf("*/*"))
+                }
+            }
                 .onFailure { Toast.makeText(context, it.message ?: s.readFailed, Toast.LENGTH_LONG).show() }
         }
     }
