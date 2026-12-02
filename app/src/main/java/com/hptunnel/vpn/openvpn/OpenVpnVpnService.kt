@@ -7,11 +7,13 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.net.IpPrefix
 import android.net.VpnService
+import android.net.TrafficStats
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import com.hptunnel.vpn.MainActivity
 import java.net.InetAddress
+import java.util.concurrent.ConcurrentHashMap
 
 class OpenVpnVpnService : VpnService() {
     init { System.loadLibrary("hptunnel_openvpn") }
@@ -19,6 +21,9 @@ class OpenVpnVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var nativeHandle = 0L
     @Volatile private var stopRequested = false
+    @Volatile private var statsPolling = false
+    @Volatile private var statsGeneration = 0
+    private val tunnelAddresses = ConcurrentHashMap.newKeySet<String>()
     private var customDns: List<String> = emptyList()
     private var customMtu: Int = 0
     private var ipv6Enabled: Boolean = true
@@ -77,10 +82,12 @@ class OpenVpnVpnService : VpnService() {
         builder = b
         return true
     }
-    fun nativeTunAddAddress(ip: String, prefix: Int, ipv6: Boolean): Boolean = runCatching {
-        if (ipv6 && !ipv6Enabled) return@runCatching true
-        builder?.addAddress(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null
-    }.getOrDefault(false)
+    fun nativeTunAddAddress(ip: String, prefix: Int, ipv6: Boolean): Boolean {
+        if (ipv6 && !ipv6Enabled) return true
+        val added = runCatching { builder?.addAddress(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null }.getOrDefault(false)
+        if (added) tunnelAddresses.add(ip.substringBefore("%"))
+        return added
+    }
     fun nativeTunRerouteGateway(v4: Boolean, v6: Boolean): Boolean = runCatching {
         val b = builder ?: return false
         if (!redirectGateway) return true
@@ -126,7 +133,7 @@ class OpenVpnVpnService : VpnService() {
 
     fun onNativeEvent(name: String, info: String, error: Boolean, fatal: Boolean) {
         when (name.uppercase()) {
-            "CONNECTED" -> { updateNotification("OpenVPN connected"); sendStatus(true, null) }
+            "CONNECTED" -> { updateNotification("OpenVPN connected"); startStatsPolling(); sendStatus(true, null) }
             "DISCONNECTED", "EXITING", "FATAL" -> {
                 stopRequested = true
                 nativeHandle = 0L
@@ -139,12 +146,76 @@ class OpenVpnVpnService : VpnService() {
         sendBroadcast(Intent(ACTION_LOG).setPackage(packageName).putExtra(EXTRA_LOG, message.take(4000)))
     }
     private fun stopTunnel(notify: Boolean = true) {
+        stopStatsPolling()
         nativeHandle = 0L; builder = null; runCatching { tun?.close() }; tun = null
+        tunnelAddresses.clear()
         if (notify) sendStatus(false, null)
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
     override fun onRevoke() { if (nativeHandle != 0L) nativeStop(nativeHandle); stopTunnel(); super.onRevoke() }
     override fun onDestroy() { if (nativeHandle != 0L) nativeStop(nativeHandle); stopTunnel(); super.onDestroy() }
+    private fun startStatsPolling() {
+        stopStatsPolling()
+        val generation = statsGeneration
+        statsPolling = true
+        Thread {
+            var baseline: Pair<Long, Long>? = null
+            while (statsPolling && generation == statsGeneration) {
+                val counters = readTunCounters()
+                if (counters != null) {
+                    if (baseline == null) baseline = counters
+                    val start = baseline!!
+                    sendStats((counters.first - start.first).coerceAtLeast(0L), (counters.second - start.second).coerceAtLeast(0L))
+                }
+                try { Thread.sleep(1000) } catch (_: InterruptedException) { break }
+            }
+        }.apply { name = "HPTunnel-OpenVPN-Stats"; isDaemon = true; start() }
+    }
+
+    private fun stopStatsPolling() {
+        statsPolling = false
+        statsGeneration += 1
+    }
+
+    private fun sendStats(rx: Long, tx: Long) {
+        sendBroadcast(Intent(ACTION_STATS).setPackage(packageName)
+            .putExtra(EXTRA_RX_BYTES, rx).putExtra(EXTRA_TX_BYTES, tx))
+    }
+
+    private fun readTunCounters(): Pair<Long, Long>? {
+        val interfaces = runCatching { java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces()) }.getOrDefault(emptyList())
+        val addressMatches = interfaces.filter { iface ->
+            runCatching { java.util.Collections.list(iface.inetAddresses).any { it.hostAddress?.substringBefore("%") in tunnelAddresses } }.getOrDefault(false)
+        }
+        val nameMatches = interfaces.filter { iface ->
+            val name = iface.name.lowercase()
+            name.startsWith("tun") || name.startsWith("vpn") || name.startsWith("tap") || name.startsWith("openvpn")
+        }
+        val candidates = (if (addressMatches.isNotEmpty()) addressMatches else nameMatches).distinctBy { it.name }
+        if (candidates.isEmpty()) return null
+        for (iface in candidates) {
+            val rx = runCatching { TrafficStats.getRxBytes(iface.name) }.getOrDefault(-1L)
+            val tx = runCatching { TrafficStats.getTxBytes(iface.name) }.getOrDefault(-1L)
+            if (rx >= 0L && tx >= 0L) return rx to tx
+        }
+        val sysfs = candidates.fold(0L to 0L) { total, iface ->
+            val base = java.io.File("/sys/class/net/" + iface.name + "/statistics")
+            val rx = runCatching { java.io.File(base, "rx_bytes").readText().trim().toLong() }.getOrDefault(0L)
+            val tx = runCatching { java.io.File(base, "tx_bytes").readText().trim().toLong() }.getOrDefault(0L)
+            (total.first + rx) to (total.second + tx)
+        }
+        if (sysfs.first > 0L || sysfs.second > 0L) return sysfs
+        return runCatching {
+            val names = candidates.map { it.name }.toSet()
+            java.io.File("/proc/net/dev").readLines().drop(2).mapNotNull { line ->
+                val name = line.substringBefore(':').trim()
+                if (name !in names) return@mapNotNull null
+                val values = line.substringAfter(':', "").trim().split(Regex("\\s+")).mapNotNull { it.toLongOrNull() }
+                if (values.size < 9) null else values[0] to values[8]
+            }.fold(0L to 0L) { total, value -> (total.first + value.first) to (total.second + value.second) }
+        }.getOrNull()
+    }
+
     private fun sendStatus(connected: Boolean, error: String?) {
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_CONNECTED, connected).putExtra(EXTRA_ERROR, error))
     }
@@ -163,6 +234,9 @@ class OpenVpnVpnService : VpnService() {
         const val ACTION_START = "com.hptunnel.vpn.openvpn.START"
         const val ACTION_STOP = "com.hptunnel.vpn.openvpn.STOP"
         const val ACTION_STATUS = "com.hptunnel.vpn.openvpn.STATUS"
+        const val ACTION_STATS = "com.hptunnel.vpn.openvpn.STATS"
+        const val EXTRA_RX_BYTES = "rx_bytes"
+        const val EXTRA_TX_BYTES = "tx_bytes"
         const val ACTION_LOG = "com.hptunnel.vpn.openvpn.LOG"
         const val EXTRA_PROFILE = "profile"
         const val EXTRA_USERNAME = "username"
