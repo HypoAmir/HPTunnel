@@ -180,6 +180,8 @@ class MainActivity : ComponentActivity() {
     }
     fun saveOpenVpnProfile(id: String, config: String, displayName: String? = null) = openVpnProfileStore.save(id, config, displayName)
     fun loadOpenVpnProfiles(): List<OpenVpnProfile> = openVpnProfileStore.list()
+    fun loadActiveOpenVpnProfile(): OpenVpnProfile? = openVpnProfileStore.loadActive()
+    fun setActiveOpenVpnProfile(id: String?) = openVpnProfileStore.setActive(id)
     fun deleteOpenVpnProfile(id: String) = openVpnProfileStore.delete(id)
     fun saveConfig(config: String) = secureConfigStore.save(config)
     fun loadConfig(): String? = secureConfigStore.load()
