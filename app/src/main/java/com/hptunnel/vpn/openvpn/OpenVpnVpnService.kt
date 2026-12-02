@@ -15,7 +15,6 @@ import java.net.InetAddress
 
 class OpenVpnVpnService : VpnService() {
     init { System.loadLibrary("hptunnel_openvpn") }
-    init { System.loadLibrary("hptunnel_openvpn") }
     private var builder: Builder? = null
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var nativeHandle = 0L
@@ -57,7 +56,12 @@ class OpenVpnVpnService : VpnService() {
 
     fun nativeTunBuilderNew(): Boolean {
         val b = Builder().setSession("HPTunnel OpenVPN")
-        if (customDns.isNotEmpty()) customDns.forEach { b.addDnsServer(it) }
+        if (customDns.isNotEmpty()) customDns.forEach { address ->
+            if (!address.contains(':') || ipv6Enabled) {
+                b.addDnsServer(address)
+                if (blockOutsideDns) b.addRoute(address, if (address.contains(':')) 128 else 32)
+            }
+        }
         builder = b
         return true
     }
@@ -82,7 +86,16 @@ class OpenVpnVpnService : VpnService() {
         if (Build.VERSION.SDK_INT >= 33) b.excludeRoute(IpPrefix(InetAddress.getByName(ip), prefix))
         true
     }.getOrDefault(false)
-    fun nativeTunAddDns(ip: String): Boolean = runCatching { customDns.isNotEmpty() || builder?.addDnsServer(ip) != null }.getOrDefault(false)
+    fun nativeTunAddDns(ip: String): Boolean = runCatching {
+        if (customDns.isNotEmpty()) true
+        else {
+            val b = builder ?: return@runCatching false
+            if (ip.contains(':') && !ipv6Enabled) return@runCatching true
+            b.addDnsServer(ip)
+            if (blockOutsideDns) b.addRoute(ip, if (ip.contains(':')) 128 else 32)
+            true
+        }
+    }.getOrDefault(false)
     fun nativeTunAddSearchDomain(domain: String): Boolean = runCatching { builder?.addSearchDomain(domain) != null }.getOrDefault(false)
     fun nativeTunAllowFamily(family: Int): Boolean = runCatching {
         if (family == android.system.OsConstants.AF_INET6 && !ipv6Enabled) true
