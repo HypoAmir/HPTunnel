@@ -1846,7 +1846,6 @@ private fun HomeScreen(
     }
 }
 
-@Composable
 // ─── Servers ───────────────────────────────────────────────────────────────
 @Composable
 private fun ServersScreen(
