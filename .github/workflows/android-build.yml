@@ -45,7 +45,26 @@ jobs:
           git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           "$RUNNER_TEMP/vcpkg/vcpkg" install --triplet arm64-android --x-manifest-root="$GITHUB_WORKSPACE/app/src/main/cpp" --x-install-root="$GITHUB_WORKSPACE/vcpkg_installed"
-          echo "OPENVPN3_ANDROID_DEPS=$GITHUB_WORKSPACE/vcpkg_installed/arm64-android" >> "$GITHUB_ENV"
+          DEPS_PREFIX="$GITHUB_WORKSPACE/vcpkg_installed/arm64-android"
+          echo "OPENVPN3_ANDROID_DEPS=$DEPS_PREFIX" >> "$GITHUB_ENV"
+
+          # Discover the actual triplet files instead of guessing whether the
+          # vcpkg port exports a CMake config package or a particular layout.
+          LZ4_HEADER="$(find "$DEPS_PREFIX" -type f -name lz4.h ! -path '*/debug/*' -print -quit)"
+          LZ4_LIBRARY="$(find "$DEPS_PREFIX" -type f \\( -name liblz4.a -o -name liblz4.so \\) ! -path '*/debug/*' -print -quit)"
+          if [ -z "$LZ4_HEADER" ] || [ -z "$LZ4_LIBRARY" ]; then
+            echo "Android LZ4 files missing from vcpkg triplet: $DEPS_PREFIX"
+            find "$DEPS_PREFIX" -iname '*lz4*' -print || true
+            exit 1
+          fi
+          echo "OPENVPN3_LZ4_INCLUDE_DIR=$(dirname "$LZ4_HEADER")" >> "$GITHUB_ENV"
+          echo "OPENVPN3_LZ4_LIBRARY=$LZ4_LIBRARY" >> "$GITHUB_ENV"
+
+          PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/debug/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "Discovered LZ4 header: $LZ4_HEADER"
+          echo "Discovered LZ4 library: $LZ4_LIBRARY"
+          PKG_CONFIG_PATH="$PKG_CONFIG_PATH" pkg-config --modversion openssl liblz4
       - name: Prepare official AmneziaWG 3.1 source
         run: bash scripts/prepare-awg31.sh
       - name: Build official Xray libXray Android binding

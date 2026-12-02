@@ -10,11 +10,22 @@ if(NOT EXISTS "${OPENVPN3_SOURCE_DIR}/client/ovpncli.cpp")
     message(FATAL_ERROR "Pinned OpenVPN 3 Core source is missing. Initialize Git submodules recursively.")
 endif()
 
-# Prefer vcpkg's target-aware CMake config packages. OpenVPN 3's
-# findcoredeps.cmake links lz4::lz4, so resolving the config package here
-# avoids searching for host-style LZ4_LIBRARY/LZ4_INCLUDE_DIR variables.
-set(CMAKE_FIND_PACKAGE_PREFER_CONFIG ON)
-find_package(lz4 CONFIG REQUIRED)
+# OpenVPN 3 ships Findlz4.cmake, which expects these legacy variables.
+# The CI workflow discovers the real Android-target files inside vcpkg's
+# installed tree and exports their exact paths; do not assume a config package
+# exists (the vcpkg port's usage file alone does not guarantee one is present).
+if(NOT DEFINED ENV{OPENVPN3_LZ4_INCLUDE_DIR} OR
+   NOT EXISTS "$ENV{OPENVPN3_LZ4_INCLUDE_DIR}/lz4.h")
+    message(FATAL_ERROR
+        "Android LZ4 header was not found. Check the vcpkg discovery step.")
+endif()
+if(NOT DEFINED ENV{OPENVPN3_LZ4_LIBRARY} OR
+   NOT EXISTS "$ENV{OPENVPN3_LZ4_LIBRARY}")
+    message(FATAL_ERROR
+        "Android LZ4 library was not found. Check the vcpkg discovery step.")
+endif()
+set(LZ4_INCLUDE_DIR "$ENV{OPENVPN3_LZ4_INCLUDE_DIR}" CACHE PATH "Android LZ4 include directory")
+set(LZ4_LIBRARY "$ENV{OPENVPN3_LZ4_LIBRARY}" CACHE FILEPATH "Android LZ4 library")
 
 list(PREPEND CMAKE_MODULE_PATH
     "${CMAKE_CURRENT_LIST_DIR}/cmake"
