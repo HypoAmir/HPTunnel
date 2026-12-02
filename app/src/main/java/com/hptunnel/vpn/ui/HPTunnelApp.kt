@@ -719,6 +719,9 @@ fun HPTunnelApp() {
     var comparisonRunning by remember { mutableStateOf(false) }
     var pingRunning by remember { mutableStateOf(false) }
     var pingMessage by remember { mutableStateOf("") }
+    var openVpnPingRunning by remember { mutableStateOf(false) }
+    var openVpnPingMessage by remember { mutableStateOf("") }
+    var openVpnPingResults by remember { mutableStateOf<Map<String, Long?>>(emptyMap()) }
     var comparisonMessage by remember { mutableStateOf("") }
 
     val s = stringsFor(language)
@@ -1273,6 +1276,23 @@ fun HPTunnelApp() {
                                         if (selected?.id == id) { selected = null; importedConfig = "" }
                                     },
                                     openVpnProfiles = openVpnProfiles,
+                                    openVpnPingRunning = openVpnPingRunning,
+                                    openVpnPingMessage = openVpnPingMessage,
+                                    openVpnPingResults = openVpnPingResults,
+                                    onRunOpenVpnPingAll = {
+                                        if (!openVpnPingRunning && openVpnProfiles.isNotEmpty()) {
+                                            openVpnPingRunning = true
+                                            openVpnPingMessage = if (language == "فارسی") "در حال بررسی همه پروفایل‌های OpenVPN…" else "Checking all OpenVPN profiles…"
+                                            activity?.pingAllOpenVpnProfiles(openVpnProfiles) { result ->
+                                                openVpnPingRunning = false
+                                                result.onSuccess { values ->
+                                                    openVpnPingResults = values
+                                                    val reachable = values.values.count { it != null }
+                                                    openVpnPingMessage = if (language == "فارسی") "بررسی تمام شد: $reachable از ${values.size} سرور پاسخ‌پذیر بودند." else "Check complete: $reachable of ${values.size} servers responded."
+                                                }.onFailure { openVpnPingMessage = it.message ?: (if (language == "فارسی") "بررسی ناموفق بود" else "Check failed") }
+                                            } ?: run { openVpnPingRunning = false; openVpnPingMessage = if (language == "فارسی") "بررسی اجرا نشد" else "Check could not start" }
+                                        }
+                                    },
                                     selectedOpenVpnId = selectedOpenVpnId,
                                     onSelectOpenVpn = { profile ->
                                         activity?.setActiveOpenVpnProfile(profile.id)
@@ -1838,6 +1858,7 @@ private fun ServersScreen(
     onRunDiagnostics: () -> Unit, onRunComparison: () -> Unit,
     onApplyRecommendation: (String) -> Unit, onSelect: (StoredProfile) -> Unit, onDelete: (String) -> Unit,
     openVpnProfiles: List<OpenVpnProfile> = emptyList(), selectedOpenVpnId: String? = null,
+    openVpnPingRunning: Boolean = false, openVpnPingMessage: String = "", openVpnPingResults: Map<String, Long?> = emptyMap(), onRunOpenVpnPingAll: () -> Unit = {},
     onSelectOpenVpn: (OpenVpnProfile) -> Unit = {}, onDeleteOpenVpn: (String) -> Unit = {},
     onImportOpenVpn: () -> Unit = {}, onImportWireGuard: () -> Unit = {}
 ) {
@@ -2010,11 +2031,22 @@ private fun ServersScreen(
                                 Text(profile.name, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(Regex("(?im)^\\s*remote\\s+(.+)$").find(profile.config)?.groupValues?.getOrNull(1) ?: "OpenVPN profile", color = Muted, fontSize = 11.sp)
                                 Text(if (active) if (isFa) "انتخاب‌شده" else "SELECTED" else "OPENVPN", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                if (profile.id in openVpnPingResults) {
+                                    val latency = openVpnPingResults[profile.id]
+                                    Text(latency?.let { "$it ms" } ?: if (isFa) "بدون پاسخ" else "No response", color = if (latency != null) Success else Danger, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             TextButton(onClick = { toggleFavorite(key) }) { Text(if (key in favorites) "★" else "☆", color = Color(0xFFFFD76A), fontSize = 20.sp) }
                             TextButton(onClick = { onDeleteOpenVpn(profile.id) }) { Text("×", color = Color(0xFFFF7777), fontSize = 22.sp) }
                         }
                     }
+                }
+                if (openVpnProfiles.isNotEmpty()) {
+                    SoftButton(onClick = onRunOpenVpnPingAll, enabled = !openVpnPingRunning, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (openVpnPingRunning) { if (isFa) "در حال بررسی همه…" else "Checking all…" } else { if (isFa) "تست پینگ همه کانفیگ‌ها" else "Check all OpenVPN profiles" })
+                    }
+                    if (openVpnPingMessage.isNotBlank()) Text(openVpnPingMessage, color = Muted, fontSize = 11.sp)
+                    Text(if (isFa) "برای TCP زمان برقراری اتصال و برای UDP تلاش ICMP سنجیده می‌شود؛ نتیجه، تضمین اتصال VPN نیست." else "TCP measures connection setup time; UDP uses an ICMP reachability probe. Neither guarantees VPN authentication or tunnel success.", color = Muted.copy(alpha = .8f), fontSize = 10.sp)
                 }
             } else {
                 SoftButton(onClick = onImportWireGuard, modifier = Modifier.fillMaxWidth()) {
