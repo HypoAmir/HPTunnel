@@ -23,10 +23,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import com.hptunnel.vpn.ui.HPTunnelApp
 import com.hptunnel.vpn.v2ray.V2RayVpnService
+import com.hptunnel.vpn.openvpn.OpenVpnVpnService
 
 class MainActivity : ComponentActivity() {
     private lateinit var wireGuard: WireGuardController
     private val secureConfigStore by lazy { SecureConfigStore(this) }
+    private val openVpnProfileStore by lazy { OpenVpnProfileStore(this) }
     private var pendingConfig: String? = null
     private var pendingProtocol: TunnelProtocol = TunnelProtocol.AUTO
     private var pendingOptions: TunnelOptions = TunnelOptions()
@@ -38,6 +40,16 @@ class MainActivity : ComponentActivity() {
     private var pendingV2RayPackages: ArrayList<String> = arrayListOf()
     private var pendingV2RayCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingV2RayDisconnect = false
+    private var pendingOpenVpnConfig: String? = null
+    private var pendingOpenVpnUsername: String = ""
+    private var pendingOpenVpnPassword: String = ""
+    private var pendingOpenVpnDns: String = ""
+    private var pendingOpenVpnMtu: Int = 0
+    private var pendingOpenVpnIpv6: Boolean = true
+    private var pendingOpenVpnRedirect: Boolean = true
+    private var pendingOpenVpnBlockDns: Boolean = true
+    private var pendingOpenVpnCallback: ((Result<Unit>) -> Unit)? = null
+    private var pendingOpenVpnDisconnect = false
     private val v2RayStatsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != V2RayVpnService.ACTION_STATS) return
@@ -66,17 +78,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val openVpnStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != OpenVpnVpnService.ACTION_STATUS) return
+            val connected = intent.getBooleanExtra(OpenVpnVpnService.EXTRA_CONNECTED, false)
+            val error = intent.getStringExtra(OpenVpnVpnService.EXTRA_ERROR)
+            val callback = pendingOpenVpnCallback
+            pendingOpenVpnCallback = null
+            if (callback != null) {
+                when { error != null -> callback(Result.failure(IllegalStateException(error)))
+                    connected || pendingOpenVpnDisconnect -> callback(Result.success(Unit))
+                    else -> callback(Result.failure(IllegalStateException("OpenVPN disconnected before connection was established."))) }
+                pendingOpenVpnDisconnect = false
+            }
+        }
+    }
+
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         wireGuard = WireGuardController(this)
         val statusFilter = IntentFilter(V2RayVpnService.ACTION_STATUS)
+        val openVpnFilter = IntentFilter(OpenVpnVpnService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(openVpnStatusReceiver, openVpnFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(v2RayStatusReceiver, statusFilter)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS))
+            registerReceiver(openVpnStatusReceiver, openVpnFilter)
         }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
@@ -166,6 +197,65 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+    fun connectOpenVpn(
+        config: String,
+        username: String = "",
+        password: String = "",
+        dnsServers: String = "",
+        mtu: Int? = null,
+        ipv6Enabled: Boolean = true,
+        redirectGateway: Boolean = true,
+        blockOutsideDns: Boolean = true,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        pendingOpenVpnConfig = config
+        pendingOpenVpnUsername = username
+        pendingOpenVpnPassword = password
+        pendingOpenVpnDns = dnsServers
+        pendingOpenVpnMtu = mtu ?: 0
+        pendingOpenVpnIpv6 = ipv6Enabled
+        pendingOpenVpnRedirect = redirectGateway
+        pendingOpenVpnBlockDns = blockOutsideDns
+        pendingOpenVpnCallback = callback
+        pendingOpenVpnDisconnect = false
+        val permission = android.net.VpnService.prepare(this)
+        if (permission != null) {
+            @Suppress("DEPRECATION")
+            startActivityForResult(permission, 7403)
+        } else launchOpenVpnService()
+    }
+    private fun launchOpenVpnService() {
+        val config = pendingOpenVpnConfig
+        if (config.isNullOrBlank()) { pendingOpenVpnCallback?.invoke(Result.failure(IllegalStateException("OpenVPN profile is empty."))); pendingOpenVpnCallback = null; return }
+        val start = {
+            wireGuard.disconnect { result ->
+                result.onFailure { pendingOpenVpnCallback?.invoke(Result.failure(it)); pendingOpenVpnCallback = null }
+                    .onSuccess {
+                        val intent = Intent(this, OpenVpnVpnService::class.java).apply {
+                            action = OpenVpnVpnService.ACTION_START
+                            putExtra(OpenVpnVpnService.EXTRA_PROFILE, config)
+                            putExtra(OpenVpnVpnService.EXTRA_USERNAME, pendingOpenVpnUsername)
+                            putExtra(OpenVpnVpnService.EXTRA_PASSWORD, pendingOpenVpnPassword)
+                            putExtra(OpenVpnVpnService.EXTRA_DNS, pendingOpenVpnDns)
+                            putExtra(OpenVpnVpnService.EXTRA_MTU, pendingOpenVpnMtu)
+                            putExtra(OpenVpnVpnService.EXTRA_IPV6, pendingOpenVpnIpv6)
+                            putExtra(OpenVpnVpnService.EXTRA_REDIRECT, pendingOpenVpnRedirect)
+                            putExtra(OpenVpnVpnService.EXTRA_BLOCK_DNS, pendingOpenVpnBlockDns)
+                        }
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                    }
+            }
+        }
+        if (getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).getBoolean("connected", false))
+            disconnectV2Ray { result -> result.onSuccess { start() }.onFailure { pendingOpenVpnCallback?.invoke(Result.failure(it)); pendingOpenVpnCallback = null } }
+        else start()
+    }
+    fun disconnectOpenVpn(callback: (Result<Unit>) -> Unit) {
+        pendingOpenVpnCallback = callback; pendingOpenVpnDisconnect = true
+        startService(Intent(this, OpenVpnVpnService::class.java).setAction(OpenVpnVpnService.ACTION_STOP))
+    }
+
     fun disconnectV2Ray(callback: (Result<Unit>) -> Unit) {
         pendingV2RayCallback = callback
         pendingV2RayDisconnect = true
@@ -175,8 +265,14 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(v2RayStatusReceiver) }
         runCatching { unregisterReceiver(v2RayStatsReceiver) }
+        runCatching { unregisterReceiver(openVpnStatusReceiver) }
         super.onDestroy()
     }
+    fun saveOpenVpnProfile(id: String, config: String, displayName: String? = null) = openVpnProfileStore.save(id, config, displayName)
+    fun loadOpenVpnProfiles(): List<OpenVpnProfile> = openVpnProfileStore.list()
+    fun loadActiveOpenVpnProfile(): OpenVpnProfile? = openVpnProfileStore.loadActive()
+    fun setActiveOpenVpnProfile(id: String?) = openVpnProfileStore.setActive(id)
+    fun deleteOpenVpnProfile(id: String) = openVpnProfileStore.delete(id)
     fun saveConfig(config: String) = secureConfigStore.save(config)
     fun loadConfig(): String? = secureConfigStore.load()
     fun clearConfig() = secureConfigStore.clear()
@@ -339,6 +435,10 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Deprecated by Android; retained for WireGuard VPN consent flow")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7403) {
+            if (resultCode == Activity.RESULT_OK) launchOpenVpnService() else { pendingOpenVpnCallback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted."))); pendingOpenVpnCallback = null }
+            return
+        }
         if (requestCode == XRAY_VPN_PERMISSION_REQUEST) {
             if (resultCode == Activity.RESULT_OK) launchV2RayService()
             else {
