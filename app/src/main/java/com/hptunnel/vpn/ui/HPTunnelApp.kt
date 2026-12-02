@@ -1100,14 +1100,15 @@ fun HPTunnelApp() {
                                     engineKey = settingsEngineKey,
                                     onEngineChange = { key ->
                                         settingsEngineKey = key
-                                        serverCategory = if (key == "V2RAY") "v2ray" else "wireguard"
+                                        serverCategory = when (key) { "V2RAY" -> "xray"; "OPENVPN" -> "openvpn"; else -> "wireguard" }
+                                        if (key == "OPENVPN") protocolChoice = TunnelProtocol.OPENVPN
                                         enginePrefs.edit().putString("settings_engine_key", key).apply()
                                         tab = Tab.SERVERS
                                     },
                                     onProtocolChange = { protocol ->
                                         protocolChoice = protocol
                                         settingsEngineKey = protocol.name
-                                        serverCategory = "wireguard"
+                                        serverCategory = if (protocol == TunnelProtocol.OPENVPN) "openvpn" else "wireguard"
                                         enginePrefs.edit().putString("settings_engine_key", protocol.name).apply()
                                         tab = Tab.SERVERS
                                     },
@@ -1120,7 +1121,7 @@ fun HPTunnelApp() {
                                     publicIp = publicIp,
                                     onToggle = toggleConnection,
                                     onSettings = { tab = Tab.SETTINGS },
-                                    onChooseServer = { serverCategory = if (settingsEngineKey == "V2RAY") "v2ray" else "wireguard"; tab = Tab.SERVERS },
+                                    onChooseServer = { serverCategory = if (settingsEngineKey == "V2RAY") "xray" else if (settingsEngineKey == "OPENVPN") "openvpn" else "wireguard"; tab = Tab.SERVERS },
                                     onCheckIp = {
                                         activity?.fetchPublicIp {
                                             it.onSuccess { ip -> publicIp = ip }
@@ -1145,8 +1146,14 @@ fun HPTunnelApp() {
                                     },
                                     onServerCategoryChange = { key ->
                                         serverCategory = key
-                                        val nextEngine = if (key == "v2ray") "V2RAY" else if (settingsEngineKey == "V2RAY") protocolChoice.name else settingsEngineKey
+                                        val nextEngine = when (key) {
+                                            "xray", "v2ray" -> "V2RAY"
+                                            "openvpn" -> "OPENVPN"
+                                            else -> if (settingsEngineKey == "V2RAY" || settingsEngineKey == "OPENVPN") "WIREGUARD" else settingsEngineKey
+                                        }
                                         settingsEngineKey = nextEngine
+                                        if (nextEngine == "OPENVPN") protocolChoice = TunnelProtocol.OPENVPN
+                                        else if (nextEngine != "V2RAY") protocolChoice = runCatching { TunnelProtocol.valueOf(nextEngine) }.getOrDefault(TunnelProtocol.WIREGUARD)
                                         enginePrefs.edit().putString("settings_engine_key", nextEngine).apply()
                                     },
                                     onImportConfig = { config, fileName ->
@@ -1252,12 +1259,55 @@ fun HPTunnelApp() {
                                     onDelete = { id ->
                                         activity?.deleteProfile(id)
                                         profiles = activity?.loadProfiles().orEmpty()
-                                        if (selected?.id == id) selected = null
-                                    }
+                                        if (selected?.id == id) { selected = null; importedConfig = "" }
+                                    },
+                                    openVpnProfiles = openVpnProfiles,
+                                    selectedOpenVpnId = selectedOpenVpnId,
+                                    onSelectOpenVpn = { profile ->
+                                        activity?.setActiveOpenVpnProfile(profile.id)
+                                        selectedOpenVpnId = profile.id
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        selected = ServerConfig(profile.id, profile.name, "🔐", "OpenVPN profile", profile.config)
+                                        importedConfig = profile.config
+                                        protocolChoice = TunnelProtocol.OPENVPN
+                                        settingsEngineKey = "OPENVPN"
+                                        serverCategory = "openvpn"
+                                        enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
+                                        connectionMessage = if (language == "فارسی") "پروفایل OpenVPN انتخاب شد." else "OpenVPN profile selected."
+                                    },
+                                    onDeleteOpenVpn = { id ->
+                                        activity?.deleteOpenVpnProfile(id)
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        if (selectedOpenVpnId == id) {
+                                            selectedOpenVpnId = null
+                                            activity?.setActiveOpenVpnProfile(null)
+                                            selected = null
+                                            importedConfig = ""
+                                            protocolChoice = TunnelProtocol.WIREGUARD
+                                            settingsEngineKey = "WIREGUARD"
+                                        }
+                                    },
+                                    onImportOpenVpn = { tab = Tab.IMPORT },
+                                    onImportWireGuard = { tab = Tab.IMPORT }
                                 )
 
                                 Tab.IMPORT -> ImportScreen(
                                     s = s,
+                                    onOpenVpnConfig = { config, fileName ->
+                                        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+                                        activity?.saveOpenVpnProfile(id, config, fileName)
+                                        activity?.setActiveOpenVpnProfile(id)
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        selectedOpenVpnId = id
+                                        selected = ServerConfig(id, fileName ?: "OpenVPN server", "🔐", "OpenVPN profile", config)
+                                        importedConfig = config
+                                        protocolChoice = TunnelProtocol.OPENVPN
+                                        settingsEngineKey = "OPENVPN"
+                                        serverCategory = "openvpn"
+                                        enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
+                                        connectionMessage = if (language == "فارسی") "پروفایل OpenVPN وارد شد." else "OpenVPN profile imported."
+                                        tab = Tab.SERVERS
+                                    },
                                     onConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveProfile(id, config, fileName)
@@ -1311,21 +1361,21 @@ fun HPTunnelApp() {
                                     settingsEngineKey = settingsEngineKey,
                                     onSettingsEngineChange = { key ->
                                         settingsEngineKey = key
-                                        serverCategory = if (key == "V2RAY") "v2ray" else "wireguard"
+                                        serverCategory = when (key) { "V2RAY" -> "xray"; "OPENVPN" -> "openvpn"; else -> "wireguard" }
                                         enginePrefs.edit().putString("settings_engine_key", key).apply()
                                         if (key != "V2RAY") {
                                             val choice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.WIREGUARD)
                                             protocolChoice = choice
-                                            selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
+                                            if (choice != TunnelProtocol.OPENVPN) selected?.id?.let { id -> activity?.setProfileProtocol(id, choice) }
                                             profiles = activity?.loadProfiles().orEmpty()
                                         }
                                     },
                                     onProtocolChange = {
                                         protocolChoice = it
                                         settingsEngineKey = it.name
-                                        serverCategory = "wireguard"
+                                        serverCategory = if (it == TunnelProtocol.OPENVPN) "openvpn" else "wireguard"
                                         enginePrefs.edit().putString("settings_engine_key", it.name).apply()
-                                        selected?.id?.let { id -> activity?.setProfileProtocol(id, it) }
+                                        if (it != TunnelProtocol.OPENVPN) selected?.id?.let { id -> activity?.setProfileProtocol(id, it) }
                                         profiles = activity?.loadProfiles().orEmpty()
                                     },
                                     enginePrefs = enginePrefs,
@@ -1353,6 +1403,32 @@ fun HPTunnelApp() {
             exit = fadeOut(animationSpec = tween(450, easing = FastOutSlowInEasing))
         ) {
             SplashScreen(title = s.appTitle, tagline = s.tagline, isRtl = isRtl)
+        }
+        if (showOpenVpnCredentials) {
+            AlertDialog(
+                onDismissRequest = { showOpenVpnCredentials = false },
+                containerColor = BackgroundMid,
+                titleContentColor = SoftWhite,
+                textContentColor = SoftWhite,
+                title = { Text(if (language == "فارسی") "اطلاعات ورود OpenVPN" else "OpenVPN credentials") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(value = openVpnUsername, onValueChange = { openVpnUsername = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (language == "فارسی") "نام کاربری" else "Username") })
+                        OutlinedTextField(value = openVpnPassword, onValueChange = { openVpnPassword = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text(if (language == "فارسی") "رمز عبور" else "Password") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation())
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (openVpnUsername.isBlank() || openVpnPassword.isBlank()) {
+                            connectionMessage = if (language == "فارسی") "نام کاربری و رمز عبور را وارد کن." else "Enter your username and password."
+                        } else {
+                            showOpenVpnCredentials = false
+                            connectOpenVpnNow(openVpnUsername, openVpnPassword)
+                        }
+                    }) { Text(if (language == "فارسی") "اتصال" else "Connect", color = LocalPalette.current.accent) }
+                },
+                dismissButton = { TextButton(onClick = { showOpenVpnCredentials = false }) { Text(s.cancel, color = Muted) } }
+            )
         }
         }
     }
