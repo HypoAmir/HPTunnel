@@ -630,16 +630,17 @@ fun HPTunnelApp() {
 
     LaunchedEffect(activity) {
         val startupData = withContext(Dispatchers.IO) {
-            Triple(activity?.loadProfiles().orEmpty(), activity?.loadConfig().orEmpty(), activity?.loadOpenVpnProfiles().orEmpty())
+            Triple(activity?.loadProfiles().orEmpty(), activity?.loadActiveOpenVpnProfile(), activity?.loadOpenVpnProfiles().orEmpty())
         }
         profiles = startupData.first
         importedConfig = startupData.second
         openVpnProfiles = startupData.third
         selectedOpenVpnId = openVpnProfiles.firstOrNull { it.config == importedConfig }?.id
-        selected = profiles.firstOrNull { it.config == importedConfig }?.let {
+        selected = startupData.second?.let { ServerConfig(it.id, it.name, "🔐", "OpenVPN profile", it.config) }
+            ?: profiles.firstOrNull { it.config == importedConfig }?.let {
             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
         }
-        protocolChoice = profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
+        protocolChoice = if (startupData.second != null) TunnelProtocol.OPENVPN else profiles.firstOrNull { it.id == selected?.id }?.protocolOverride
             ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrDefault(TunnelProtocol.AUTO) }
             ?: TunnelProtocol.AUTO
         startupDataLoaded = true
@@ -702,7 +703,11 @@ fun HPTunnelApp() {
                 }
             }
         } else if (protocolChoice == TunnelProtocol.OPENVPN) {
-            connectionMessage = if (language == "فارسی") "موتور OpenVPN در حال آماده‌سازی است؛ پس از تأیید بیلد هسته، اتصال فعال می‌شود." else "OpenVPN engine is being prepared. Connection will be enabled after the core build is verified."
+            connectionMessage = if (selectedOpenVpnId == null || importedConfig.isBlank()) {
+                if (language == "فارسی") "ابتدا یک پروفایل .ovpn از بخش Import اضافه و انتخاب کن." else "Import and select an .ovpn profile first."
+            } else {
+                if (language == "فارسی") "موتور OpenVPN در حال آماده‌سازی است؛ پس از تأیید بیلد هسته، اتصال فعال می‌شود." else "OpenVPN engine is being prepared. Connection will be enabled after the core build is verified."
+            }
         } else if (importedConfig.isBlank()) {
             connectionMessage = s.needConfig
         } else {
@@ -1097,6 +1102,7 @@ fun HPTunnelApp() {
                                     },
                                     onSelectOpenVpn = { profile ->
                                         selectedOpenVpnId = profile.id
+                                        activity?.setActiveOpenVpnProfile(profile.id)
                                         selected = ServerConfig(profile.id, profile.name, "🔐", "OpenVPN profile", profile.config)
                                         importedConfig = profile.config
                                         protocolChoice = TunnelProtocol.OPENVPN
@@ -1104,10 +1110,17 @@ fun HPTunnelApp() {
                                     onDeleteOpenVpn = { id ->
                                         activity?.deleteOpenVpnProfile(id)
                                         openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
-                                        if (selectedOpenVpnId == id) selectedOpenVpnId = null
+                                        if (selectedOpenVpnId == id) {
+                                            selectedOpenVpnId = null
+                                            activity?.setActiveOpenVpnProfile(null)
+                                            selected = null
+                                            importedConfig = ""
+                                            protocolChoice = TunnelProtocol.AUTO
+                                        }
                                     },
                                     onSelect = { profile ->
                                         selectedOpenVpnId = null
+                                        activity?.setActiveOpenVpnProfile(null)
                                         activity?.setActiveProfile(profile.id)
                                         selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
                                         importedConfig = profile.config
@@ -1125,6 +1138,7 @@ fun HPTunnelApp() {
                                     onOpenVpnConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveOpenVpnProfile(id, config, fileName)
+                                        activity?.setActiveOpenVpnProfile(id)
                                         openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
                                         selectedOpenVpnId = id
                                         selected = ServerConfig(id, fileName ?: "OpenVPN server", "🔐", "OpenVPN profile", config)
@@ -1144,6 +1158,7 @@ fun HPTunnelApp() {
                                         }
                                         importedConfig = config
                                         selectedOpenVpnId = null
+                                        activity?.setActiveOpenVpnProfile(null)
                                         protocolChoice = TunnelProtocol.AUTO
                                         connectionMessage = s.importSuccess
                                         tab = Tab.SERVERS
