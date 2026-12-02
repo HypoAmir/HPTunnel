@@ -1745,7 +1745,8 @@ private fun HomeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
                     TunnelProtocol.WIREGUARD to s.protocolWg,
-                    TunnelProtocol.AMNEZIAWG to s.protocolAwg
+                    TunnelProtocol.AMNEZIAWG to s.protocolAwg,
+                    TunnelProtocol.OPENVPN to "OpenVPN"
                 ).forEach { (value, label) ->
                     val active = engineKey == value.name
                     Surface(
@@ -2857,7 +2858,8 @@ private fun MinimalHomeScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
                     TunnelProtocol.WIREGUARD to s.protocolWg,
-                    TunnelProtocol.AMNEZIAWG to s.protocolAwg
+                    TunnelProtocol.AMNEZIAWG to s.protocolAwg,
+                    TunnelProtocol.OPENVPN to "OpenVPN"
                 ).forEach { (value, label) ->
                     val active = engineKey == value.name
                     Surface(
