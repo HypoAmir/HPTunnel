@@ -117,11 +117,11 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(openVpnStatusReceiver, openVpnFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(v2RayStatusReceiver, statusFilter)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS))
-            registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS))
             registerReceiver(openVpnStatusReceiver, openVpnFilter)
         }
