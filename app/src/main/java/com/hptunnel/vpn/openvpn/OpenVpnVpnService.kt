@@ -185,7 +185,7 @@ class OpenVpnVpnService : VpnService() {
     private fun readTunCounters(): Pair<Long, Long>? {
         val interfaces = runCatching { java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces()) }.getOrDefault(emptyList())
         val addressMatches = interfaces.filter { iface ->
-            runCatching { java.util.Collections.list(iface.inetAddresses).any { it.hostAddress?.substringBefore("%") in tunnelAddresses } }.getOrDefault(false)
+            runCatching { java.util.Collections.list(iface.inetAddresses).any { it.hostAddress?.substringBefore("%")?.let { address -> address in tunnelAddresses } == true } }.getOrDefault(false)
         }
         val nameMatches = interfaces.filter { iface ->
             val name = iface.name.lowercase()
