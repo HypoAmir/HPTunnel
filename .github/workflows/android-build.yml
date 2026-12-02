@@ -91,7 +91,21 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
           git clone --depth 1 --branch v26.11.9 https://github.com/XTLS/libXray.git /tmp/libXray
           cd /tmp/libXray
-          python3 build/main.py android
+          # Go module downloads can occasionally fail with transient HTTP/2
+          # proxy errors on GitHub runners. Retry the libXray build so Go's
+          # module cache can reuse successfully downloaded dependencies.
+          export GOPROXY="https://proxy.golang.org,direct"
+          for attempt in 1 2 3; do
+            echo "libXray Android build attempt $attempt/3"
+            if python3 build/main.py android; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "libXray Android build failed after 3 attempts"
+              exit 1
+            fi
+            sleep 10
+          done
           mkdir -p "$GITHUB_WORKSPACE/app/libs"
           AAR="$(find /tmp/libXray -name 'libXray.aar' -type f -print -quit)"
           test -n "$AAR"
