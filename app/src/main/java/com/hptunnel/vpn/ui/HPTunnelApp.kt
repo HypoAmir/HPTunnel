@@ -660,7 +660,7 @@ fun HPTunnelApp() {
     var openVpnPassword by remember { mutableStateOf("") }
     var language by remember { mutableStateOf("English") }
     val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
-    var designMode by remember { mutableStateOf(themePrefs.getString("design_mode", "original") == "minimal") }
+    var designMode by remember { mutableStateOf(false) }
     var designSwitchLoading by remember { mutableStateOf(false) }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var glassStyle by remember {
