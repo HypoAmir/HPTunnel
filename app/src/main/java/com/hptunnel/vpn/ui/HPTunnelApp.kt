@@ -735,7 +735,9 @@ fun HPTunnelApp() {
                 mtu = mtuValue,
                 ipv6Enabled = enginePrefs.getBoolean("openvpn_ipv6", true),
                 redirectGateway = enginePrefs.getBoolean("openvpn_redirect_gateway", true),
-                blockOutsideDns = enginePrefs.getBoolean("openvpn_block_outside_dns", true)
+                blockOutsideDns = enginePrefs.getBoolean("openvpn_block_outside_dns", true),
+                appMode = enginePrefs.getString("app_mode_OPENVPN", "all") ?: "all",
+                packages = enginePrefs.getStringSet("apps_OPENVPN", emptySet()).orEmpty().toList()
             ) { result ->
                 result.onSuccess { connected = true; activeConnectionEngine = "OPENVPN"; connectionMessage = s.tunnelUp }
                 result.onFailure { connected = false; connectionMessage = it.message ?: s.connectionFailed }
