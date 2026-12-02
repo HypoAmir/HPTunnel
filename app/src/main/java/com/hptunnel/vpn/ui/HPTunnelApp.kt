@@ -1969,7 +1969,7 @@ private fun ServersScreen(
                                     "WIREGUARD" -> R.drawable.ic_engine_wireguard
                                     "AMNEZIAWG" -> R.drawable.ic_engine_amneziawg
                                     "OPENVPN" -> R.drawable.ic_engine_openvpn
-                                    else -> R.drawable.ic_engine_v2ray_logo
+                                    else -> R.drawable.ic_engine_v2ray
                                 }
                             ),
                             contentDescription = card.title,
