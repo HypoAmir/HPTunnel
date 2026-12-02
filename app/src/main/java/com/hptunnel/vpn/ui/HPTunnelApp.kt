@@ -1865,8 +1865,25 @@ private fun ServersScreen(
         }
     }
 
+    AnimatedContent(
+        targetState = selectedEngine,
+        transitionSpec = {
+            val forward = targetState != "ALL"
+            (fadeIn(animationSpec = tween(420, easing = FastOutSlowInEasing)) +
+                slideInHorizontally(
+                    initialOffsetX = { fullWidth -> if (forward) fullWidth / 5 else -fullWidth / 5 },
+                    animationSpec = tween(420, easing = FastOutSlowInEasing)
+                )) togetherWith
+                (fadeOut(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                    slideOutHorizontally(
+                        targetOffsetX = { fullWidth -> if (forward) -fullWidth / 8 else fullWidth / 8 },
+                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    ))
+        },
+        label = "engine_page_transition"
+    ) { page ->
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(13.dp)) {
-        if (selectedEngine == "ALL") {
+        if (page == "ALL") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(if (isFa) "سرورها" else "Servers", color = SoftWhite, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
@@ -1899,7 +1916,7 @@ private fun ServersScreen(
         }
 
         engineCards.forEach { card ->
-            val selected = selectedEngine == card.key
+            val selected = page == card.key
             val localizedTitle = if (isFa) when (card.key) {
                 "WIREGUARD" -> "سرورهای WireGuard"; "AMNEZIAWG" -> "سرورهای AmneziaWG"
                 "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای Xray"
@@ -1940,7 +1957,7 @@ private fun ServersScreen(
                 }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    when (selectedEngine) {
+                    when (page) {
                         "WIREGUARD" -> "WireGuard"
                         "AMNEZIAWG" -> "AmneziaWG"
                         "OPENVPN" -> "OpenVPN"
@@ -1950,24 +1967,24 @@ private fun ServersScreen(
                 )
             }
         }
-        if (selectedEngine != "ALL") {
-        if (selectedEngine == "XRAY") {
+        if (page != "ALL") {
+        if (page == "XRAY") {
             V2RayServersPanel(language, onProfileSelected = onV2RayProfileSelected)
         } else {
-            val accent = when (selectedEngine) { "WIREGUARD" -> Color(0xFF168BFF); "AMNEZIAWG" -> Color(0xFF9B4DFF); else -> Color(0xFFFF922E) }
-            val wgRows = if (selectedEngine == "WIREGUARD") wgProfiles else awgProfiles
+            val accent = when (page) { "WIREGUARD" -> Color(0xFF168BFF); "AMNEZIAWG" -> Color(0xFF9B4DFF); else -> Color(0xFFFF922E) }
+            val wgRows = if (page == "WIREGUARD") wgProfiles else awgProfiles
             val visibleWg = wgRows.filter { it.name.contains(query, true) || it.endpoint.contains(query, true) }
                 .filter { activeFilter != "FAVORITES" || ("WG:" + it.id) in favorites }
             val visibleOpenVpn = openVpnProfiles.filter { it.name.contains(query, true) || it.config.contains(query, true) }
                 .filter { activeFilter != "FAVORITES" || ("OVPN:" + it.id) in favorites }
 
-            Text(if (isFa) when (selectedEngine) {
+            Text(if (isFa) when (page) {
                 "WIREGUARD" -> "سرورهای WireGuard"; "AMNEZIAWG" -> "سرورهای AmneziaWG"; else -> "سرورهای OpenVPN"
-            } else when (selectedEngine) {
+            } else when (page) {
                 "WIREGUARD" -> "WireGuard servers"; "AMNEZIAWG" -> "AmneziaWG servers"; else -> "OpenVPN servers"
             }, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
-            if (selectedEngine == "OPENVPN") {
+            if (page == "OPENVPN") {
                 SoftButton(onClick = onImportOpenVpn, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isFa) "افزودن پروفایل OpenVPN (.ovpn)" else "Add OpenVPN profile (.ovpn)", fontWeight = FontWeight.Bold)
                 }
@@ -2024,6 +2041,7 @@ private fun ServersScreen(
             if (comparisonMessage.isNotBlank()) Text(comparisonMessage, color = Muted, fontSize = 11.sp)
         }
         }
+    }
     }
 }
 
