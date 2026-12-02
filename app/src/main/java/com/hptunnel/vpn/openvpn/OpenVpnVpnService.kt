@@ -74,15 +74,16 @@ class OpenVpnVpnService : VpnService() {
             "DISCONNECTED", "EXITING", "FATAL" -> {
                 nativeHandle = 0L
                 sendStatus(false, info.ifBlank { if (error) "OpenVPN connection failed." else null })
-                if (fatal || name.equals("EXITING", true)) stopTunnel()
+                stopTunnel(notify = false)
             }
         }
     }
     fun onNativeLog(message: String) {
         sendBroadcast(Intent(ACTION_LOG).setPackage(packageName).putExtra(EXTRA_LOG, message.take(4000)))
     }
-    private fun stopTunnel() {
+    private fun stopTunnel(notify: Boolean = true) {
         nativeHandle = 0L; builder = null; runCatching { tun?.close() }; tun = null
+        if (notify) sendStatus(false, null)
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
     override fun onRevoke() { if (nativeHandle != 0L) nativeStop(nativeHandle); stopTunnel(); super.onRevoke() }
