@@ -27,6 +27,7 @@ import com.hptunnel.vpn.v2ray.V2RayVpnService
 class MainActivity : ComponentActivity() {
     private lateinit var wireGuard: WireGuardController
     private val secureConfigStore by lazy { SecureConfigStore(this) }
+    private val openVpnProfileStore by lazy { OpenVpnProfileStore(this) }
     private var pendingConfig: String? = null
     private var pendingProtocol: TunnelProtocol = TunnelProtocol.AUTO
     private var pendingOptions: TunnelOptions = TunnelOptions()
@@ -177,6 +178,9 @@ class MainActivity : ComponentActivity() {
         runCatching { unregisterReceiver(v2RayStatsReceiver) }
         super.onDestroy()
     }
+    fun saveOpenVpnProfile(id: String, config: String, displayName: String? = null) = openVpnProfileStore.save(id, config, displayName)
+    fun loadOpenVpnProfiles(): List<OpenVpnProfile> = openVpnProfileStore.list()
+    fun deleteOpenVpnProfile(id: String) = openVpnProfileStore.delete(id)
     fun saveConfig(config: String) = secureConfigStore.save(config)
     fun loadConfig(): String? = secureConfigStore.load()
     fun clearConfig() = secureConfigStore.clear()

@@ -9,7 +9,7 @@ package com.hptunnel.vpn
  *
  * stripToWireGuard() remains available for diagnostics / comparison only.
  */
-enum class TunnelProtocol { AUTO, WIREGUARD, AMNEZIAWG }
+enum class TunnelProtocol { AUTO, WIREGUARD, AMNEZIAWG, OPENVPN }
 
 object AmneziaConfig {
     enum class Family { WIREGUARD, AMNEZIAWG }
@@ -18,6 +18,7 @@ object AmneziaConfig {
         TunnelProtocol.WIREGUARD -> Family.WIREGUARD
         TunnelProtocol.AMNEZIAWG -> Family.AMNEZIAWG
         TunnelProtocol.AUTO -> detect(configText).family
+        TunnelProtocol.OPENVPN -> throw IllegalArgumentException("OpenVPN profiles must be handled by the OpenVPN 3 engine.")
     }
 
     data class Detection(

@@ -609,6 +609,8 @@ fun HPTunnelApp() {
     var connected by remember { mutableStateOf(false) }
     // Decrypting saved profiles touches Android Keystore and must never block the UI thread.
     var profiles by remember { mutableStateOf<List<StoredProfile>>(emptyList()) }
+    var openVpnProfiles by remember { mutableStateOf<List<OpenVpnProfile>>(emptyList()) }
+    var selectedOpenVpnId by remember { mutableStateOf<String?>(null) }
     var importedConfig by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<ServerConfig?>(null) }
     var protocolChoice by remember { mutableStateOf(TunnelProtocol.AUTO) }
@@ -628,10 +630,12 @@ fun HPTunnelApp() {
 
     LaunchedEffect(activity) {
         val startupData = withContext(Dispatchers.IO) {
-            activity?.loadProfiles().orEmpty() to activity?.loadConfig().orEmpty()
+            Triple(activity?.loadProfiles().orEmpty(), activity?.loadConfig().orEmpty(), activity?.loadOpenVpnProfiles().orEmpty())
         }
         profiles = startupData.first
         importedConfig = startupData.second
+        openVpnProfiles = startupData.third
+        selectedOpenVpnId = openVpnProfiles.firstOrNull { it.config == importedConfig }?.id
         selected = profiles.firstOrNull { it.config == importedConfig }?.let {
             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
         }
@@ -697,6 +701,8 @@ fun HPTunnelApp() {
                     connectionMessage = it.message ?: s.disconnectFailed
                 }
             }
+        } else if (protocolChoice == TunnelProtocol.OPENVPN) {
+            connectionMessage = if (language == "فارسی") "موتور OpenVPN در حال آماده‌سازی است؛ پس از تأیید بیلد هسته، اتصال فعال می‌شود." else "OpenVPN engine is being prepared. Connection will be enabled after the core build is verified."
         } else if (importedConfig.isBlank()) {
             connectionMessage = s.needConfig
         } else {
@@ -1011,7 +1017,9 @@ fun HPTunnelApp() {
                                 Tab.SERVERS -> ServersScreen(
                                     s = s,
                                     profiles = profiles,
+                                    openVpnProfiles = openVpnProfiles,
                                     selectedId = selected?.id,
+                                    selectedOpenVpnId = selectedOpenVpnId,
                                     connected = connected,
                                     diagnostics = diagnostics,
                                     diagnosticsRunning = diagnosticsRunning,
@@ -1087,7 +1095,19 @@ fun HPTunnelApp() {
                                             protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.AUTO)
                                         }
                                     },
+                                    onSelectOpenVpn = { profile ->
+                                        selectedOpenVpnId = profile.id
+                                        selected = ServerConfig(profile.id, profile.name, "🔐", "OpenVPN profile", profile.config)
+                                        importedConfig = profile.config
+                                        protocolChoice = TunnelProtocol.OPENVPN
+                                    },
+                                    onDeleteOpenVpn = { id ->
+                                        activity?.deleteOpenVpnProfile(id)
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        if (selectedOpenVpnId == id) selectedOpenVpnId = null
+                                    },
                                     onSelect = { profile ->
+                                        selectedOpenVpnId = null
                                         activity?.setActiveProfile(profile.id)
                                         selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
                                         importedConfig = profile.config
@@ -1102,6 +1122,17 @@ fun HPTunnelApp() {
 
                                 Tab.IMPORT -> ImportScreen(
                                     s = s,
+                                    onOpenVpnConfig = { config, fileName ->
+                                        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+                                        activity?.saveOpenVpnProfile(id, config, fileName)
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        selectedOpenVpnId = id
+                                        selected = ServerConfig(id, fileName ?: "OpenVPN server", "🔐", "OpenVPN profile", config)
+                                        importedConfig = config
+                                        protocolChoice = TunnelProtocol.OPENVPN
+                                        connectionMessage = if (language == "فارسی") "پروفایل OpenVPN جداگانه ذخیره شد." else "OpenVPN profile saved separately."
+                                        tab = Tab.SERVERS
+                                    },
                                     onConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveProfile(id, config, fileName)
@@ -1112,6 +1143,7 @@ fun HPTunnelApp() {
                                             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
                                         }
                                         importedConfig = config
+                                        selectedOpenVpnId = null
                                         protocolChoice = TunnelProtocol.AUTO
                                         connectionMessage = s.importSuccess
                                         tab = Tab.SERVERS
@@ -1650,7 +1682,8 @@ private fun HomeScreen(
                 listOf(
                     TunnelProtocol.AUTO to s.protocolAuto,
                     TunnelProtocol.WIREGUARD to s.protocolWg,
-                    TunnelProtocol.AMNEZIAWG to s.protocolAwg
+                    TunnelProtocol.AMNEZIAWG to s.protocolAwg,
+                    TunnelProtocol.OPENVPN to "OpenVPN"
                 ).forEach { (value, label) ->
                     val active = protocol == value
                     Surface(
@@ -1726,7 +1759,9 @@ private fun HomeScreen(
 private fun ServersScreen(
     s: Strings,
     profiles: List<StoredProfile>,
+    openVpnProfiles: List<OpenVpnProfile>,
     selectedId: String?,
+    selectedOpenVpnId: String?,
     connected: Boolean,
     diagnostics: DiagnosticsResult?,
     diagnosticsRunning: Boolean,
@@ -1740,6 +1775,8 @@ private fun ServersScreen(
     onRunDiagnostics: () -> Unit,
     onRunComparison: () -> Unit,
     onApplyRecommendation: (String) -> Unit,
+    onSelectOpenVpn: (OpenVpnProfile) -> Unit,
+    onDeleteOpenVpn: (String) -> Unit,
     onSelect: (StoredProfile) -> Unit,
     onDelete: (String) -> Unit
 ) {
@@ -1855,13 +1892,56 @@ private fun ServersScreen(
             }
         }
     }
+
+        Spacer(Modifier.height(20.dp))
+        Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورهای OpenVPN" else "OPENVPN SERVERS", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(9.dp))
+        if (openVpnProfiles.isEmpty()) {
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "هنوز پروفایل OpenVPN وارد نشده" else "No OpenVPN profiles imported", color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "فایل‌های .ovpn در این بخش جدا از WireGuard نگهداری می‌شوند." else "Your .ovpn profiles are stored separately from WireGuard servers.", color = Muted, fontSize = 11.sp)
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                openVpnProfiles.forEach { profile ->
+                    val active = selectedOpenVpnId == profile.id
+                    GlassCard(Modifier.fillMaxWidth().then(if (active) Modifier.border(1.5.dp, LocalPalette.current.accent, RoundedCornerShape(22.dp)) else Modifier)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (active) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked, contentDescription = null, tint = if (active) LocalPalette.current.accent else Muted)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f).clickable { onSelectOpenVpn(profile) }) {
+                                Text(profile.name, color = SoftWhite, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(".ovpn • OpenVPN 3 Core", color = Muted, fontSize = 11.sp)
+                                Text(if (active) (if (LocalLayoutDirection.current == LayoutDirection.Rtl) "انتخاب‌شده" else "SELECTED") else (if (LocalLayoutDirection.current == LayoutDirection.Rtl) "برای انتخاب لمس کن" else "TAP TO SELECT"), color = LocalPalette.current.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = { onDeleteOpenVpn(profile.id) }) { Text(s.delete, color = Danger, fontWeight = FontWeight.Bold, fontSize = 11.sp) }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun ImportScreen(s: Strings, onConfig: (String, String?) -> Unit) {
+private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit, onConfig: (String, String?) -> Unit) {
     val context = LocalContext.current
     var showPaste by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
+
+    val openVpnFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }?.substringBeforeLast('.', missingDelimiterValue = "")?.takeIf { it.isNotBlank() }
+                val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+                require(text.contains("client", ignoreCase = true) && Regex("(?im)^\\\\s*remote\\\\s+\\\\S+").containsMatchIn(text)) { "Invalid .ovpn profile: client and remote directives are required." }
+                name to text
+            }.onSuccess { (name, config) -> onOpenVpnConfig(config, name) }
+                .onFailure { Toast.makeText(context, it.message ?: s.readFailed, Toast.LENGTH_LONG).show() }
+        }
+    }
 
     val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val contents = result.contents
@@ -1894,6 +1974,13 @@ private fun ImportScreen(s: Strings, onConfig: (String, String?) -> Unit) {
         Text(s.importDesc, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(22.dp))
 
+        ImportTile(
+            title = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "وارد کردن فایل OpenVPN (.ovpn)" else "Import OpenVPN (.ovpn)",
+            subtitle = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "پروفایل OpenVPN را جداگانه اضافه کن" else "Add a separate OpenVPN server profile",
+            icon = Icons.Default.Shield,
+            onClick = { openVpnFilePicker.launch(arrayOf("*/*")) }
+        )
+        Spacer(Modifier.height(12.dp))
         ImportTile(
             title = s.importFile,
             subtitle = s.importFileHint,
@@ -2324,7 +2411,8 @@ private fun MinimalEngineSettingsSection(
                 listOf(
                     TunnelProtocol.AUTO to "Auto",
                     TunnelProtocol.WIREGUARD to "WireGuard",
-                    TunnelProtocol.AMNEZIAWG to "AmneziaWG"
+                    TunnelProtocol.AMNEZIAWG to "AmneziaWG",
+                    TunnelProtocol.OPENVPN to "OpenVPN"
                 ).forEach { (engine, label) ->
                     FilterChip(
                         selected = protocol == engine,
@@ -2385,6 +2473,26 @@ private fun MinimalEngineSettingsSection(
                     unfocusedTextColor = SoftWhite
                 )
             )
+        }
+
+        if (protocol == TunnelProtocol.OPENVPN) {
+            var ipv6Enabled by remember { mutableStateOf(prefs.getBoolean("openvpn_ipv6", true)) }
+            var redirectGateway by remember { mutableStateOf(prefs.getBoolean("openvpn_redirect_gateway", true)) }
+            var blockOutsideDns by remember { mutableStateOf(prefs.getBoolean("openvpn_block_outside_dns", true)) }
+            GlassCard(Modifier.fillMaxWidth()) {
+                Text(if (fa) "تنظیمات اختصاصی OpenVPN" else "OPENVPN ADVANCED", color = MinimalCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(if (fa) "این گزینه‌ها فقط برای پروفایل‌های OpenVPN ذخیره می‌شوند." else "These options are stored only for OpenVPN profiles.", color = Muted, fontSize = 11.sp)
+                listOf(
+                    Triple(if (fa) "پشتیبانی IPv6" else "Enable IPv6", ipv6Enabled) { value: Boolean -> ipv6Enabled = value; prefs.edit().putBoolean("openvpn_ipv6", value).apply() },
+                    Triple(if (fa) "استفاده از مسیر پیش‌فرض VPN" else "Redirect default gateway", redirectGateway) { value: Boolean -> redirectGateway = value; prefs.edit().putBoolean("openvpn_redirect_gateway", value).apply() },
+                    Triple(if (fa) "جلوگیری از نشت DNS" else "Block DNS outside tunnel", blockOutsideDns) { value: Boolean -> blockOutsideDns = value; prefs.edit().putBoolean("openvpn_block_outside_dns", value).apply() }
+                ).forEach { (label, checked, onChange) ->
+                    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(label, color = SoftWhite, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(checked = checked, onCheckedChange = onChange)
+                    }
+                }
+            }
         }
 
         GlassCard(Modifier.fillMaxWidth()) {
@@ -2575,7 +2683,8 @@ private fun MinimalHomeScreen(
                 listOf(
                     TunnelProtocol.AUTO to s.protocolAuto,
                     TunnelProtocol.WIREGUARD to s.protocolWg,
-                    TunnelProtocol.AMNEZIAWG to s.protocolAwg
+                    TunnelProtocol.AMNEZIAWG to s.protocolAwg,
+                    TunnelProtocol.OPENVPN to "OpenVPN"
                 ).forEach { (value, label) ->
                     val active = protocol == value
                     Surface(
