@@ -20,7 +20,10 @@ android {
                 cppFlags += listOf("-std=c++20")
                 arguments += listOf("-DANDROID_STL=c++_shared")
                 System.getenv("OPENVPN3_ANDROID_DEPS")?.takeIf { it.isNotBlank() }?.let {
-                    arguments += listOf("-DCMAKE_PREFIX_PATH=$it")
+                    arguments += listOf(
+                    "-DCMAKE_PREFIX_PATH=$it",
+                    "-DASIO_INCLUDE_DIR=$it/include"
+                )
                 }
             }
         }

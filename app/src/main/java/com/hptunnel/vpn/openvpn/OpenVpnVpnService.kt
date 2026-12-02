@@ -160,8 +160,6 @@ class OpenVpnVpnService : VpnService() {
         const val EXTRA_IPV6 = "ipv6"
         const val EXTRA_REDIRECT = "redirect"
         const val EXTRA_BLOCK_DNS = "block_dns"
-        const val EXTRA_USERNAME = "username"
-        const val EXTRA_PASSWORD = "password"
         const val EXTRA_CONNECTED = "connected"
         const val EXTRA_ERROR = "error"
         const val EXTRA_LOG = "log"
