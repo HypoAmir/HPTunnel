@@ -19,6 +19,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Verify pinned OpenVPN 3 Core source
+        run: |
+          test -f third_party/openvpn3/client/ovpncli.hpp
+          test -f third_party/openvpn3/openvpn/tun/builder/base.hpp
+          grep -q 'SPDX-License-Identifier' third_party/openvpn3/client/ovpncli.hpp
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -32,6 +39,50 @@ jobs:
         uses: android-actions/setup-android@v4
       - name: Install Android SDK, NDK and CMake
         run: sdkmanager 'platforms;android-35' 'platforms;android-36' 'build-tools;35.0.0' 'build-tools;36.0.0' 'platform-tools' 'ndk;27.0.12077973' 'cmake;3.22.1'
+      - name: Build Android OpenVPN 3 Core dependencies
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          "$RUNNER_TEMP/vcpkg/vcpkg" install --triplet arm64-android --x-manifest-root="$GITHUB_WORKSPACE/app/src/main/cpp" --x-install-root="$GITHUB_WORKSPACE/vcpkg_installed"
+          DEPS_PREFIX="$GITHUB_WORKSPACE/vcpkg_installed/arm64-android"
+          echo "OPENVPN3_ANDROID_DEPS=$DEPS_PREFIX" >> "$GITHUB_ENV"
+
+          # Discover the actual triplet files instead of guessing whether the
+          # vcpkg port exports a CMake config package or a particular layout.
+          LZ4_HEADER="$(find "$DEPS_PREFIX" -type f -name lz4.h ! -path '*/debug/*' -print -quit)"
+          LZ4_LIBRARY="$(find "$DEPS_PREFIX" -type f \( -name liblz4.a -o -name liblz4.so \) ! -path '*/debug/*' -print -quit)"
+          if [ -z "$LZ4_HEADER" ] || [ -z "$LZ4_LIBRARY" ]; then
+            echo "Android LZ4 files missing from vcpkg triplet: $DEPS_PREFIX"
+            find "$DEPS_PREFIX" -iname '*lz4*' -print || true
+            exit 1
+          fi
+          echo "OPENVPN3_LZ4_INCLUDE_DIR=$(dirname "$LZ4_HEADER")" >> "$GITHUB_ENV"
+          echo "OPENVPN3_LZ4_LIBRARY=$LZ4_LIBRARY" >> "$GITHUB_ENV"
+
+          # OpenVPN's FindPkgConfig shim delegates OpenSSL discovery to CMake.
+          # Export exact target-triplet paths so CMake never picks host libraries.
+          OPENSSL_HEADER="$(find "$DEPS_PREFIX" -type f -path '*/include/openssl/ssl.h' ! -path '*/debug/*' -print -quit)"
+          OPENSSL_CRYPTO="$(find "$DEPS_PREFIX" -type f -name libcrypto.a ! -path '*/debug/*' -print -quit)"
+          OPENSSL_SSL="$(find "$DEPS_PREFIX" -type f -name libssl.a ! -path '*/debug/*' -print -quit)"
+          if [ -z "$OPENSSL_HEADER" ] || [ -z "$OPENSSL_CRYPTO" ] || [ -z "$OPENSSL_SSL" ]; then
+            echo "Android OpenSSL files missing from vcpkg triplet: $DEPS_PREFIX"
+            find "$DEPS_PREFIX" \( -iname 'ssl.h' -o -iname 'libcrypto*' -o -iname 'libssl*' \) -print || true
+            exit 1
+          fi
+          OPENSSL_INCLUDE_DIR="$(dirname "$(dirname "$OPENSSL_HEADER")")"
+          echo "OPENVPN3_OPENSSL_INCLUDE_DIR=$OPENSSL_INCLUDE_DIR" >> "$GITHUB_ENV"
+          echo "OPENVPN3_OPENSSL_CRYPTO_LIBRARY=$OPENSSL_CRYPTO" >> "$GITHUB_ENV"
+          echo "OPENVPN3_OPENSSL_SSL_LIBRARY=$OPENSSL_SSL" >> "$GITHUB_ENV"
+          echo "Discovered OpenSSL include: $OPENSSL_INCLUDE_DIR"
+          echo "Discovered OpenSSL crypto: $OPENSSL_CRYPTO"
+          echo "Discovered OpenSSL ssl: $OPENSSL_SSL"
+
+          PKG_CONFIG_PATH="$DEPS_PREFIX/lib/pkgconfig:$DEPS_PREFIX/debug/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+          echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+          echo "Discovered LZ4 header: $LZ4_HEADER"
+          echo "Discovered LZ4 library: $LZ4_LIBRARY"
+          PKG_CONFIG_PATH="$PKG_CONFIG_PATH" pkg-config --modversion openssl liblz4
       - name: Prepare official AmneziaWG 3.1 source
         run: bash scripts/prepare-awg31.sh
       - name: Build official Xray libXray Android binding
