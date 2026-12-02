@@ -630,11 +630,11 @@ fun HPTunnelApp() {
 
     LaunchedEffect(activity) {
         val startupData = withContext(Dispatchers.IO) {
-            Triple(activity?.loadProfiles().orEmpty(), activity?.loadActiveOpenVpnProfile(), activity?.loadOpenVpnProfiles().orEmpty())
+            Triple(activity?.loadProfiles().orEmpty(), activity?.loadActiveOpenVpnProfile(), activity?.loadOpenVpnProfiles().orEmpty() to activity?.loadConfig().orEmpty())
         }
         profiles = startupData.first
-        openVpnProfiles = startupData.third
-        importedConfig = startupData.second?.config ?: activity?.loadConfig().orEmpty()
+        openVpnProfiles = startupData.third.first
+        importedConfig = startupData.second?.config ?: startupData.third.second
         selectedOpenVpnId = startupData.second?.id
         selected = startupData.second?.let { ServerConfig(it.id, it.name, "🔐", "OpenVPN profile", it.config) }
             ?: profiles.firstOrNull { it.config == importedConfig }?.let {
