@@ -19,13 +19,15 @@ class OpenVpnVpnService : VpnService() {
     private var builder: Builder? = null
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var nativeHandle = 0L
+    @Volatile private var stopRequested = false
     external fun nativeStart(profile: String, username: String, password: String): Long
     external fun nativeStop(handle: Long)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { if (nativeHandle != 0L) nativeStop(nativeHandle) else stopTunnel() }
+            ACTION_STOP -> { stopRequested = true; if (nativeHandle != 0L) nativeStop(nativeHandle) else stopTunnel() }
             ACTION_START -> {
+                stopRequested = false
                 startForeground(7433, notification("Starting OpenVPN…"))
                 val profile = intent.getStringExtra(EXTRA_PROFILE).orEmpty()
                 Thread {
@@ -33,8 +35,9 @@ class OpenVpnVpnService : VpnService() {
                     val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
                     val result = runCatching { nativeStart(profile, username, password) }
                     result.onSuccess { handle ->
-                        nativeHandle = handle
                         if (handle == 0L) { sendStatus(false, "OpenVPN could not initialize the profile."); stopTunnel() }
+                        else if (stopRequested) nativeStop(handle)
+                        else nativeHandle = handle
                     }.onFailure { sendStatus(false, it.message ?: "OpenVPN failed."); stopTunnel() }
                 }.start()
             }
