@@ -1950,6 +1950,7 @@ private fun ServersScreen(
                 )
             }
         }
+        if (selectedEngine != "ALL") {
         if (selectedEngine == "XRAY") {
             V2RayServersPanel(language, onProfileSelected = onV2RayProfileSelected)
         } else {
@@ -1967,6 +1968,9 @@ private fun ServersScreen(
             }, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
             if (selectedEngine == "OPENVPN") {
+                SoftButton(onClick = onImportOpenVpn, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isFa) "افزودن پروفایل OpenVPN (.ovpn)" else "Add OpenVPN profile (.ovpn)", fontWeight = FontWeight.Bold)
+                }
                 if (visibleOpenVpn.isEmpty()) GlassCard(Modifier.fillMaxWidth()) {
                     Text(if (isFa) "هنوز پروفایل OpenVPN اضافه نشده." else "No OpenVPN profiles yet.", color = Muted, fontSize = 12.sp)
                 } else visibleOpenVpn.forEach { profile ->
@@ -2018,6 +2022,7 @@ private fun ServersScreen(
             }
             if (diagnosticsMessage.isNotBlank()) Text(diagnosticsMessage, color = Muted, fontSize = 11.sp)
             if (comparisonMessage.isNotBlank()) Text(comparisonMessage, color = Muted, fontSize = 11.sp)
+        }
         }
     }
 }
