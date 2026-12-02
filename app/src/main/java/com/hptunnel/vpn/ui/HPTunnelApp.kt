@@ -771,7 +771,7 @@ fun HPTunnelApp() {
                     result.onFailure { connectionMessage = it.message ?: s.disconnectFailed }
                 }
             }
-        } else if (settingsEngineKey == "OPENVPN" || protocolChoice == TunnelProtocol.OPENVPN) {
+        } else if (settingsEngineKey == "OPENVPN") {
             val profile = openVpnProfiles.firstOrNull { it.id == selectedOpenVpnId }
             if (profile == null || importedConfig.isBlank()) {
                 connectionMessage = if (language == "فارسی") "ابتدا یک پروفایل OpenVPN انتخاب کن." else "Select an OpenVPN profile first."
