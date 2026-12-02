@@ -1843,8 +1843,8 @@ private fun ServersScreen(
         mutableStateOf(context.getSharedPreferences("hptunnel_server_ui", android.content.Context.MODE_PRIVATE)
             .getStringSet("favorites", emptySet()).orEmpty().toSet())
     }
-    val wgProfiles = profiles.filter { it.protocolOverride != "AMNEZIAWG" && AmneziaConfig.detect(it.config).family != AmneziaConfig.Family.AMNEZIAWG }
-    val awgProfiles = profiles.filter { it.protocolOverride == "AMNEZIAWG" || AmneziaConfig.detect(it.config).family == AmneziaConfig.Family.AMNEZIAWG }
+    val wgProfiles = profiles.filter { it.protocolOverride != "AMNEZIAWG" }
+    val awgProfiles = profiles.filter { it.protocolOverride == "AMNEZIAWG" }
     val xrayCount = remember(context) { runCatching { V2RayProfileStore(context).loadProfiles().count { it.sourceUrl.isNullOrBlank() } }.getOrDefault(0) }
     val engineCards = listOf(
         EngineCard("WIREGUARD", "WireGuard", Color(0xFF168BFF), wgProfiles.size, if (isFa) "عملکرد بالا و امن" else "High performance & secure"),
@@ -2209,7 +2209,6 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
     }
 }
 
-@Composable
 @Composable
 private fun ImportTile(
     title: String,
