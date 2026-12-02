@@ -18,7 +18,7 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++20")
-                arguments += listOf("-DANDROID_STL=c++_shared")
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH")
                 System.getenv("OPENVPN3_ANDROID_DEPS")?.takeIf { it.isNotBlank() }?.let {
                     arguments += listOf(
                     "-DCMAKE_PREFIX_PATH=$it",

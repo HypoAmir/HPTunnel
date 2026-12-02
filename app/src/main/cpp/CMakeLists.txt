@@ -24,8 +24,8 @@ if(NOT DEFINED ENV{OPENVPN3_LZ4_LIBRARY} OR
     message(FATAL_ERROR
         "Android LZ4 library was not found. Check the vcpkg discovery step.")
 endif()
-set(LZ4_INCLUDE_DIR "$ENV{OPENVPN3_LZ4_INCLUDE_DIR}" CACHE PATH "Android LZ4 include directory")
-set(LZ4_LIBRARY "$ENV{OPENVPN3_LZ4_LIBRARY}" CACHE FILEPATH "Android LZ4 library")
+set(LZ4_INCLUDE_DIR "$ENV{OPENVPN3_LZ4_INCLUDE_DIR}" CACHE PATH "Android LZ4 include directory" FORCE)
+set(LZ4_LIBRARY "$ENV{OPENVPN3_LZ4_LIBRARY}" CACHE FILEPATH "Android LZ4 library" FORCE)
 
 list(PREPEND CMAKE_MODULE_PATH
     "${CMAKE_CURRENT_LIST_DIR}/cmake"
