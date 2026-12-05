@@ -1898,8 +1898,17 @@ private fun ServersScreen(
         }.getOrNull()
     }
     val xrayStore = remember(context) { V2RayProfileStore(context) }
-    val xrayServerCount = runCatching { xrayStore.loadProfiles().size }.getOrDefault(0)
-    val xraySubscriptionCount = runCatching { xrayStore.loadSubscriptions().size }.getOrDefault(0)
+    var xrayServerCount by remember(xrayStore) { mutableStateOf(0) }
+    var xraySubscriptionCount by remember(xrayStore) { mutableStateOf(0) }
+    // Profile storage may contain thousands of imported configs; never read it on the UI thread.
+    LaunchedEffect(xrayStore) {
+        val counts = withContext(Dispatchers.IO) {
+            runCatching { xrayStore.loadProfiles().size }.getOrDefault(0) to
+                runCatching { xrayStore.loadSubscriptions().size }.getOrDefault(0)
+        }
+        xrayServerCount = counts.first
+        xraySubscriptionCount = counts.second
+    }
     val engineCards = listOf(
         EngineCard("WIREGUARD", "WireGuard + AmneziaWG", Color(0xFF398DFF), combinedWgProfiles.size, if (isFa) "WireGuard و نسخه ضد فیلتر Amnezia" else "Standard and obfuscated WireGuard"),
         EngineCard("OPENVPN", "OpenVPN", Color(0xFFFF922E), openVpnProfiles.size, if (isFa) "اتصال منعطف و قابل‌اعتماد" else "Flexible & reliable VPN"),
