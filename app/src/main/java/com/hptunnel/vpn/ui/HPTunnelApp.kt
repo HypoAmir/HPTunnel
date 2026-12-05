@@ -1959,17 +1959,6 @@ private fun ServersScreen(
     val wgProfiles = profiles.filter { it.protocolOverride != "AMNEZIAWG" }
     val awgProfiles = profiles.filter { it.protocolOverride == "AMNEZIAWG" }
     val combinedWgProfiles = profiles.filter { it.protocolOverride != "OPENVPN" }
-    val v2RayLogo = remember(context) {
-        runCatching {
-            if (Build.VERSION.SDK_INT >= 28) {
-                ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.resources, R.drawable.ic_engine_v2ray_logo)).asImageBitmap()
-            } else {
-                context.resources.openRawResource(R.drawable.ic_engine_v2ray_logo).use {
-                    BitmapFactory.decodeStream(it)?.asImageBitmap()
-                }
-            }
-        }.getOrNull()
-    }
     val xrayStore = remember(context) { V2RayProfileStore(context) }
     var xrayServerCount by remember(xrayStore) { mutableStateOf(0) }
     var xraySubscriptionCount by remember(xrayStore) { mutableStateOf(0) }
@@ -2041,14 +2030,19 @@ private fun ServersScreen(
                     for (i in 0..5) drawCircle(card.accent.copy(alpha = .04f + i * .008f), radius = size.height * (.28f + i * .12f), center = Offset(size.width * .9f, size.height * .5f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
                 }
                 Row(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(68.dp).clip(CircleShape).background(Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f)))).border(1.dp, card.accent.copy(alpha = .7f), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(68.dp)
+                            .clip(if (card.key == "XRAY") RoundedCornerShape(16.dp) else CircleShape)
+                            .background(if (card.key == "XRAY") Color.Black else Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f))))
+                            .then(if (card.key == "XRAY") Modifier.border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(16.dp)) else Modifier.border(1.dp, card.accent.copy(alpha = .7f), CircleShape)),
+                        contentAlignment = Alignment.Center
+                    ) {
                         when (card.key) {
                             "WIREGUARD" -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Image(painter = painterResource(R.drawable.ic_engine_wireguard), contentDescription = "WireGuard", modifier = Modifier.size(29.dp).clip(CircleShape), contentScale = ContentScale.Fit)
                                 Image(painter = painterResource(R.drawable.ic_engine_amneziawg), contentDescription = "AmneziaWG", modifier = Modifier.size(29.dp).clip(CircleShape), contentScale = ContentScale.Fit)
                             }
-                            "XRAY" -> if (v2RayLogo != null) Image(bitmap = v2RayLogo, contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)
-                                else Image(painter = painterResource(R.drawable.ic_engine_v2ray), contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)
+                            "XRAY" -> Image(painter = painterResource(R.drawable.ic_engine_v2ray_v2box), contentDescription = "V2Ray", modifier = Modifier.size(58.dp), contentScale = ContentScale.Fit)
                             else -> Image(painter = painterResource(R.drawable.ic_engine_openvpn), contentDescription = "OpenVPN", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
                         }
                     }
