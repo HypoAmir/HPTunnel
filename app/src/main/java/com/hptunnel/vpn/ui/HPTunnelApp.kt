@@ -1484,56 +1484,124 @@ private fun SplashScreen(title: String, tagline: String, isRtl: Boolean) {
     val accent = LocalPalette.current.accent
     val accentBright = LocalPalette.current.accentBright
 
-    // One-shot entrance
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
+
     val logoAlpha by animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(520, easing = FastOutSlowInEasing),
+        animationSpec = tween(560, easing = FastOutSlowInEasing),
         label = "splash-logo-alpha"
     )
     val logoScale by animateFloatAsState(
-        targetValue = if (entered) 1f else 0.78f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = 140f),
+        targetValue = if (entered) 1f else 0.62f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 115f),
         label = "splash-logo-scale"
+    )
+    val morphRotation by animateFloatAsState(
+        targetValue = if (entered) 0f else -82f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 95f),
+        label = "splash-logo-morph"
     )
     val textAlpha by animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(600, delayMillis = 260, easing = FastOutSlowInEasing),
+        animationSpec = tween(680, delayMillis = 300, easing = FastOutSlowInEasing),
         label = "splash-text-alpha"
     )
 
-    // Looping motion: soft breathing glow + sliding loading bar
-    val loop = rememberInfiniteTransition(label = "splash-loop")
+    val loop = rememberInfiniteTransition(label = "tech-morph-loop")
     val breathe by loop.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.04f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "splash-breathe"
+        initialValue = 0.96f,
+        targetValue = 1.045f,
+        animationSpec = infiniteRepeatable(tween(1550, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "tech-morph-breathe"
     )
     val sweep by loop.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1150, easing = LinearEasing)),
-        label = "splash-sweep"
+        animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing)),
+        label = "tech-morph-scan"
+    )
+    val orbit by loop.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing)),
+        label = "tech-morph-orbit"
     )
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(backgroundBrush(LocalGlassStyle.current, accent))
-            // swallow touches so nothing underneath can be tapped while loading
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xFF050B18), Color(0xFF102B50), Color(0xFF071426), Color(0xFF050B18)),
+                    start = Offset(0f, 0f),
+                    end = Offset(1100f + sweep * 520f, 1900f)
+                )
+            )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
         contentAlignment = Alignment.Center
     ) {
-        // Ambient glow behind the logo
+        // Lightweight circuit traces, orbit rings and scanline; drawn in one Canvas layer.
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f - 38.dp.toPx())
+            val unit = size.minDimension
+            val ringColor = Color(0xFF5CB8FF)
+            for (i in 1..3) {
+                drawCircle(
+                    color = ringColor.copy(alpha = (0.12f - i * 0.022f).coerceAtLeast(0.025f)),
+                    radius = unit * (0.19f + i * 0.085f),
+                    center = center,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = (1.1f - i * 0.18f).dp.toPx())
+                )
+            }
+            val orbitRadians = Math.toRadians(orbit.toDouble())
+            val orbitPoint = Offset(
+                center.x + kotlin.math.cos(orbitRadians).toFloat() * unit * 0.275f,
+                center.y + kotlin.math.sin(orbitRadians).toFloat() * unit * 0.275f
+            )
+            drawCircle(Color(0xFF8EDBFF).copy(alpha = 0.85f), radius = 3.2.dp.toPx(), center = orbitPoint)
+            drawCircle(Color(0xFF8EDBFF).copy(alpha = 0.14f), radius = 10.dp.toPx(), center = orbitPoint)
+
+            val left = size.width * 0.12f
+            val right = size.width * 0.88f
+            val top = size.height * 0.27f
+            val bottom = size.height * 0.73f
+            val trace = Color(0xFF62B9F4).copy(alpha = 0.18f)
+            val nodes = listOf(
+                Offset(left, top), Offset(left + 34.dp.toPx(), top),
+                Offset(right - 34.dp.toPx(), top + 44.dp.toPx()), Offset(right, top + 44.dp.toPx()),
+                Offset(left, bottom), Offset(left + 30.dp.toPx(), bottom),
+                Offset(right - 30.dp.toPx(), bottom - 34.dp.toPx()), Offset(right, bottom - 34.dp.toPx())
+            )
+            drawLine(trace, nodes[0], nodes[1], strokeWidth = 1.dp.toPx())
+            drawLine(trace, nodes[2], nodes[3], strokeWidth = 1.dp.toPx())
+            drawLine(trace, nodes[4], nodes[5], strokeWidth = 1.dp.toPx())
+            drawLine(trace, nodes[6], nodes[7], strokeWidth = 1.dp.toPx())
+            nodes.forEachIndexed { index, point ->
+                if (index % 2 == 1) drawCircle(Color(0xFF8EDBFF).copy(alpha = 0.5f), 2.dp.toPx(), point)
+            }
+            for (i in 0 until 18) {
+                val x = size.width * (((i * 37) % 97) / 97f)
+                val y = size.height * (((i * 53) % 89) / 89f)
+                val pulse = 0.18f + 0.22f * ((sweep + i * 0.13f) % 1f)
+                drawCircle(Color(0xFFB8E8FF).copy(alpha = pulse), (1.1f + (i % 3) * 0.45f).dp.toPx(), Offset(x, y))
+            }
+            val scanY = size.height * (0.18f + sweep * 0.64f)
+            drawLine(
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF7BD3FF).copy(alpha = 0.20f), Color.Transparent)),
+                start = Offset(0f, scanY),
+                end = Offset(size.width, scanY),
+                strokeWidth = 1.2.dp.toPx()
+            )
+        }
+
         Box(
             Modifier
                 .size(340.dp)
                 .graphicsLayer { scaleX = breathe; scaleY = breathe; alpha = logoAlpha }
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(accent.copy(alpha = 0.34f), accent.copy(alpha = 0.08f), Color.Transparent)
+                        colors = listOf(Color(0xFF287FC8).copy(alpha = 0.30f), accent.copy(alpha = 0.10f), Color.Transparent)
                     )
                 )
         )
@@ -1546,7 +1614,12 @@ private fun SplashScreen(title: String, tagline: String, isRtl: Boolean) {
                     .size(210.dp)
                     .graphicsLayer {
                         val sc = logoScale * breathe
-                        scaleX = sc; scaleY = sc; alpha = logoAlpha
+                        scaleX = sc
+                        scaleY = sc
+                        rotationY = morphRotation
+                        rotationZ = morphRotation * 0.08f
+                        cameraDistance = 18f * density
+                        alpha = logoAlpha
                     }
             )
             Spacer(Modifier.height(4.dp))
@@ -1561,7 +1634,7 @@ private fun SplashScreen(title: String, tagline: String, isRtl: Boolean) {
             Spacer(Modifier.height(6.dp))
             Text(
                 tagline,
-                color = Muted,
+                color = Color(0xFFB9D7F2),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = if (isRtl) 0.sp else 1.4.sp,
