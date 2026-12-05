@@ -2033,7 +2033,7 @@ private fun ServersScreen(
                     Box(
                         Modifier.size(68.dp)
                             .clip(if (card.key == "XRAY") RoundedCornerShape(16.dp) else CircleShape)
-                            .background(if (card.key == "XRAY") Color.Black else Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f))))
+                            .background(if (card.key == "XRAY") Brush.linearGradient(listOf(Color.Black, Color.Black)) else Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f))))
                             .then(if (card.key == "XRAY") Modifier.border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(16.dp)) else Modifier.border(1.dp, card.accent.copy(alpha = .7f), CircleShape)),
                         contentAlignment = Alignment.Center
                     ) {
