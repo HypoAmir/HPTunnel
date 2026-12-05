@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="512dp"
+    android:height="512dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:fillColor="#000000" android:pathData="M0,0h512v512h-512z" />
+    <!-- Complete V2Box V silhouette: full left stem, diagonal body, and sharp lower point. -->
+    <path android:fillColor="#FFFFFF" android:pathData="M70,151h60v84l90,-84h65L130,352V177H70z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M211,304c0,-34 24,-56 60,-56 34,0 57,19 57,49 0,21 -10,35 -32,53l-32,26h66v43h-133v-36l68,-57c12,-10 17,-17 17,-27 0,-10 -6,-16 -16,-16 -12,0 -19,8 -19,21z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M336,144l51,-23 89,30 -51,25z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M333,157l83,33v88l-83,-37z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M427,190l52,-33v89l-52,32z" />
+</vector>

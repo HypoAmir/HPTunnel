@@ -99,6 +99,13 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     var selectedUsageSubscriptionId by rememberSaveable { mutableStateOf("") }
     var deletingSubscription by remember { mutableStateOf<V2RaySubscription?>(null) }
 
+    // Build these indexes once per profile update instead of filtering the full list
+    // again for every subscription during every recomposition.
+    val profilesBySubscription = remember(profiles) {
+        profiles.filter { !it.sourceUrl.isNullOrBlank() }.groupBy { it.sourceUrl.orEmpty() }
+    }
+    val manualProfiles = remember(profiles) { profiles.filter { it.sourceUrl.isNullOrBlank() } }
+
     LaunchedEffect(store) {
         profiles = withContext(Dispatchers.IO) { store.loadProfiles() }
         subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
@@ -318,7 +325,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
 
         if (subscriptions.isNotEmpty()) {
             subscriptions.forEach { subscription ->
-                val subscriptionProfiles = profiles.filter { it.sourceUrl == subscription.url }
+                val subscriptionProfiles = profilesBySubscription[subscription.url].orEmpty()
                 val isExpanded = subscription.id in expandedSubscriptionIds
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp))
@@ -399,7 +406,6 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             }
         }
 
-        val manualProfiles = profiles.filter { it.sourceUrl.isNullOrBlank() }
         Text(if (isFa) "کانفیگ‌های عادی" else "MANUAL CONFIGS", color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
         if (manualProfiles.isEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(LocalPalette.current.accent.copy(alpha = 0.13f)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
