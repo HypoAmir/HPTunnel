@@ -1,11 +1,23 @@
 package com.hptunnel.vpn.ui
 
 import android.content.Intent
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -226,33 +238,98 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
     }
 
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents?.trim()
+        if (!scanned.isNullOrBlank()) {
+            if (scanned.startsWith("http://", true) || scanned.startsWith("https://", true)) {
+                importSubscription(scanned)
+            } else {
+                saveImported(scanned, if (isFa) "اسکن QR" else "QR scan")
+            }
+        }
+    }
+    val qrImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                val decoded = withContext(Dispatchers.IO) {
+                    runCatching { decodeQrFromImage(context, uri) }
+                }
+                decoded.onSuccess { scanned ->
+                    if (scanned.startsWith("http://", true) || scanned.startsWith("https://", true)) {
+                        importSubscription(scanned)
+                    } else {
+                        saveImported(scanned, if (isFa) "QR گالری" else "Gallery QR")
+                    }
+                }.onFailure { error ->
+                    Toast.makeText(
+                        context,
+                        error.message ?: if (isFa) "کد QR در تصویر پیدا نشد" else "No readable QR code found in this image",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    busy = false
+                }
+            }
+        }
+    }
+
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text("V2Ray", color = V2Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Text("Xray Engine", color = LocalPalette.current.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { filePicker.launch(arrayOf("*/*")) },
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(13.dp),
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
-                Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isFa) "ورود فایل" else "Import file", fontSize = 12.sp)
+                Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(if (isFa) "فایل" else "File", fontSize = 10.sp, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = {
+                    val options = ScanOptions().apply {
+                        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        setPrompt(if (isFa) "کد QR کانفیگ V2Ray را مقابل دوربین بگیرید" else "Scan a V2Ray configuration QR code")
+                        setBeepEnabled(false)
+                        setOrientationLocked(false)
+                    }
+                    qrScanner.launch(options)
+                },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
+            ) {
+                Text(if (isFa) "دوربین" else "Camera", fontSize = 10.sp, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = { qrImagePicker.launch("image/*") },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
+            ) {
+                Text(if (isFa) "گالری" else "Gallery", fontSize = 10.sp, maxLines = 1)
             }
             OutlinedButton(
                 onClick = { showTextDialog = true },
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(13.dp),
+                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isFa) "ورود متن / لینک" else "Import text", fontSize = 12.sp)
+                Icon(Icons.Default.Add, null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(3.dp))
+                Text(if (isFa) "متن/لینک" else "Text", fontSize = 10.sp, maxLines = 1)
             }
         }
 
@@ -633,6 +710,46 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
             }, color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
                 fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+private fun decodeQrFromImage(context: Context, uri: Uri): String {
+    val resolver = context.contentResolver
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val boundsStream = resolver.openInputStream(uri) ?: error("Could not open the selected image.")
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
+    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected file is not a readable image." }
+
+    var sampleSize = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 2048) sampleSize *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+    val bitmap = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+        ?: error("Could not decode the selected image.")
+
+    try {
+        val hints = mapOf<DecodeHintType, Any>(
+            DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+            DecodeHintType.TRY_HARDER to true,
+            DecodeHintType.CHARACTER_SET to "UTF-8"
+        )
+        fun decode(sourceBitmap: Bitmap): String {
+            val pixels = IntArray(sourceBitmap.width * sourceBitmap.height)
+            sourceBitmap.getPixels(pixels, 0, sourceBitmap.width, 0, 0, sourceBitmap.width, sourceBitmap.height)
+            val source = RGBLuminanceSource(sourceBitmap.width, sourceBitmap.height, pixels)
+            val reader = MultiFormatReader().apply { setHints(hints) }
+            return try {
+                reader.decodeWithState(BinaryBitmap(HybridBinarizer(source))).text
+            } finally {
+                reader.reset()
+            }
+        }
+        return runCatching { decode(bitmap) }.recoverCatching {
+            val matrix = Matrix().apply { postRotate(90f) }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            try { decode(rotated) } finally { if (rotated !== bitmap) rotated.recycle() }
+        }.getOrElse { throw IllegalArgumentException("No readable QR code found in this image.", it) }
+    } finally {
+        bitmap.recycle()
     }
 }
 
