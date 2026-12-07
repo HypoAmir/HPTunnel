@@ -51,6 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.hptunnel.vpn.MainActivity
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.hptunnel.vpn.v2ray.SubscriptionInfo
 import com.hptunnel.vpn.v2ray.V2RayImportParser
 import com.hptunnel.vpn.v2ray.V2RayProfile
@@ -226,33 +228,65 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
     }
 
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents?.trim()
+        if (!scanned.isNullOrBlank()) {
+            when {
+                scanned.startsWith("https://", ignoreCase = true) -> importSubscription(scanned)
+                else -> saveImported(scanned, if (isFa) "اسکن QR" else "QR import")
+            }
+        }
+    }
+
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text("V2Ray", color = V2Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Text("Xray Engine", color = LocalPalette.current.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = { filePicker.launch(arrayOf("*/*")) },
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 10.dp),
                 shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
-                Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isFa) "ورود فایل" else "Import file", fontSize = 12.sp)
+                Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isFa) "فایل" else "File", fontSize = 11.sp, maxLines = 1)
+            }
+            OutlinedButton(
+                onClick = {
+                    val options = ScanOptions().apply {
+                        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                        setPrompt(if (isFa) "کد QR کانفیگ V2Ray را مقابل دوربین بگیرید" else "Scan a V2Ray configuration QR code")
+                        setBeepEnabled(false)
+                        setOrientationLocked(false)
+                    }
+                    qrScanner.launch(options)
+                },
+                enabled = !busy,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
+            ) {
+                Icon(Icons.Default.QrCodeScanner, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isFa) "اسکن QR" else "Scan QR", fontSize = 11.sp, maxLines = 1)
             }
             OutlinedButton(
                 onClick = { showTextDialog = true },
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 10.dp),
                 shape = RoundedCornerShape(13.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(17.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (isFa) "ورود متن / لینک" else "Import text", fontSize = 12.sp)
+                Icon(Icons.Default.Add, null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (isFa) "متن / لینک" else "Text / link", fontSize = 11.sp, maxLines = 1)
             }
         }
 
