@@ -307,8 +307,6 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
-                Icon(Icons.Default.QrCodeScanner, null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(3.dp))
                 Text(if (isFa) "دوربین" else "Camera", fontSize = 10.sp, maxLines = 1)
             }
             OutlinedButton(
@@ -319,8 +317,6 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
             ) {
-                Icon(Icons.Default.Image, null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(3.dp))
                 Text(if (isFa) "گالری" else "Gallery", fontSize = 10.sp, maxLines = 1)
             }
             OutlinedButton(
