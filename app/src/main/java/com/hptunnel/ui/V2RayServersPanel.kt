@@ -776,8 +776,8 @@ private fun decodeSubscriptionTitle(header: String): String {
 private fun decodeQrFromImage(context: Context, uri: Uri): String {
     val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        ?: error("Could not open the selected image.")
+    val boundsStream = resolver.openInputStream(uri) ?: error("Could not open the selected image.")
+    boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
 
     require(bounds.outWidth > 0 && bounds.outHeight > 0) { "The selected file is not a readable image." }
     var sampleSize = 1
