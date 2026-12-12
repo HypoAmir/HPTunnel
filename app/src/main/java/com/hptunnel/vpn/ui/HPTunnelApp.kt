@@ -2727,7 +2727,7 @@ private fun SettingsScreen(
                     ) {
                         Text(
                             lang,
-                            color = if (selected) LocalPalette.current.accentBright else Muted,
+                            color = if (selected) LocalPalette.current.accentBright else clayAwareMuted(),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
                         )
@@ -2785,7 +2785,7 @@ private fun SettingsScreen(
                     ) {
                         Text(
                             label,
-                            color = if (selected) LocalPalette.current.accentBright else Muted,
+                            color = if (selected) LocalPalette.current.accentBright else clayAwareMuted(),
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                             textAlign = TextAlign.Center
@@ -2817,7 +2817,7 @@ private fun SettingsScreen(
                         ) {
                             Box(Modifier.size(28.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(preset.accent, preset.accentBright))))
                             Spacer(Modifier.height(5.dp))
-                            Text(preset.id.replace("_", " ").uppercase(), color = if (selected) preset.accentBright else Muted, fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(preset.id.replace("_", " ").uppercase(), color = if (selected) preset.accentBright else clayAwareMuted(), fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
                     repeat(4 - rowPresets.size) { Spacer(Modifier.weight(1f)) }
@@ -2832,7 +2832,7 @@ private fun SettingsScreen(
                 listOf("primary" to (if (language == "فارسی") "رنگ اول" else "COLOR 1"), "secondary" to (if (language == "فارسی") "رنگ دوم" else "COLOR 2")).forEach { (target, label) ->
                     val active = colorTarget == target
                     Surface(Modifier.weight(1f).clickable { colorTarget = target }, color = if (active) LocalPalette.current.accent.copy(alpha = 0.20f) else Color.Transparent, shape = RoundedCornerShape(12.dp), border = androidx.compose.foundation.BorderStroke(1.dp, if (active) LocalPalette.current.accentBright else GlassBorder)) {
-                        Text(label, Modifier.padding(vertical = 10.dp), color = if (active) LocalPalette.current.accentBright else Muted, textAlign = TextAlign.Center, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(label, Modifier.padding(vertical = 10.dp), color = if (active) LocalPalette.current.accentBright else clayAwareMuted(), textAlign = TextAlign.Center, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2991,9 +2991,9 @@ private fun MinimalEngineSettingsSection(
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LocalPalette.current.accent,
-                    unfocusedBorderColor = themed(Color(0xFF3A3A40), LocalPalette.current.accent.copy(alpha = 0.30f)),
-                    focusedTextColor = SoftWhite,
-                    unfocusedTextColor = SoftWhite
+                    unfocusedBorderColor = if (LocalClay.current) clayMuted().copy(alpha = 0.48f) else Color(0xFF3A3A40),
+                    focusedTextColor = clayAwareText(SoftWhite),
+                    unfocusedTextColor = clayAwareText(SoftWhite)
                 )
             )
             Spacer(Modifier.height(12.dp))
@@ -3018,9 +3018,9 @@ private fun MinimalEngineSettingsSection(
                 },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LocalPalette.current.accent,
-                    unfocusedBorderColor = themed(Color(0xFF3A3A40), LocalPalette.current.accent.copy(alpha = 0.30f)),
-                    focusedTextColor = SoftWhite,
-                    unfocusedTextColor = SoftWhite
+                    unfocusedBorderColor = if (LocalClay.current) clayMuted().copy(alpha = 0.48f) else Color(0xFF3A3A40),
+                    focusedTextColor = clayAwareText(SoftWhite),
+                    unfocusedTextColor = clayAwareText(SoftWhite)
                 )
             )
         }
@@ -3075,7 +3075,7 @@ private fun MinimalEngineSettingsSection(
                             onClick = { appMode = mode; prefs.edit().putString("app_mode_$key", mode).apply() },
                             colors = RadioButtonDefaults.colors(selectedColor = LocalPalette.current.accent)
                         )
-                        Text(label, color = if (appMode == mode) SoftWhite else Muted, fontSize = 12.sp)
+                        Text(label, color = if (appMode == mode) clayAwareText(SoftWhite) else clayAwareMuted(), fontSize = 12.sp)
                     }
                 }
             }
@@ -3088,9 +3088,9 @@ private fun MinimalEngineSettingsSection(
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LocalPalette.current.accent,
-                    unfocusedBorderColor = themed(Color(0xFF3A3A40), LocalPalette.current.accent.copy(alpha = 0.30f)),
-                    focusedTextColor = SoftWhite,
-                    unfocusedTextColor = SoftWhite
+                    unfocusedBorderColor = if (LocalClay.current) clayMuted().copy(alpha = 0.48f) else Color(0xFF3A3A40),
+                    focusedTextColor = clayAwareText(SoftWhite),
+                    unfocusedTextColor = clayAwareText(SoftWhite)
                 )
             )
             Spacer(Modifier.height(6.dp))
