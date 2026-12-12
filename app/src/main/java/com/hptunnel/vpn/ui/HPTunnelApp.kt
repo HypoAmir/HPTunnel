@@ -251,20 +251,20 @@ private val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.MATTE }
 private val LocalGlassIntensity = staticCompositionLocalOf { 0.72f }
 private val LocalMinimalDesign = staticCompositionLocalOf { false }
 private val LocalDarkGlass = staticCompositionLocalOf { false }
-private val LocalClay = staticCompositionLocalOf { false }
+internal val LocalClay = staticCompositionLocalOf { false }
 
-private const val CLAY_DEFAULT_SURFACE = "#5C1A2E"
-private const val CLAY_DEFAULT_ACCENT = "#E3B85F"
+internal const val CLAY_DEFAULT_SURFACE = "#5C1A2E"
+internal const val CLAY_DEFAULT_ACCENT = "#E3B85F"
 
 /** The two user colours of the Clay theme, already adjusted so the UI stays dark and readable. */
-private data class ClayColors(
+internal data class ClayColors(
     val surface: Color = Color(0xFF4A1525),
     val accent: Color = Color(0xFFE3B85F),
     val surfaceHex: String = CLAY_DEFAULT_SURFACE,
     val accentHex: String = CLAY_DEFAULT_ACCENT,
     val onChange: (String, String) -> Unit = { _, _ -> }
 )
-private val LocalClayColors = staticCompositionLocalOf { ClayColors() }
+internal val LocalClayColors = staticCompositionLocalOf { ClayColors() }
 
 private fun clayTone(hex: String, minValue: Float, maxValue: Float): Color {
     val hsv = FloatArray(3)
@@ -283,7 +283,7 @@ private fun themed(original: Color, clay: Color = LocalClayColors.current.surfac
 
 /** Soft clay: coloured drop shadow plus blurred inner light and shade. */
 @Composable
-private fun Modifier.claySurface(
+internal fun Modifier.claySurface(
     shape: androidx.compose.ui.graphics.Shape,
     color: Color = LocalClayColors.current.surface,
     pressed: Boolean = false,
@@ -1074,7 +1074,9 @@ fun HPTunnelApp() {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        if (LocalClay.current) {
+                        if (LocalClay.current && tab == Tab.HOME) {
+                            Brush.verticalGradient(listOf(ClayLightBackground, ClayLightBackground))
+                        } else if (LocalClay.current) {
                             // Solid soft clay field (same base as surfaces) so dual-shadow neumorphism reads cleanly
                             val base = clayBase(LocalPalette.current.accent)
                             Brush.verticalGradient(
@@ -1211,7 +1213,7 @@ fun HPTunnelApp() {
 
 
                     } else {
-                        MinimalHeader(
+                        if (!(LocalClay.current && tab == Tab.HOME)) MinimalHeader(
                             connected = connected,
                             connectedSeconds = connectedSeconds,
                         )
@@ -1254,7 +1256,50 @@ fun HPTunnelApp() {
                             // glass cards, settings controls and server rows on mid-range devices.
                             key(tab) {
                             when (tab) {
-                                Tab.HOME -> HomeScreen(
+                                Tab.HOME -> if (LocalClay.current) ClayHome(
+                                    isFa = language == "فارسی", connected = connected,
+                                    serverName = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.name else selected?.name,
+                                    engineKey = settingsEngineKey, download = downloadMbps.toDouble(), upload = uploadMbps.toDouble(), message = connectionMessage,
+                                    profiles = profiles, selectedId = selected?.id,
+                                    openVpnProfiles = openVpnProfiles, selectedOpenVpnId = selectedOpenVpnId, openVpnPings = openVpnPingResults,
+                                    selectedV2RayId = selectedV2RayProfile?.id,
+                                    onToggle = toggleConnection,
+                                    onClear = { selected = null; importedConfig = ""; connectionMessage = "" },
+                                    onEngine = { key ->
+                                        settingsEngineKey = key
+                                        serverCategory = when (key) { "V2RAY" -> "v2ray"; "OPENVPN" -> "openvpn"; else -> "wireguard" }
+                                        if (key != "V2RAY") protocolChoice = runCatching { TunnelProtocol.valueOf(key) }.getOrDefault(TunnelProtocol.WIREGUARD)
+                                        enginePrefs.edit().putString("settings_engine_key", key).apply()
+                                    },
+                                    onSelectWg = { profile ->
+                                        activity?.setActiveProfile(profile.id)
+                                        selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
+                                        importedConfig = profile.config
+                                        protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.WIREGUARD)
+                                        settingsEngineKey = protocolChoice.name
+                                        enginePrefs.edit().putString("settings_engine_key", protocolChoice.name).apply()
+                                    },
+                                    onSelectOpenVpn = { profile ->
+                                        activity?.setActiveOpenVpnProfile(profile.id)
+                                        selectedOpenVpnId = profile.id
+                                        selected = ServerConfig(profile.id, profile.name, "🔐", "OpenVPN profile", profile.config)
+                                        importedConfig = profile.config
+                                        protocolChoice = TunnelProtocol.OPENVPN
+                                        settingsEngineKey = "OPENVPN"
+                                        enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
+                                    },
+                                    onSelectV2Ray = { profile ->
+                                        selectedV2RayProfile = profile
+                                        settingsEngineKey = "V2RAY"
+                                        enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
+                                    },
+                                    onPing = {
+                                        if (settingsEngineKey == "OPENVPN") activity?.pingAllOpenVpnProfiles(openVpnProfiles) { r -> r.onSuccess { openVpnPingResults = it } }
+                                        else activity?.pingAllProfiles(profiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
+                                    },
+                                    onManage = { tab = Tab.SERVERS },
+                                    onSettings = { tab = Tab.SETTINGS }
+                                ) else HomeScreen(
                                     s = s,
                                     connected = connected,
                                     server = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.let { ServerConfig(it.id, it.name, "🔒", "${it.server}${it.port?.let { port -> ":$port" }.orEmpty()}", "") } else selected,
@@ -3361,6 +3406,10 @@ private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.com
 
 @Composable
 private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
+    if (LocalClay.current && tab == Tab.HOME) {
+        ClayNav(onServers = { onTab(Tab.SERVERS) }, onSettings = { onTab(Tab.SETTINGS) })
+        return
+    }
     val palette = LocalPalette.current
     val darkGlass = LocalDarkGlass.current
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
