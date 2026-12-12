@@ -81,6 +81,8 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
@@ -239,6 +241,33 @@ private val LocalGlassStyle = staticCompositionLocalOf { GlassStyle.MATTE }
 private val LocalGlassIntensity = staticCompositionLocalOf { 0.72f }
 private val LocalMinimalDesign = staticCompositionLocalOf { false }
 private val LocalDarkGlass = staticCompositionLocalOf { false }
+private val LocalClay = staticCompositionLocalOf { false }
+
+/** Dark clay base, lightly tinted with the user's first colour. */
+private fun clayBase(accent: Color): Color = androidx.compose.ui.graphics.lerp(Color(0xFF1D1D23), accent, 0.11f)
+
+/** Compact clay: soft drop shadow, lit top-left edge, shaded bottom-right edge. */
+@Composable
+private fun Modifier.claySurface(
+    shape: androidx.compose.ui.graphics.Shape,
+    color: Color = clayBase(LocalPalette.current.accent),
+    pressed: Boolean = false
+): Modifier {
+    val light = androidx.compose.ui.graphics.lerp(color, Color.White, if (pressed) 0.02f else 0.09f)
+    val dark = androidx.compose.ui.graphics.lerp(color, Color.Black, 0.16f)
+    return this
+        .shadow(if (pressed) 1.dp else 6.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+        .clip(shape)
+        .background(Brush.linearGradient(if (pressed) listOf(dark, color) else listOf(light, color, dark)))
+        .border(
+            1.5.dp,
+            Brush.linearGradient(
+                if (pressed) listOf(Color.Black.copy(alpha = 0.40f), Color.Transparent, Color.White.copy(alpha = 0.10f))
+                else listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.40f))
+            ),
+            shape
+        )
+}
 private val LocalDarkGlassMotion = staticCompositionLocalOf { 0.82f }
 private val LocalDarkGlassGloss = staticCompositionLocalOf { 0.68f }
 
@@ -703,6 +732,7 @@ fun HPTunnelApp() {
     val designMode = true
     var visualTheme by remember { mutableStateOf(themePrefs.getString("visual_theme", "minimal") ?: "minimal") }
     val darkGlassMode = visualTheme == "dark_glass"
+    val clayMode = visualTheme == "clay"
     var darkGlassMotionLevel by remember { mutableStateOf(themePrefs.getInt("dark_glass_motion", 82).coerceIn(0, 100) / 100f) }
     var darkGlassGloss by remember { mutableStateOf(themePrefs.getInt("dark_glass_gloss", 68).coerceIn(0, 100) / 100f) }
     LaunchedEffect(Unit) { themePrefs.edit().putString("design_mode", "minimal").apply() }
@@ -924,6 +954,7 @@ fun HPTunnelApp() {
         LocalGlassIntensity provides if (designMode) 0.12f else glassIntensity,
         LocalMinimalDesign provides designMode,
         LocalDarkGlass provides darkGlassMode,
+        LocalClay provides clayMode,
         LocalDarkGlassMotion provides darkGlassMotionLevel,
         LocalDarkGlassGloss provides darkGlassGloss
     ) {
@@ -938,7 +969,8 @@ fun HPTunnelApp() {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        if (LocalMinimalDesign.current) Brush.verticalGradient(listOf(Color(0xFF07080B), Color(0xFF07080B)))
+                        if (LocalClay.current) Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(Color(0xFF131318), LocalPalette.current.accent, 0.09f), androidx.compose.ui.graphics.lerp(Color(0xFF131318), LocalPalette.current.accentBright, 0.05f)))
+                        else if (LocalMinimalDesign.current) Brush.verticalGradient(listOf(Color(0xFF07080B), Color(0xFF07080B)))
                         else backgroundBrush(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                     )
                     .padding(innerPadding)
@@ -965,8 +997,7 @@ fun HPTunnelApp() {
                         .statusBarsPadding()
                         .padding(horizontal = 20.dp)
                 ) {
-                    // The capsule adds 6dp above/below the content, so the spacers shrink by the same
-                    // amount (2 + 6 instead of 8 + 12) and everything under the header stays where it was.
+                    // The capsule adds 6dp above/below the content, so the spacers shrink by the same                    // amount (2 + 6 instead of 8 + 12) and everything under the header stays where it was.
                     Spacer(Modifier.height(2.dp))
 
                     if (!designMode) {
@@ -1965,8 +1996,7 @@ private fun ServersScreen(
                                 Image(painter = painterResource(R.drawable.ic_engine_wireguard), contentDescription = "WireGuard", modifier = Modifier.size(29.dp).clip(CircleShape), contentScale = ContentScale.Fit)
                                 Image(painter = painterResource(R.drawable.ic_engine_amneziawg), contentDescription = "AmneziaWG", modifier = Modifier.size(29.dp).clip(CircleShape), contentScale = ContentScale.Fit)
                             }
-                            "XRAY" -> if (v2RayLogo != null) Image(bitmap = v2RayLogo, contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)
-                                else Image(painter = painterResource(R.drawable.ic_engine_v2ray), contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)
+                            "XRAY" -> if (v2RayLogo != null) Image(bitmap = v2RayLogo, contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)                                else Image(painter = painterResource(R.drawable.ic_engine_v2ray), contentDescription = "V2Ray", modifier = Modifier.size(43.dp).clip(CircleShape), contentScale = ContentScale.Fit)
                             else -> Image(painter = painterResource(R.drawable.ic_engine_openvpn), contentDescription = "OpenVPN", modifier = Modifier.size(43.dp), contentScale = ContentScale.Fit)
                         }
                     }
@@ -2363,7 +2393,7 @@ private fun SettingsScreen(
             Text(if (language == "فارسی") "تم اصلی و Dark Glass مستقل هستند؛ تمام بخش‌ها و قابلیت‌ها در هر دو در دسترس می‌مانند." else "Switch the visual style without removing any app feature.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                listOf("minimal" to (if (language == "فارسی") "Minimal" else "Minimal"), "dark_glass" to "Dark Glass").forEach { (id, label) ->
+                listOf("minimal" to (if (language == "فارسی") "Minimal" else "Minimal"), "dark_glass" to "Dark Glass", "clay" to "Clay UI").forEach { (id, label) ->
                     val active = visualTheme == id
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                         .background(if (active) LocalPalette.current.accent.copy(alpha = 0.16f) else Color(0x221A2636))
@@ -2371,7 +2401,7 @@ private fun SettingsScreen(
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onVisualTheme(id) }
                         .padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
-                            .background(if (id == "dark_glass") Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF183451), Color(0xFF07111F))) else Brush.linearGradient(listOf(Color(0xFF171719), Color(0xFF242429)))))
+                            .background(if (id == "clay") Brush.linearGradient(listOf(LocalPalette.current.accent, LocalPalette.current.accentBright)) else if (id == "dark_glass") Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF183451), Color(0xFF07111F))) else Brush.linearGradient(listOf(Color(0xFF171719), Color(0xFF242429)))))
                         Spacer(Modifier.height(8.dp))
                         Text(label, color = if (active) LocalPalette.current.accentBright else SoftWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(if (active) (if (language == "فارسی") "فعال" else "ACTIVE") else (if (language == "فارسی") "انتخاب" else "SELECT"), color = Muted, fontSize = 9.sp)
@@ -2849,7 +2879,7 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("HPTunnel", color = Color(0xFFF4F4F8), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         Spacer(Modifier.weight(1f))
-        Surface(color = Color(0xFF1F2025), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32))) {
+        Surface(color = if (LocalClay.current) Color.Transparent else Color(0xFF1F2025), shape = RoundedCornerShape(50), border = if (LocalClay.current) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(12.dp)) else Modifier) {
             Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4)))
                 Spacer(Modifier.width(7.dp))
@@ -2935,7 +2965,7 @@ private fun MinimalHomeScreen(
     val arrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-arrow-fill")
     val pulse by animateFloatAsState(targetValue = if (connected && arrowFill >= 0.99f) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(color = if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50)) {
+        Surface(color = if (LocalClay.current) Color.Transparent else if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(12.dp), pressed = connected) else Modifier) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) palette.accent else Color(0xFF9AA0B4)))
                 Spacer(Modifier.width(9.dp))
@@ -2944,6 +2974,8 @@ private fun MinimalHomeScreen(
         }
         Spacer(Modifier.height(22.dp))
         Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse * if (darkGlass) energyPulse else 1f; scaleY = pulse * if (darkGlass) energyPulse else 1f }, contentAlignment = Alignment.Center) {
+            val clay = LocalClay.current
+            val clayColor = clayBase(palette.accent)
             Canvas(Modifier.fillMaxSize()) {
                 val center = Offset(size.width / 2f, size.height / 2f)
                 if (darkGlass) {
@@ -2959,12 +2991,11 @@ private fun MinimalHomeScreen(
                     }
                 }
                 drawCircle(brush = Brush.sweepGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright, palette.accent)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (darkGlass) 5.dp.toPx() else 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
-                drawCircle(color = if (darkGlass) Color(0xFF091525) else Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
+                drawCircle(color = if (clay) clayColor else if (darkGlass) Color(0xFF091525) else Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
             }
             BoltGlyph(fill = arrowFill, modifier = Modifier.size(if (darkGlass) 82.dp else 76.dp))
         }
-        Spacer(Modifier.height(14.dp))
-        Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))        Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = Color(0xFF9AA0B4), fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
         InteractiveConnectButton(label = if (connected) s.connected else s.connect, connected = connected, accent = palette.accent, accentBright = palette.accentBright, accentDeep = palette.accentDeep, onClick = onToggle)
@@ -3134,7 +3165,8 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
     val palette = LocalPalette.current
     val darkGlass = LocalDarkGlass.current
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
-    Surface(color = if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(26.dp), border = androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)) {
+    val clay = LocalClay.current
+    Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(if (clay) 18.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp).then(if (clay) Modifier.claySurface(RoundedCornerShape(18.dp)) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME, Modifier.weight(1f)) { onTab(Tab.HOME) }
             MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS, Modifier.weight(1f)) { onTab(Tab.SERVERS) }
@@ -3251,6 +3283,10 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
     val minimal = LocalMinimalDesign.current
     val darkGlass = LocalDarkGlass.current
     val shape = RoundedCornerShape(if (minimal) 28.dp else tokens.corner)
+    if (LocalClay.current) {
+        Column(modifier.claySurface(RoundedCornerShape(16.dp)).padding(16.dp), content = content)
+        return
+    }
     Box(
         modifier.clip(shape).then(
             when {
@@ -3341,9 +3377,14 @@ private fun SoftButton(
     Box(
         modifier
             .graphicsLayer { scaleX = buttonScale; scaleY = buttonScale }
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(16.dp))
+            .then(
+                if (LocalClay.current) Modifier.claySurface(
+                    RoundedCornerShape(14.dp),
+                    if (enabled) LocalPalette.current.accent else clayBase(LocalPalette.current.accent),
+                    buttonPressed
+                )
+                else Modifier.clip(RoundedCornerShape(16.dp)).background(bg).border(1.dp, border, RoundedCornerShape(16.dp))
+            )
             .clickable(
                 interactionSource = buttonInteraction,
                 indication = null,
@@ -3353,7 +3394,8 @@ private fun SoftButton(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
+        val clayContent = if (LocalPalette.current.accent.luminance() > 0.3f) Color(0xFF15151A) else Color.White
+        CompositionLocalProvider(LocalContentColor provides if (LocalClay.current && enabled) clayContent else contentColor) {
             Row(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
