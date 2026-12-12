@@ -280,7 +280,9 @@ private fun ServerRow(row: Row3) {
         }
         Dot(if (row.selected) Color(0xFF8FE3B8) else pillColor())
         Text(row.ping?.let { "  $it ms" } ?: "  —", color = clayMuted(), fontSize = 13.sp)
-        Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = Color(0xFFE36F78), modifier = Modifier.size(19.dp).clickable(onClick = row.delete).padding(1.dp))\n        Spacer(Modifier.width(6.dp))\n        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = clayMuted())
+        Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = Color(0xFFE36F78), modifier = Modifier.size(19.dp).clickable(onClick = row.delete).padding(1.dp))
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = clayMuted())
     }
 }
 
