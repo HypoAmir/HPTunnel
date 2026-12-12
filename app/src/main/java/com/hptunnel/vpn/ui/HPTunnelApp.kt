@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
@@ -323,8 +324,14 @@ internal fun Modifier.claySurface(
 private fun ClayColorCard(language: String) {
     val clay = LocalClayColors.current
     val fa = language == "فارسی"
-    val surfaces = listOf(CLAY_DEFAULT_SURFACE, "#152A52", "#0F3D33", "#35205C", "#4A2A17", "#2B2D35")
-    val accents = listOf(CLAY_DEFAULT_ACCENT, "#FF8FAB", "#6EE7C8", "#7CC4FF", "#B9A1FF", "#FF9F5A")
+    val surfaces = listOf(
+        CLAY_DEFAULT_SURFACE, "#244A78", "#145B50", "#563477", "#704020", "#63304D",
+        "#315A36", "#5A3D20", "#254F62", "#5A2940", "#3B3D68", "#4C5125"
+    )
+    val accents = listOf(
+        CLAY_DEFAULT_ACCENT, "#FF8FAB", "#6EE7C8", "#7CC4FF", "#B9A1FF", "#FF9F5A",
+        "#FFF08A", "#A7F3D0", "#F9A8D4", "#FDBA74", "#C4B5FD", "#93C5FD"
+    )
     GlassCard {
         listOf(true, false).forEach { isSurface ->
             Text(
@@ -833,7 +840,7 @@ fun HPTunnelApp() {
     var claySurfaceHex by remember { mutableStateOf(themePrefs.getString("clay_surface", CLAY_DEFAULT_SURFACE) ?: CLAY_DEFAULT_SURFACE) }
     var clayAccentHex by remember { mutableStateOf(themePrefs.getString("clay_accent", CLAY_DEFAULT_ACCENT) ?: CLAY_DEFAULT_ACCENT) }
     val clayColors = ClayColors(
-        clayTone(claySurfaceHex, 0.14f, 0.32f), clayTone(clayAccentHex, 0.75f, 1f), claySurfaceHex, clayAccentHex
+        clayTone(claySurfaceHex, 0.16f, 0.48f), clayTone(clayAccentHex, 0.75f, 1f), claySurfaceHex, clayAccentHex
     ) { surface, accent ->
         claySurfaceHex = surface
         clayAccentHex = accent
@@ -1617,7 +1624,7 @@ fun HPTunnelApp() {
                                 )
                             }
                             }
-                            Spacer(Modifier.height(104.dp))
+                            Spacer(Modifier.height(if (LocalClay.current) 152.dp else 104.dp))
                         }
                     }
                 }
@@ -3409,6 +3416,10 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
         ClayNav(onServers = { onTab(Tab.SERVERS) }, onSettings = { onTab(Tab.SETTINGS) })
         return
     }
+    if (LocalClay.current && tab == Tab.SERVERS) {
+        ClayServersNavigation(connected, { onTab(Tab.HOME) }, { onTab(Tab.SETTINGS) }, onConnect)
+        return
+    }
     val palette = LocalPalette.current
     val darkGlass = LocalDarkGlass.current
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
@@ -3435,6 +3446,60 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
                 }
             }
             MinimalNavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS, Modifier.weight(1f)) { onTab(Tab.SETTINGS) }
+        }
+    }
+}
+
+@Composable
+private fun ClayServersNavigation(
+    connected: Boolean,
+    onHome: () -> Unit,
+    onSettings: () -> Unit,
+    onConnect: () -> Unit
+) {
+    val accent = LocalClayColors.current.accent
+    val raised = androidx.compose.ui.graphics.lerp(LocalClayColors.current.surface, Color.White, 0.075f)
+    Row(
+        Modifier.fillMaxWidth().height(78.dp)
+            .claySurface(RoundedCornerShape(28.dp), raised, depth = 13.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        Column(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
+                .clickable(onClick = onHome).padding(vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Default.Home, contentDescription = "Home", tint = clayMuted(), modifier = Modifier.size(21.dp))
+            Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", color = clayMuted(), fontSize = 10.sp)
+        }
+        Column(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
+                .background(accent.copy(alpha = 0.16f))
+                .padding(vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Default.Storage, contentDescription = "Servers", tint = accent, modifier = Modifier.size(22.dp))
+            Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورها" else "Servers", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(58.dp).claySurface(CircleShape, color = if (connected) accent else raised, pressed = connected, depth = 9.dp)
+                    .clickable(onClick = onConnect),
+                contentAlignment = Alignment.Center
+            ) { BoltGlyph(fill = if (connected) 1f else 0f, modifier = Modifier.size(29.dp)) }
+        }
+        Column(
+            Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
+                .clickable(onClick = onSettings).padding(vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = clayMuted(), modifier = Modifier.size(21.dp))
+            Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", color = clayMuted(), fontSize = 10.sp)
         }
     }
 }
