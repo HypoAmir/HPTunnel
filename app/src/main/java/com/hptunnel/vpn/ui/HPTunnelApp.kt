@@ -1656,6 +1656,8 @@ fun HPTunnelApp() {
                                     onConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveProfile(id, config, fileName)
+                                        val targetProtocol = if (settingsEngineKey == "AMNEZIAWG") TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
+                                        activity?.setProfileProtocol(id, targetProtocol)
                                         activity?.setActiveProfile(id)
                                         profiles = activity?.loadProfiles().orEmpty()
                                         val profile = profiles.firstOrNull { it.id == id }
@@ -1663,10 +1665,10 @@ fun HPTunnelApp() {
                                             ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config)
                                         }
                                         importedConfig = config
-                                        protocolChoice = TunnelProtocol.WIREGUARD
-                                        settingsEngineKey = "WIREGUARD"
+                                        protocolChoice = targetProtocol
+                                        settingsEngineKey = targetProtocol.name
                                         serverCategory = "wireguard"
-                                        enginePrefs.edit().putString("settings_engine_key", "WIREGUARD").apply()
+                                        enginePrefs.edit().putString("settings_engine_key", targetProtocol.name).apply()
                                         connectionMessage = s.importSuccess
                                         tab = if (LocalClay.current) Tab.HOME else Tab.SERVERS
                                     }
