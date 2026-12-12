@@ -152,7 +152,7 @@ internal fun ClayHome(
                 Text("HPTunnel", color = clayInk(), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("•  VPN  •", color = pillColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
-            RoundButton(Icons.Default.VerifiedUser, pillColor(), onManage)
+            RoundButton(Icons.Default.AddCircle, pillColor(), onManage)
         }
 
         // Power button sitting in a sunken clay bowl
@@ -206,7 +206,7 @@ internal fun ClayHome(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isFa) "سرورها" else "Server Location", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(if (isFa) "پینگ" else "Ping", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
-                Text(if (isFa) "مدیریت" else "Manage", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
+                Text(if (isFa) "افزودن" else "Add", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
             }
         }
 
@@ -217,18 +217,7 @@ internal fun ClayHome(
             "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId) { safely { pickWg(p) } } }
             else -> emptyList()
         }
-        if (engine != "V2RAY") {
-            subscriptions.forEach { sub ->
-                val expire = sub.info.expireEpochSeconds
-                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                    Text(sub.name, color = clayInk(), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(subscriptionRemainingTime(expire, isFa), color = if (expire != null && expire > 0L && expire - System.currentTimeMillis() / 1000L < 3 * 86400L) Color(0xFFD6455D) else clayMuted(), fontSize = 12.sp)
-                }
-                v2Profiles.filter { it.sourceUrl == sub.url }.forEach { ServerRow(v2Row(it)) }
-            }
-            val urls = subscriptions.map { it.url }.toSet()
-            v2Profiles.filter { it.sourceUrl !in urls }.forEach { ServerRow(v2Row(it)) }
-        } else rows.forEach { ServerRow(it) }
+        rows.forEach { ServerRow(it) }
         if (engine != "V2RAY" && rows.isEmpty()) {
             Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp), depth = 5.dp).clickable(onClick = onManage).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = pillColor())
