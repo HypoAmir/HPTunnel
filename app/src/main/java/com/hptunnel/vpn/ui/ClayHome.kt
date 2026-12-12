@@ -1,0 +1,266 @@
+package com.hptunnel.vpn.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.hptunnel.vpn.OpenVpnProfile
+import com.hptunnel.vpn.StoredProfile
+import com.hptunnel.vpn.v2ray.V2RayProfile
+import com.hptunnel.vpn.v2ray.V2RayProfileStore
+
+private val Ink = Color(0xFF3D4F6E)
+private val Soft = Color(0xFF8A94A8)
+private val Milk = Color(0xFFF8F9FC)
+internal val ClayLightBackground = Color(0xFFF0F2F7)
+
+/** Light clay: soft blue-grey drop shadow with blurred inner light and shade. */
+private fun Modifier.soft(shape: Shape, color: Color = Milk, depth: Dp = 8.dp, sunken: Boolean = false): Modifier =
+    shadow(if (sunken) 0.dp else depth, shape, clip = false, ambientColor = Color(0xFF66769A), spotColor = Color(0xFF66769A))
+        .clip(shape)
+        .background(color)
+        .drawBehind {
+            val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawBehind)) }.asAndroidPath()
+            val blurred = android.os.Build.VERSION.SDK_INT >= 28
+            fun inner(tint: Color, shift: Float) {
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = 8.dp.toPx()
+                paint.color = tint.copy(alpha = if (blurred) tint.alpha else tint.alpha * 0.35f).toArgb()
+                if (blurred) paint.maskFilter = android.graphics.BlurMaskFilter(6.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                drawIntoCanvas {
+                    it.nativeCanvas.save()
+                    it.nativeCanvas.translate(shift, shift)
+                    it.nativeCanvas.drawPath(path, paint)
+                    it.nativeCanvas.restore()
+                }
+            }
+            val light = Color.White.copy(alpha = 0.95f)
+            val shade = Color(0xFF41567F).copy(alpha = 0.28f)
+            inner(if (sunken) shade else light, 3.dp.toPx())
+            inner(if (sunken) light else shade, -3.dp.toPx())
+        }
+
+/** The picture's colour until the user picks another one in settings. */
+@Composable
+private fun ringColor(): Color = LocalClayColors.current.let {
+    if (it.surfaceHex == CLAY_DEFAULT_SURFACE) Color(0xFFBFD8F6)
+    else lerp(Color.White, Color(android.graphics.Color.parseColor(it.surfaceHex)), 0.35f)
+}
+
+@Composable
+private fun pillColor(): Color = LocalClayColors.current.let {
+    if (it.accentHex == CLAY_DEFAULT_ACCENT) Color(0xFFC3BBEF)
+    else lerp(Color.White, Color(android.graphics.Color.parseColor(it.accentHex)), 0.45f)
+}
+
+private data class Row3(val id: String, val title: String, val sub: String, val ping: Long?, val selected: Boolean, val pick: () -> Unit)
+
+@Composable
+internal fun ClayHome(
+    isFa: Boolean, connected: Boolean, serverName: String?, engineKey: String,
+    download: Double, upload: Double, message: String,
+    profiles: List<StoredProfile>, selectedId: String?,
+    openVpnProfiles: List<OpenVpnProfile>, selectedOpenVpnId: String?, openVpnPings: Map<String, Long?>,
+    selectedV2RayId: String?,
+    onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit,
+    onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
+    onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit
+) {
+    val context = LocalContext.current
+    val store = remember { V2RayProfileStore(context) }
+    val v2Profiles = remember { store.loadProfiles() }
+    val subscriptions = remember { store.loadSubscriptions() }
+    val prefs = remember { context.getSharedPreferences("hptunnel_clay_home", android.content.Context.MODE_PRIVATE) }
+    val engine = when (engineKey) { "V2RAY", "OPENVPN" -> engineKey; else -> "WG" }
+
+    fun pickWg(p: StoredProfile) { prefs.edit().putString("last_wg", p.id).apply(); onSelectWg(p) }
+    fun pickV2(p: V2RayProfile) {
+        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+            .edit().putString("selected_profile_id", p.id).apply()
+        onSelectV2Ray(p)
+    }
+    // Changing core or server first closes the running tunnel.
+    fun safely(action: () -> Unit) { if (connected) onToggle(); action() }
+    // Each core restores its own last server, so one core never receives another core's config.
+    fun switchTo(key: String) {
+        if (key == engine) return
+        safely {
+            onClear()
+            when (key) {
+                "V2RAY" -> {
+                    onEngine("V2RAY")
+                    val saved = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE).getString("selected_profile_id", "")
+                    (v2Profiles.firstOrNull { it.id == saved } ?: v2Profiles.firstOrNull())?.let { pickV2(it) }
+                }
+                "OPENVPN" -> {
+                    onEngine("OPENVPN")
+                    (openVpnProfiles.firstOrNull { it.id == selectedOpenVpnId } ?: openVpnProfiles.firstOrNull())?.let(onSelectOpenVpn)
+                }
+                else -> {
+                    onEngine("WIREGUARD")
+                    val saved = prefs.getString("last_wg", "")
+                    (profiles.firstOrNull { it.id == saved } ?: profiles.firstOrNull())?.let { pickWg(it) }
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RoundButton(Icons.Default.Menu, Ink, onSettings)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("HPTunnel", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("•  VPN  •", color = pillColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            }
+            RoundButton(Icons.Default.VerifiedUser, pillColor(), onManage)
+        }
+
+        // Power button sitting in a sunken clay bowl
+        val ring = ringColor()
+        Box(Modifier.size(260.dp, 182.dp).soft(RoundedCornerShape(86.dp), ring, 12.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(194.dp, 152.dp).soft(RoundedCornerShape(74.dp), lerp(ring, Color(0xFF41679B), 0.18f), sunken = true), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(136.dp).soft(CircleShape, Color(0xFFFBFAF7), 14.dp, sunken = false).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+                    val glyph = if (connected) Color(0xFF5FC99A) else Color(0xFFA9B1C2)
+                    Canvas(Modifier.size(54.dp)) {
+                        val w = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(glyph, -55f, 290f, false, Offset(5.dp.toPx(), 7.dp.toPx()), Size(size.width - 10.dp.toPx(), size.height - 10.dp.toPx()), style = w)
+                        drawLine(glyph, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height * 0.45f), w.width, StrokeCap.Round)
+                    }
+                }
+            }
+        }
+
+        Row(Modifier.soft(RoundedCornerShape(50), Milk, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.soft(RoundedCornerShape(50), pillColor(), 4.dp).clickable(onClick = onToggle).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                Dot(if (connected) Color(0xFF8FE3B8) else Color.White)
+                Spacer(Modifier.width(8.dp))
+                Text(if (connected) (if (isFa) "متصل" else "Connected") else (if (isFa) "قطع" else "Disconnected"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(serverName ?: if (isFa) "انتخاب سرور" else "Select server", color = Ink, fontSize = 13.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp).clickable(onClick = onManage).padding(horizontal = 14.dp))
+        }
+        if (message.isNotBlank()) Text(message, color = Soft, fontSize = 11.sp)
+
+        Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(22.dp)).padding(16.dp)) {
+            Speed(Icons.Default.ArrowUpward, ringColor(), if (isFa) "دانلود" else "Download", download, Modifier.weight(1f))
+            Speed(Icons.Default.ArrowDownward, pillColor(), if (isFa) "آپلود" else "Upload", upload, Modifier.weight(1f))
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("V2RAY" to "V2Ray", "WG" to "WireGuard\n+ Amnezia", "OPENVPN" to "OpenVPN").forEach { (key, label) ->
+                val active = engine == key
+                Box(Modifier.weight(1f).height(52.dp).soft(RoundedCornerShape(17.dp), if (active) pillColor() else Milk, 6.dp, active)
+                    .clickable { switchTo(key) }, contentAlignment = Alignment.Center) {
+                    Text(label, color = if (active) Color.White else Ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (isFa) "سرورها" else "Server Location", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (engine != "V2RAY") Text(if (isFa) "پینگ" else "Ping", color = Soft, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
+            Text(if (isFa) "مدیریت" else "Manage", color = Soft, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
+        }
+
+        fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId) { safely { pickV2(p) } }
+        val rows = when (engine) {
+            "OPENVPN" -> openVpnProfiles.map { p -> Row3(p.id, p.name, "OpenVPN", openVpnPings[p.id], p.id == selectedOpenVpnId) { safely { onSelectOpenVpn(p) } } }
+            "WG" -> profiles.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId) { safely { pickWg(p) } } }
+            else -> emptyList()
+        }
+        if (engine == "V2RAY") {
+            subscriptions.forEach { sub ->
+                val expire = sub.info.expireEpochSeconds
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                    Text(sub.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(subscriptionRemainingTime(expire, isFa), color = if (expire != null && expire > 0L && expire - System.currentTimeMillis() / 1000L < 3 * 86400L) Color(0xFFD6455D) else Soft, fontSize = 12.sp)
+                }
+                v2Profiles.filter { it.sourceUrl == sub.url }.forEach { ServerRow(v2Row(it)) }
+            }
+            val urls = subscriptions.map { it.url }.toSet()
+            v2Profiles.filter { it.sourceUrl !in urls }.forEach { ServerRow(v2Row(it)) }
+        } else rows.forEach { ServerRow(it) }
+        if (if (engine == "V2RAY") v2Profiles.isEmpty() else rows.isEmpty()) {
+            Text(if (isFa) "هنوز سروری اضافه نشده؛ «مدیریت» را بزنید." else "No servers yet. Tap Manage to add one.", color = Soft, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, tint: Color, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).soft(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint)
+    }
+}
+
+@Composable
+private fun Dot(color: Color) = Box(Modifier.size(12.dp).soft(CircleShape, color, 2.dp))
+
+@Composable
+private fun Speed(icon: ImageVector, tint: Color, label: String, value: Double, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(38.dp).soft(CircleShape, tint, 4.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = Color(0xFF3E63A8), modifier = Modifier.size(20.dp))
+        }
+        Column {
+            Text(label, color = Soft, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(String.format("%.1f", value), color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(" Mbps", color = Soft, fontSize = 11.sp, modifier = Modifier.padding(bottom = 5.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerRow(row: Row3) {
+    // A flag is shown only when the config name itself carries one.
+    val flag = Regex("[\\x{1F1E6}-\\x{1F1FF}]{2}").find(row.title)?.value
+    Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(20.dp), if (row.selected) lerp(Milk, pillColor(), 0.3f) else Milk, 6.dp)
+        .clickable(onClick = row.pick).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(flag ?: "🌐", fontSize = 24.sp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(row.title.replace(flag ?: "\u0000", "").trim(), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.sub, color = Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Dot(if (row.selected) Color(0xFF8FE3B8) else pillColor())
+        Text(row.ping?.let { "  $it ms" } ?: "  —", color = Soft, fontSize = 13.sp)
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Soft)
+    }
+}
+
+@Composable
+internal fun ClayNav(onServers: () -> Unit, onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(70.dp).soft(RoundedCornerShape(50), Milk, 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+        Box(Modifier.size(52.dp).soft(CircleShape, Color(0xFFDCE7FA), 2.dp), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Home, contentDescription = "Home", tint = Color(0xFF3E63A8), modifier = Modifier.size(28.dp))
+        }
+        Icon(Icons.Default.Public, contentDescription = "Servers", tint = Soft, modifier = Modifier.clip(CircleShape).clickable(onClick = onServers).padding(12.dp).size(28.dp))
+        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Soft, modifier = Modifier.clip(CircleShape).clickable(onClick = onSettings).padding(12.dp).size(28.dp))
+    }
+}
