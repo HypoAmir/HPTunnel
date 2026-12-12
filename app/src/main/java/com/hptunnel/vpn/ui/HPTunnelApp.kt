@@ -266,6 +266,14 @@ internal data class ClayColors(
     val onChange: (String, String) -> Unit = { _, _ -> }
 )
 internal val LocalClayColors = staticCompositionLocalOf { ClayColors() }
+@Composable
+private fun clayAwareText(fallback: Color): Color =
+    if (LocalClay.current && LocalClayColors.current.surface.luminance() > 0.52f) Color(0xFF263246) else fallback
+
+@Composable
+private fun clayAwareMuted(): Color =
+    if (LocalClay.current && LocalClayColors.current.surface.luminance() > 0.52f) Color(0xFF596579) else Muted
+
 
 private fun clayTone(hex: String, minValue: Float = 0f, maxValue: Float = 1f): Color =
     Color(android.graphics.Color.parseColor(hex))
@@ -339,7 +347,7 @@ private fun ClayColorCard(language: String) {
     )
     GlassCard {
         Text(if (fa) "پالت رنگ اختصاصی Clay" else "CUSTOM CLAY PALETTE", color = clay.accent, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-        Text(if (fa) "برای پس‌زمینه و دکمه‌ها هر رنگ دلخواهی وارد کن؛ رنگ روشن هم بدون تیره‌سازی اعمال می‌شود." else "Choose any exact colour for the interface and buttons. Bright colours are preserved.", color = Muted, fontSize = 11.sp)
+        Text(if (fa) "برای پس‌زمینه و دکمه‌ها هر رنگ دلخواهی وارد کن؛ رنگ روشن هم بدون تیره‌سازی اعمال می‌شود." else "Choose any exact colour for the interface and buttons. Bright colours are preserved.", color = clayAwareMuted(), fontSize = 11.sp)
         Spacer(Modifier.height(12.dp))
         listOf(
             Triple(true, if (fa) "رنگ رابط کاربری" else "INTERFACE COLOR", surfaceInput),
@@ -1210,7 +1218,7 @@ fun HPTunnelApp() {
                         ) {
                             Text(
                                 "HPTunnel",
-                                color = SoftWhite,
+                                color = clayAwareText(SoftWhite),
                                 fontSize = 21.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 letterSpacing = 1.2.sp,
@@ -1714,7 +1722,7 @@ fun HPTunnelApp() {
                         }
                     }) { Text(if (language == "فارسی") "اتصال" else "Connect", color = LocalPalette.current.accent) }
                 },
-                dismissButton = { TextButton(onClick = { showOpenVpnCredentials = false }) { Text(s.cancel, color = Muted) } }
+                dismissButton = { TextButton(onClick = { showOpenVpnCredentials = false }) { Text(s.cancel, color = clayAwareMuted()) } }
             )
         }
         }
@@ -1798,7 +1806,7 @@ private fun SplashScreen(title: String, tagline: String, isRtl: Boolean) {
             Spacer(Modifier.height(4.dp))
             Text(
                 title,
-                color = SoftWhite,
+                color = clayAwareText(SoftWhite),
                 fontSize = 32.sp,
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = if (isRtl) 0.sp else 3.sp,
@@ -1807,7 +1815,7 @@ private fun SplashScreen(title: String, tagline: String, isRtl: Boolean) {
             Spacer(Modifier.height(6.dp))
             Text(
                 tagline,
-                color = Muted,
+                color = clayAwareMuted(),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = if (isRtl) 0.sp else 1.4.sp,
@@ -1964,13 +1972,13 @@ private fun HomeScreen(
                 fullyFilled -> s.connected
                 else -> s.connectingShort
             },
-            color = SoftWhite,
+            color = clayAwareText(SoftWhite),
             fontSize = 24.sp,
             fontWeight = FontWeight.ExtraBold
         )
         Text(
             if (connected) s.tapToDisconnect else s.tapToConnect,
-            color = Muted,
+            color = clayAwareMuted(),
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium
         )
@@ -2000,7 +2008,7 @@ private fun HomeScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         s.activeConfig,
-                        color = Muted,
+                        color = clayAwareMuted(),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 0.8.sp
@@ -2008,7 +2016,7 @@ private fun HomeScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         server?.name ?: s.noServerSelected,
-                        color = SoftWhite,
+                        color = clayAwareText(SoftWhite),
                         fontSize = 17.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -2016,7 +2024,7 @@ private fun HomeScreen(
                     )
                     Text(
                         server?.endpoint ?: s.chooseOrImport,
-                        color = Muted,
+                        color = clayAwareMuted(),
                         fontSize = 12.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -2028,7 +2036,7 @@ private fun HomeScreen(
         Spacer(Modifier.height(12.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
-            Text(s.protocolLabel, color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            Text(s.protocolLabel, color = clayAwareMuted(), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -2056,7 +2064,7 @@ private fun HomeScreen(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text(s.protocolHint, color = Muted, fontSize = 10.sp, lineHeight = 13.sp)
+            Text(s.protocolHint, color = clayAwareMuted(), fontSize = 10.sp, lineHeight = 13.sp)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -2072,7 +2080,7 @@ private fun HomeScreen(
                 SoftButton(onClick = onCheckIp, modifier = Modifier.fillMaxWidth()) {
                     Text(s.checkIp, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
-                Text(s.checkIpHint, color = Muted, fontSize = 10.sp, lineHeight = 13.sp)
+                Text(s.checkIpHint, color = clayAwareMuted(), fontSize = 10.sp, lineHeight = 13.sp)
             }
         }
         Spacer(Modifier.height(10.dp))
@@ -2083,14 +2091,14 @@ private fun HomeScreen(
         Spacer(Modifier.height(12.dp))
         Text(
             s.manualNote,
-            color = Muted.copy(alpha = 0.8f),
+            color = clayAwareMuted().copy(alpha = 0.8f),
             fontSize = 11.sp,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(8.dp))
         Text(
             "${s.lastHandshake}: $handshake",
-            color = Muted,
+            color = clayAwareMuted(),
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium
         )
@@ -2186,8 +2194,8 @@ private fun ServersScreen(
         if (page == "ALL") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if (isFa) "سرورها" else "Servers", color = SoftWhite, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(if (isFa) "موتور اتصال و پروفایل موردنظرت را انتخاب کن" else "Choose an engine and select a server profile", color = Muted, fontSize = 12.sp)
+                    Text(if (isFa) "سرورها" else "Servers", color = clayAwareText(SoftWhite), fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (isFa) "موتور اتصال و پروفایل موردنظرت را انتخاب کن" else "Choose an engine and select a server profile", color = clayAwareMuted(), fontSize = 12.sp)
                 }
             }
 
@@ -2218,7 +2226,7 @@ private fun ServersScreen(
                     }
                     Spacer(Modifier.width(15.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(localizedTitle, color = SoftWhite, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(localizedTitle, color = clayAwareText(SoftWhite), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                         Text(card.subtitle, color = Color(0xFFB4C3E2), fontSize = 11.sp, maxLines = 1)
                         if (card.key == "XRAY") {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -2247,7 +2255,7 @@ private fun ServersScreen(
         }
 
         GlassCard(Modifier.fillMaxWidth()) {
-            Text(if (isFa) "برای مشاهده سرورها، یکی از سه کارت بالا را انتخاب کن." else "Select one of the three cards above to view server profiles.", color = Muted, fontSize = 12.sp)
+            Text(if (isFa) "برای مشاهده سرورها، یکی از سه کارت بالا را انتخاب کن." else "Select one of the three cards above to view server profiles.", color = clayAwareMuted(), fontSize = 12.sp)
         }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2261,7 +2269,7 @@ private fun ServersScreen(
                         "OPENVPN" -> "OpenVPN"
                         else -> "V2Ray"
                     },
-                    color = SoftWhite, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
+                    color = clayAwareText(SoftWhite), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold
                 )
             }
         }
@@ -2278,22 +2286,22 @@ private fun ServersScreen(
                 "WIREGUARD" -> "سرورهای WireGuard و AmneziaWG"; else -> "سرورهای OpenVPN"
             } else when (page) {
                 "WIREGUARD" -> "WireGuard + AmneziaWG servers"; else -> "OpenVPN servers"
-            }, color = SoftWhite, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }, color = clayAwareText(SoftWhite), fontSize = 17.sp, fontWeight = FontWeight.Bold)
 
             if (page == "OPENVPN") {
                 SoftButton(onClick = onImportOpenVpn, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isFa) "افزودن پروفایل OpenVPN (.ovpn)" else "Add OpenVPN profile (.ovpn)", fontWeight = FontWeight.Bold)
                 }
                 if (visibleOpenVpn.isEmpty()) GlassCard(Modifier.fillMaxWidth()) {
-                    Text(if (isFa) "هنوز پروفایل OpenVPN اضافه نشده." else "No OpenVPN profiles yet.", color = Muted, fontSize = 12.sp)
+                    Text(if (isFa) "هنوز پروفایل OpenVPN اضافه نشده." else "No OpenVPN profiles yet.", color = clayAwareMuted(), fontSize = 12.sp)
                 } else visibleOpenVpn.forEach { profile ->
                     val active = selectedOpenVpnId == profile.id
                     val key = "OVPN:" + profile.id
                     GlassCard(Modifier.fillMaxWidth().border(if (active) 1.5.dp else 1.dp, accent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onSelectOpenVpn(profile) }) {
-                                Text(profile.name, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(Regex("(?im)^\\s*remote\\s+(.+)$").find(profile.config)?.groupValues?.getOrNull(1) ?: "OpenVPN profile", color = Muted, fontSize = 11.sp)
+                                Text(profile.name, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(Regex("(?im)^\\s*remote\\s+(.+)$").find(profile.config)?.groupValues?.getOrNull(1) ?: "OpenVPN profile", color = clayAwareMuted(), fontSize = 11.sp)
                                 Text(if (active) if (isFa) "انتخاب‌شده" else "SELECTED" else "OPENVPN", color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 if (profile.id in openVpnPingResults) {
                                     val latency = openVpnPingResults[profile.id]
@@ -2309,15 +2317,15 @@ private fun ServersScreen(
                     SoftButton(onClick = onRunOpenVpnPingAll, enabled = !openVpnPingRunning, modifier = Modifier.fillMaxWidth()) {
                         Text(if (openVpnPingRunning) { if (isFa) "در حال بررسی همه…" else "Checking all…" } else { if (isFa) "تست پینگ همه کانفیگ‌ها" else "Check all OpenVPN profiles" })
                     }
-                    if (openVpnPingMessage.isNotBlank()) Text(openVpnPingMessage, color = Muted, fontSize = 11.sp)
-                    Text(if (isFa) "برای TCP زمان برقراری اتصال و برای UDP تلاش ICMP سنجیده می‌شود؛ نتیجه، تضمین اتصال VPN نیست." else "TCP measures connection setup time; UDP uses an ICMP reachability probe. Neither guarantees VPN authentication or tunnel success.", color = Muted.copy(alpha = .8f), fontSize = 10.sp)
+                    if (openVpnPingMessage.isNotBlank()) Text(openVpnPingMessage, color = clayAwareMuted(), fontSize = 11.sp)
+                    Text(if (isFa) "برای TCP زمان برقراری اتصال و برای UDP تلاش ICMP سنجیده می‌شود؛ نتیجه، تضمین اتصال VPN نیست." else "TCP measures connection setup time; UDP uses an ICMP reachability probe. Neither guarantees VPN authentication or tunnel success.", color = clayAwareMuted().copy(alpha = .8f), fontSize = 10.sp)
                 }
             } else {
                 SoftButton(onClick = onImportWireGuard, modifier = Modifier.fillMaxWidth()) {
                     Text(if (isFa) "افزودن کانفیگ" else "Add configuration", fontWeight = FontWeight.Bold)
                 }
                 if (visibleWg.isEmpty()) GlassCard(Modifier.fillMaxWidth()) {
-                    Text(if (isFa) "هنوز سروری اضافه نشده." else "No servers added yet.", color = Muted, fontSize = 12.sp)
+                    Text(if (isFa) "هنوز سروری اضافه نشده." else "No servers added yet.", color = clayAwareMuted(), fontSize = 12.sp)
                 } else visibleWg.forEach { profile ->
                     val active = selectedId == profile.id
                     val key = "WG:" + profile.id
@@ -2325,8 +2333,8 @@ private fun ServersScreen(
                     GlassCard(Modifier.fillMaxWidth().border(if (active) 1.5.dp else 1.dp, profileAccent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onSelect(profile) }) {
-                                Text(profile.name, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                Text(profile.endpoint, color = Muted, fontSize = 11.sp)
+                                Text(profile.name, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text(profile.endpoint, color = clayAwareMuted(), fontSize = 11.sp)
                                 Text(if (profile.protocolOverride == "AMNEZIAWG") "AMNEZIAWG" else "WIREGUARD", color = profileAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text(if (active) if (isFa) "انتخاب‌شده" else "SELECTED" else (profile.latencyMs?.let { it.toString() + " ms" } ?: "—"), color = profileAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
@@ -2337,7 +2345,7 @@ private fun ServersScreen(
                 }
             }
         }
-        if (pingMessage.isNotBlank()) Text(pingMessage, color = Muted, fontSize = 11.sp)
+        if (pingMessage.isNotBlank()) Text(pingMessage, color = clayAwareMuted(), fontSize = 11.sp)
         if (profiles.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SoftButton(onClick = onRunPingAll, enabled = !pingRunning, modifier = Modifier.weight(1f)) { Text(if (isFa) "تست پینگ" else "Ping all") }
@@ -2346,8 +2354,8 @@ private fun ServersScreen(
             SoftButton(onClick = onRunComparison, enabled = connected && profiles.size > 1 && !comparisonRunning, modifier = Modifier.fillMaxWidth()) {
                 Text(if (isFa) "مقایسه سرورها" else "Compare servers")
             }
-            if (diagnosticsMessage.isNotBlank()) Text(diagnosticsMessage, color = Muted, fontSize = 11.sp)
-            if (comparisonMessage.isNotBlank()) Text(comparisonMessage, color = Muted, fontSize = 11.sp)
+            if (diagnosticsMessage.isNotBlank()) Text(diagnosticsMessage, color = clayAwareMuted(), fontSize = 11.sp)
+            if (comparisonMessage.isNotBlank()) Text(comparisonMessage, color = clayAwareMuted(), fontSize = 11.sp)
         }
         }
     }
@@ -2444,8 +2452,8 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
     }
 
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
-        Text(s.addConfig, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Text(s.importDesc, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(s.addConfig, color = clayAwareText(SoftWhite), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text(s.importDesc, color = clayAwareMuted(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(22.dp))
 
         ImportTile(
@@ -2484,7 +2492,7 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
         )
 
         Spacer(Modifier.height(16.dp))
-        Text(s.privacyNote, color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+        Text(s.privacyNote, color = clayAwareMuted(), fontSize = 11.sp, lineHeight = 15.sp)
     }
 
     if (showPaste) {
@@ -2501,7 +2509,7 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
                     value = pastedText,
                     onValueChange = { pastedText = it },
                     modifier = Modifier.fillMaxWidth().height(220.dp),
-                    placeholder = { Text(s.pastePlaceholder, color = Muted) },
+                    placeholder = { Text(s.pastePlaceholder, color = clayAwareMuted()) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = LocalPalette.current.accent,
                         unfocusedBorderColor = GlassBorder,
@@ -2525,7 +2533,7 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
             },
             dismissButton = {
                 TextButton(onClick = { showPaste = false }) {
-                    Text(s.cancel, color = Muted, fontWeight = FontWeight.Bold)
+                    Text(s.cancel, color = clayAwareMuted(), fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -2560,8 +2568,8 @@ private fun ImportTile(
             }
             Spacer(Modifier.width(14.dp))
             Column {
-                Text(title, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(subtitle, color = Muted, fontSize = 12.sp)
+                Text(title, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(subtitle, color = clayAwareMuted(), fontSize = 12.sp)
             }
         }
     }
@@ -2599,14 +2607,14 @@ private fun SettingsScreen(
     installedApps: List<InstalledApp>
 ) {
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
-        Text(s.settings, color = SoftWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Text(s.settingsDesc, color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(s.settings, color = clayAwareText(SoftWhite), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text(s.settingsDesc, color = clayAwareMuted(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(20.dp))
 
         GlassCard(Modifier.fillMaxWidth()) {
             Text(if (language == "فارسی") "تم رابط کاربری" else "INTERFACE THEME", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
             Spacer(Modifier.height(7.dp))
-            Text(if (language == "فارسی") "تم اصلی و Dark Glass مستقل هستند؛ تمام بخش‌ها و قابلیت‌ها در هر دو در دسترس می‌مانند." else "Switch the visual style without removing any app feature.", color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
+            Text(if (language == "فارسی") "تم اصلی و Dark Glass مستقل هستند؛ تمام بخش‌ها و قابلیت‌ها در هر دو در دسترس می‌مانند." else "Switch the visual style without removing any app feature.", color = clayAwareMuted(), fontSize = 12.sp, lineHeight = 17.sp)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 listOf("minimal" to (if (language == "فارسی") "Minimal" else "Minimal"), "dark_glass" to "Dark Glass", "clay" to "Clay UI").forEach { (id, label) ->
@@ -2620,7 +2628,7 @@ private fun SettingsScreen(
                             .background(if (id == "clay") Brush.linearGradient(listOf(LocalPalette.current.accent, LocalPalette.current.accentBright)) else if (id == "dark_glass") Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF183451), Color(0xFF07111F))) else Brush.linearGradient(listOf(Color(0xFF171719), Color(0xFF242429)))))
                         Spacer(Modifier.height(8.dp))
                         Text(label, color = if (active) LocalPalette.current.accentBright else SoftWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(if (active) (if (language == "فارسی") "فعال" else "ACTIVE") else (if (language == "فارسی") "انتخاب" else "SELECT"), color = Muted, fontSize = 9.sp)
+                        Text(if (active) (if (language == "فارسی") "فعال" else "ACTIVE") else (if (language == "فارسی") "انتخاب" else "SELECT"), color = clayAwareMuted(), fontSize = 9.sp)
                     }
                 }
             }
@@ -2630,17 +2638,17 @@ private fun SettingsScreen(
             GlassCard(Modifier.fillMaxWidth()) {
                 Text(if (language == "فارسی") "میزان براقیت شیشه" else "GLASS GLOSSINESS", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(5.dp))
-                Text(if (language == "فارسی") "از شیشه مات و کم‌انعکاس تا سطح براق با هایلایت‌های درخشان." else "From soft frosted glass to glossy surfaces with bright reflections.", color = Muted, fontSize = 12.sp)
+                Text(if (language == "فارسی") "از شیشه مات و کم‌انعکاس تا سطح براق با هایلایت‌های درخشان." else "From soft frosted glass to glossy surfaces with bright reflections.", color = clayAwareMuted(), fontSize = 12.sp)
                 Slider(value = darkGlassGloss, onValueChange = onDarkGlassGloss, valueRange = 0f..1f, colors = SliderDefaults.colors(thumbColor = LocalPalette.current.accentBright, activeTrackColor = LocalPalette.current.accent, inactiveTrackColor = GlassBorder))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (language == "فارسی") "مات" else "MATTE", color = Muted, fontSize = 10.sp)
+                    Text(if (language == "فارسی") "مات" else "MATTE", color = clayAwareMuted(), fontSize = 10.sp)
                     Text("${(darkGlassGloss * 100).toInt()}%", color = LocalPalette.current.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(if (language == "فارسی") "براق" else "GLOSSY", color = Muted, fontSize = 10.sp)
+                    Text(if (language == "فارسی") "براق" else "GLOSSY", color = clayAwareMuted(), fontSize = 10.sp)
                 }
                 Spacer(Modifier.height(14.dp))
                 Text(if (language == "فارسی") "شدت انیمیشن و افکت‌ها" else "MOTION & EFFECT INTENSITY", color = LocalPalette.current.accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(5.dp))
-                Text(if (language == "فارسی") "سرعت حرکت نورها و جلوه‌های محیطی را تنظیم کن." else "Tune ambient light movement and visual effects.", color = Muted, fontSize = 12.sp)
+                Text(if (language == "فارسی") "سرعت حرکت نورها و جلوه‌های محیطی را تنظیم کن." else "Tune ambient light movement and visual effects.", color = clayAwareMuted(), fontSize = 12.sp)
                 Slider(value = darkGlassMotionLevel, onValueChange = onDarkGlassMotionLevel, valueRange = 0.15f..1f, colors = SliderDefaults.colors(thumbColor = LocalPalette.current.accentBright, activeTrackColor = LocalPalette.current.accent, inactiveTrackColor = GlassBorder))
                 Text("${(darkGlassMotionLevel * 100).toInt()}%", color = LocalPalette.current.accentBright, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
             }
@@ -2651,7 +2659,7 @@ private fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Language, contentDescription = null, tint = LocalPalette.current.accent, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(s.language, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(s.language, color = clayAwareMuted(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2703,9 +2711,9 @@ private fun SettingsScreen(
 
         if (!designMode) {
         GlassCard {
-            Text(s.glassStyle, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(s.glassStyle, color = clayAwareMuted(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text(s.glassStyleHint, color = Muted, fontSize = 12.sp)
+            Text(s.glassStyleHint, color = clayAwareMuted(), fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 listOf(
@@ -2752,9 +2760,9 @@ private fun SettingsScreen(
         }
 
         if (LocalClay.current) ClayColorCard(language) else GlassCard {
-            Text(s.themeColor, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(s.themeColor, color = clayAwareMuted(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text(s.themeColorHint, color = Muted, fontSize = 12.sp)
+            Text(s.themeColorHint, color = clayAwareMuted(), fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             ThemePresets.chunked(4).forEach { rowPresets ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2800,7 +2808,7 @@ private fun SettingsScreen(
                 }
                 Spacer(Modifier.height(7.dp))
             }
-            Text(if (language == "فارسی") "رنگ اول: $customPrimaryHex  •  رنگ دوم: $customSecondaryHex" else "Color 1: $customPrimaryHex  •  Color 2: $customSecondaryHex", color = Muted, fontSize = 10.sp)
+            Text(if (language == "فارسی") "رنگ اول: $customPrimaryHex  •  رنگ دوم: $customSecondaryHex" else "Color 1: $customPrimaryHex  •  Color 2: $customSecondaryHex", color = clayAwareMuted(), fontSize = 10.sp)
         }
 
         Spacer(Modifier.height(12.dp))
@@ -2815,14 +2823,14 @@ private fun SettingsScreen(
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(s.iosGlass, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(s.iosGlass, color = clayAwareMuted(), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(8.dp))
-            Text(s.glassIntensity, color = SoftWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(s.glassIntensityHint, color = Muted, fontSize = 12.sp)
+            Text(s.glassIntensity, color = clayAwareText(SoftWhite), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(s.glassIntensityHint, color = clayAwareMuted(), fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("0%", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("0%", color = clayAwareMuted(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Slider(
                     value = glassIntensity,
                     onValueChange = onGlassIntensity,
@@ -2835,7 +2843,7 @@ private fun SettingsScreen(
                         inactiveTrackColor = GlassBorder
                     )
                 )
-                Text("100%", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("100%", color = clayAwareMuted(), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(
                 (glassIntensity * 100).toInt().toString() + "%",
@@ -2858,12 +2866,12 @@ private fun SettingsScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Shield, contentDescription = null, tint = LocalPalette.current.accent, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(s.privacyBehavior, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(s.privacyBehavior, color = clayAwareMuted(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(10.dp))
-            Text(s.noBgScans, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(s.noBgScans, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(4.dp))
-            Text(s.noAutoSwitch, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(s.noAutoSwitch, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(6.dp))
             Text(s.manualOnly, color = LocalPalette.current.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
@@ -2871,9 +2879,9 @@ private fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
 
         GlassCard {
-            Text(s.about, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(s.about, color = clayAwareMuted(), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text(s.aboutVersion, color = SoftWhite, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(s.aboutVersion, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(4.dp))
             Text(s.aboutDeveloper, color = LocalPalette.current.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
@@ -2905,7 +2913,7 @@ private fun MinimalEngineSettingsSection(
         GlassCard(Modifier.fillMaxWidth()) {
             Text(if (fa) "تنظیمات موتور تونل" else "TUNNEL ENGINE", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
             Spacer(Modifier.height(6.dp))
-            Text(if (fa) "تنظیمات هر موتور جداگانه ذخیره می‌شود." else "Settings are saved separately for each engine.", color = Muted, fontSize = 12.sp)
+            Text(if (fa) "تنظیمات هر موتور جداگانه ذخیره می‌شود." else "Settings are saved separately for each engine.", color = clayAwareMuted(), fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -2934,7 +2942,7 @@ private fun MinimalEngineSettingsSection(
         GlassCard(Modifier.fillMaxWidth()) {
             Text(if (fa) "DNS اختصاصی" else "CUSTOM DNS", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(5.dp))
-            Text(if (fa) "چند DNS را با ویرگول جدا کن؛ خالی = DNS کانفیگ." else "Separate multiple DNS addresses with commas. Blank keeps the profile DNS.", color = Muted, fontSize = 11.sp)
+            Text(if (fa) "چند DNS را با ویرگول جدا کن؛ خالی = DNS کانفیگ." else "Separate multiple DNS addresses with commas. Blank keeps the profile DNS.", color = clayAwareMuted(), fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = dns,
@@ -2951,7 +2959,7 @@ private fun MinimalEngineSettingsSection(
             )
             Spacer(Modifier.height(12.dp))
             Text("MTU", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Text(if (fa) "مقدار مجاز: 576 تا 9000؛ خالی = مقدار کانفیگ." else "Valid range: 576–9000. Blank keeps the profile value.", color = Muted, fontSize = 11.sp)
+            Text(if (fa) "مقدار مجاز: 576 تا 9000؛ خالی = مقدار کانفیگ." else "Valid range: 576–9000. Blank keeps the profile value.", color = clayAwareMuted(), fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = mtu,
@@ -2984,14 +2992,14 @@ private fun MinimalEngineSettingsSection(
             var blockOutsideDns by remember(key) { mutableStateOf(prefs.getBoolean("openvpn_block_outside_dns", true)) }
             GlassCard(Modifier.fillMaxWidth()) {
                 Text(if (fa) "تنظیمات اختصاصی OpenVPN" else "OPENVPN ADVANCED", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text(if (fa) "این گزینه‌ها فقط برای پروفایل‌های OpenVPN ذخیره می‌شوند." else "These options apply only to OpenVPN profiles.", color = Muted, fontSize = 11.sp)
+                Text(if (fa) "این گزینه‌ها فقط برای پروفایل‌های OpenVPN ذخیره می‌شوند." else "These options apply only to OpenVPN profiles.", color = clayAwareMuted(), fontSize = 11.sp)
                 listOf(
                     Triple(if (fa) "پشتیبانی IPv6" else "Enable IPv6", ipv6Enabled, { value: Boolean -> ipv6Enabled = value; prefs.edit().putBoolean("openvpn_ipv6", value).apply() }),
                     Triple(if (fa) "استفاده از مسیر پیش‌فرض VPN" else "Redirect default gateway", redirectGateway, { value: Boolean -> redirectGateway = value; prefs.edit().putBoolean("openvpn_redirect_gateway", value).apply() }),
                     Triple(if (fa) "جلوگیری از نشت DNS" else "Block DNS outside tunnel", blockOutsideDns, { value: Boolean -> blockOutsideDns = value; prefs.edit().putBoolean("openvpn_block_outside_dns", value).apply() })
                 ).forEach { (label, checked, onChange) ->
                     Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, color = SoftWhite, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(label, color = clayAwareText(SoftWhite), fontSize = 12.sp, modifier = Modifier.weight(1f))
                         Switch(checked = checked, onCheckedChange = onChange)
                     }
                 }
@@ -3003,7 +3011,7 @@ private fun MinimalEngineSettingsSection(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(if (fa) "مسیریابی برنامه‌ها" else "APP-BASED ROUTING", color = LocalPalette.current.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(if (fa) "تعیین کن کدام برنامه‌ها از VPN استفاده کنند." else "Choose which installed apps use the VPN tunnel.", color = Muted, fontSize = 11.sp)
+                    Text(if (fa) "تعیین کن کدام برنامه‌ها از VPN استفاده کنند." else "Choose which installed apps use the VPN tunnel.", color = clayAwareMuted(), fontSize = 11.sp)
                 }
                 Icon(if (tunnelAppsExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = null, tint = LocalPalette.current.accent)
             }
@@ -3076,8 +3084,8 @@ private fun MinimalEngineSettingsSection(
                             colors = CheckboxDefaults.colors(checkedColor = LocalPalette.current.accent)
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(app.label, color = SoftWhite, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(app.packageName, color = Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(app.label, color = clayAwareText(SoftWhite), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(app.packageName, color = clayAwareMuted(), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -3566,7 +3574,7 @@ private fun StatCard(label: String, value: String, unit: String, modifier: Modif
     GlassCard(modifier) {
         Text(
             label,
-            color = Muted,
+            color = clayAwareMuted(),
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.6.sp
@@ -3577,7 +3585,7 @@ private fun StatCard(label: String, value: String, unit: String, modifier: Modif
         } else {
             Text(
                 value,
-                color = SoftWhite,
+                color = clayAwareText(SoftWhite),
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 17.sp,
                 maxLines = 1,
@@ -3601,7 +3609,7 @@ private fun FitValueText(value: String) {
     val twoLines = sizeSp <= 12f
     Text(
         value,
-        color = SoftWhite,
+        color = clayAwareText(SoftWhite),
         fontWeight = FontWeight.ExtraBold,
         fontSize = sizeSp.sp,
         maxLines = if (twoLines) 2 else 1,
