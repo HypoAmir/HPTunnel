@@ -190,10 +190,12 @@ internal fun ClayHome(
             managementContent()
         }
 
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (isFa) "سرورها" else "Server Location", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (engine != "V2RAY") Text(if (isFa) "پینگ" else "Ping", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
-            Text(if (isFa) "مدیریت" else "Manage", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
+        if (engine != "V2RAY") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isFa) "سرورها" else "Server Location", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(if (isFa) "پینگ" else "Ping", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
+                Text(if (isFa) "مدیریت" else "Manage", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
+            }
         }
 
         fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId) { safely { pickV2(p) } }
@@ -214,7 +216,7 @@ internal fun ClayHome(
             val urls = subscriptions.map { it.url }.toSet()
             v2Profiles.filter { it.sourceUrl !in urls }.forEach { ServerRow(v2Row(it)) }
         } else rows.forEach { ServerRow(it) }
-        if (if (engine == "V2RAY") v2Profiles.isEmpty() else rows.isEmpty()) {
+        if (engine != "V2RAY" && rows.isEmpty()) {
             Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp), depth = 5.dp).clickable(onClick = onManage).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = pillColor())
                 Spacer(Modifier.width(10.dp))
