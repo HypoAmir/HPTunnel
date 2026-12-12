@@ -405,6 +405,22 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
 
         if (subscriptions.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = {
+                    expandedSubscriptionIds = emptySet()
+                    context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                        .edit().putStringSet("expanded_subscription_ids", emptySet()).apply()
+                }) {
+                    Text(if (isFa) "بستن همه" else "Minimize all", color = v2TextColor(), fontSize = 11.sp)
+                }
+                TextButton(onClick = {
+                    expandedSubscriptionIds = subscriptions.map { it.id }.toSet()
+                    context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                        .edit().putStringSet("expanded_subscription_ids", expandedSubscriptionIds).apply()
+                }) {
+                    Text(if (isFa) "باز کردن همه" else "Expand all", color = v2TextColor(), fontSize = 11.sp)
+                }
+            }
             subscriptions.forEach { subscription ->
                 val subscriptionProfiles = profiles.filter { it.sourceUrl == subscription.url }
                 val isExpanded = subscription.id in expandedSubscriptionIds
