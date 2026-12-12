@@ -1451,7 +1451,7 @@ fun HPTunnelApp() {
                                                 onConfig = { config, fileName ->
                                                     val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                                     activity?.saveProfile(id, config, fileName)
-                                                    val targetProtocol = if (settingsEngineKey == "AMNEZIAWG") TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
+                                                    val targetProtocol = when (AmneziaConfig.detect(config).family) { AmneziaConfig.Family.AMNEZIAWG -> TunnelProtocol.AMNEZIAWG; AmneziaConfig.Family.WIREGUARD -> TunnelProtocol.WIREGUARD }
                                                     activity?.setProfileProtocol(id, targetProtocol)
                                                     activity?.setActiveProfile(id)
                                                     profiles = activity?.loadProfiles().orEmpty()
@@ -1462,7 +1462,7 @@ fun HPTunnelApp() {
                                                     settingsEngineKey = targetProtocol.name
                                                     serverCategory = "wireguard"
                                                     enginePrefs.edit().putString("settings_engine_key", targetProtocol.name).apply()
-                                                    connectionMessage = s.importSuccess
+                                                    connectionMessage = if (targetProtocol == TunnelProtocol.AMNEZIAWG) { if (language == "فارسی") "کانفیگ AmneziaWG شناسایی و وارد شد." else "AmneziaWG configuration detected and imported." } else s.importSuccess
                                                 }
                                             )
                                         }
@@ -1539,7 +1539,7 @@ fun HPTunnelApp() {
                                     onImportConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveProfile(id, config, fileName)
-                                        val targetProtocol = if (settingsEngineKey == "AMNEZIAWG") TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
+                                        val targetProtocol = when (AmneziaConfig.detect(config).family) { AmneziaConfig.Family.AMNEZIAWG -> TunnelProtocol.AMNEZIAWG; AmneziaConfig.Family.WIREGUARD -> TunnelProtocol.WIREGUARD }
                                         activity?.setProfileProtocol(id, targetProtocol)
                                         activity?.setActiveProfile(id)
                                         profiles = activity?.loadProfiles().orEmpty()
@@ -1714,7 +1714,7 @@ fun HPTunnelApp() {
                                     onConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveProfile(id, config, fileName)
-                                        val targetProtocol = if (settingsEngineKey == "AMNEZIAWG") TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
+                                        val targetProtocol = when (AmneziaConfig.detect(config).family) { AmneziaConfig.Family.AMNEZIAWG -> TunnelProtocol.AMNEZIAWG; AmneziaConfig.Family.WIREGUARD -> TunnelProtocol.WIREGUARD }
                                         activity?.setProfileProtocol(id, targetProtocol)
                                         activity?.setActiveProfile(id)
                                         profiles = activity?.loadProfiles().orEmpty()
