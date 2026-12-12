@@ -81,9 +81,14 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -243,29 +248,56 @@ private val LocalMinimalDesign = staticCompositionLocalOf { false }
 private val LocalDarkGlass = staticCompositionLocalOf { false }
 private val LocalClay = staticCompositionLocalOf { false }
 
-/** Dark clay base, lightly tinted with the user's first colour. */
-private fun clayBase(accent: Color): Color = androidx.compose.ui.graphics.lerp(Color(0xFF1D1D23), accent, 0.11f)
+/** Soft clay base — same family as the background so neumorphic shadows read correctly. */
+private fun clayBase(accent: Color): Color =
+    androidx.compose.ui.graphics.lerp(Color(0xFF1A1B22), accent, 0.10f)
 
-/** Compact clay: soft drop shadow, lit top-left edge, shaded bottom-right edge. */
+/**
+ * Soft clay + neumorphism surface.
+ * - Raised: dual depth (soft light rim top-left, soft dark rim bottom-right) + gentle outer shadow
+ * - Pressed: inset (inverted lighting) for a tactile push-in feel
+ * Keeps the user's accent as a subtle tint only.
+ */
 @Composable
 private fun Modifier.claySurface(
     shape: androidx.compose.ui.graphics.Shape,
     color: Color = clayBase(LocalPalette.current.accent),
-    pressed: Boolean = false
+    pressed: Boolean = false,
+    depth: androidx.compose.ui.unit.Dp = 10.dp
 ): Modifier {
-    val light = androidx.compose.ui.graphics.lerp(color, Color.White, if (pressed) 0.02f else 0.09f)
-    val dark = androidx.compose.ui.graphics.lerp(color, Color.Black, 0.16f)
+    val highlight = androidx.compose.ui.graphics.lerp(color, Color.White, if (pressed) 0.035f else 0.13f)
+    val shade = androidx.compose.ui.graphics.lerp(color, Color.Black, if (pressed) 0.18f else 0.12f)
+    val mid = color
+    val lightRim = Color.White.copy(alpha = if (pressed) 0.05f else 0.18f)
+    val darkRim = Color.Black.copy(alpha = if (pressed) 0.42f else 0.38f)
+    val elev = if (pressed) 1.dp else depth
     return this
-        .shadow(if (pressed) 1.dp else 6.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
+        .shadow(
+            elevation = elev,
+            shape = shape,
+            ambientColor = Color.Black.copy(alpha = if (pressed) 0.18f else 0.55f),
+            spotColor = Color.Black.copy(alpha = if (pressed) 0.12f else 0.38f),
+            clip = false
+        )
         .clip(shape)
-        .background(Brush.linearGradient(if (pressed) listOf(dark, color) else listOf(light, color, dark)))
-        .border(
-            1.5.dp,
+        .background(
             Brush.linearGradient(
-                if (pressed) listOf(Color.Black.copy(alpha = 0.40f), Color.Transparent, Color.White.copy(alpha = 0.10f))
-                else listOf(Color.White.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.40f))
+                colors = if (pressed) listOf(shade, mid, highlight) else listOf(highlight, mid, shade),
+                start = Offset(0f, 0f),
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+            )
+        )
+        .border(
+            width = if (pressed) 1.dp else 1.35.dp,
+            brush = Brush.linearGradient(
+                colors = if (pressed)
+                    listOf(darkRim, Color.Transparent, lightRim)
+                else
+                    listOf(lightRim, Color.Transparent, darkRim),
+                start = Offset(0f, 0f),
+                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
             ),
-            shape
+            shape = shape
         )
 }
 private val LocalDarkGlassMotion = staticCompositionLocalOf { 0.82f }
@@ -969,8 +1001,17 @@ fun HPTunnelApp() {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        if (LocalClay.current) Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(Color(0xFF131318), LocalPalette.current.accent, 0.09f), androidx.compose.ui.graphics.lerp(Color(0xFF131318), LocalPalette.current.accentBright, 0.05f)))
-                        else if (LocalMinimalDesign.current) Brush.verticalGradient(listOf(Color(0xFF07080B), Color(0xFF07080B)))
+                        if (LocalClay.current) {
+                            // Solid soft clay field (same base as surfaces) so dual-shadow neumorphism reads cleanly
+                            val base = clayBase(LocalPalette.current.accent)
+                            Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.lerp(base, Color.White, 0.04f),
+                                    base,
+                                    androidx.compose.ui.graphics.lerp(base, Color.Black, 0.06f)
+                                )
+                            )
+                        } else if (LocalMinimalDesign.current) Brush.verticalGradient(listOf(Color(0xFF07080B), Color(0xFF07080B)))
                         else backgroundBrush(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                     )
                     .padding(innerPadding)
@@ -978,15 +1019,18 @@ fun HPTunnelApp() {
                 if (LocalDarkGlass.current) {
                     DarkGlassAtmosphere(Modifier.fillMaxSize(), LocalDarkGlassMotion.current)
                 }
-                // Soft ambient glow
+                // Soft ambient glow (much subtler on Clay so neumorphic depth stays clean)
                 Box(
                     Modifier
                         .align(Alignment.TopCenter)
                         .offset(y = (-80).dp)
-                        .size(280.dp)
+                        .size(if (LocalClay.current) 220.dp else 280.dp)
                         .background(
                             Brush.radialGradient(
-                                colors = listOf(LocalPalette.current.accent.copy(alpha = 0.28f), Color.Transparent)
+                                colors = listOf(
+                                    LocalPalette.current.accent.copy(alpha = if (LocalClay.current) 0.10f else 0.28f),
+                                    Color.Transparent
+                                )
                             )
                         )
                 )
@@ -2879,8 +2923,8 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("HPTunnel", color = Color(0xFFF4F4F8), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         Spacer(Modifier.weight(1f))
-        Surface(color = if (LocalClay.current) Color.Transparent else Color(0xFF1F2025), shape = RoundedCornerShape(50), border = if (LocalClay.current) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(12.dp)) else Modifier) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(color = if (LocalClay.current) Color.Transparent else Color(0xFF1F2025), shape = RoundedCornerShape(50), border = if (LocalClay.current) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(18.dp), depth = 6.dp) else Modifier) {
+            Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4)))
                 Spacer(Modifier.width(7.dp))
                 Text(formatDuration(connectedSeconds), color = Color(0xFFF4F4F8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
@@ -2965,8 +3009,8 @@ private fun MinimalHomeScreen(
     val arrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-arrow-fill")
     val pulse by animateFloatAsState(targetValue = if (connected && arrowFill >= 0.99f) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(color = if (LocalClay.current) Color.Transparent else if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(12.dp), pressed = connected) else Modifier) {
-            Row(Modifier.padding(horizontal = 18.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(color = if (LocalClay.current) Color.Transparent else if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(20.dp), pressed = connected, depth = 7.dp) else Modifier) {
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) palette.accent else Color(0xFF9AA0B4)))
                 Spacer(Modifier.width(9.dp))
                 Text(if (connected) s.protectedStatus else s.readyToConnect, color = if (connected) palette.accent else Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
@@ -2976,24 +3020,52 @@ private fun MinimalHomeScreen(
         Box(Modifier.size(190.dp).graphicsLayer { scaleX = pulse * if (darkGlass) energyPulse else 1f; scaleY = pulse * if (darkGlass) energyPulse else 1f }, contentAlignment = Alignment.Center) {
             val clay = LocalClay.current
             val clayColor = clayBase(palette.accent)
-            Canvas(Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                if (darkGlass) {
-                    drawCircle(brush = Brush.radialGradient(listOf(palette.accent.copy(alpha = 0.34f), palette.accentDeep.copy(alpha = 0.12f), Color.Transparent), center, size.minDimension * 0.49f), radius = size.minDimension * 0.49f)
-                    drawCircle(color = palette.accent.copy(alpha = 0.12f), radius = size.minDimension * 0.43f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                    drawCircle(color = palette.accentBright.copy(alpha = 0.20f), radius = size.minDimension * 0.36f, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()))
-                    val orbitRadius = size.minDimension * 0.43f
-                    repeat(3) { index ->
-                        val angle = Math.toRadians((orbitAngle + index * 120f).toDouble())
-                        val point = Offset(center.x + kotlin.math.cos(angle).toFloat() * orbitRadius, center.y + kotlin.math.sin(angle).toFloat() * orbitRadius)
-                        drawCircle(color = palette.accentBright.copy(alpha = 0.88f), radius = (3.2f + index * 0.7f).dp.toPx(), center = point)
-                        drawCircle(color = palette.accent.copy(alpha = 0.22f), radius = 8.dp.toPx(), center = point)
-                    }
+            if (clay) {
+                // Soft raised clay disc — neumorphic core of the home screen
+                Box(
+                    Modifier
+                        .size(168.dp)
+                        .claySurface(CircleShape, color = clayColor, pressed = connected, depth = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Subtle inner ring tinted with accent
+                    Box(
+                        Modifier
+                            .size(148.dp)
+                            .border(
+                                1.2.dp,
+                                Brush.linearGradient(
+                                    listOf(
+                                        palette.accent.copy(alpha = 0.35f),
+                                        Color.Transparent,
+                                        palette.accentDeep.copy(alpha = 0.28f)
+                                    )
+                                ),
+                                CircleShape
+                            )
+                    )
+                    BoltGlyph(fill = arrowFill, modifier = Modifier.size(72.dp))
                 }
-                drawCircle(brush = Brush.sweepGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright, palette.accent)), style = androidx.compose.ui.graphics.drawscope.Stroke(width = if (darkGlass) 5.dp.toPx() else 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
-                drawCircle(color = if (clay) clayColor else if (darkGlass) Color(0xFF091525) else Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
+            } else {
+                Canvas(Modifier.fillMaxSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    if (darkGlass) {
+                        drawCircle(brush = Brush.radialGradient(listOf(palette.accent.copy(alpha = 0.34f), palette.accentDeep.copy(alpha = 0.12f), Color.Transparent), center, size.minDimension * 0.49f), radius = size.minDimension * 0.49f)
+                        drawCircle(color = palette.accent.copy(alpha = 0.12f), radius = size.minDimension * 0.43f, style = Stroke(width = 1.dp.toPx()))
+                        drawCircle(color = palette.accentBright.copy(alpha = 0.20f), radius = size.minDimension * 0.36f, style = Stroke(width = 1.dp.toPx()))
+                        val orbitRadius = size.minDimension * 0.43f
+                        repeat(3) { index ->
+                            val angle = Math.toRadians((orbitAngle + index * 120f).toDouble())
+                            val point = Offset(center.x + kotlin.math.cos(angle).toFloat() * orbitRadius, center.y + kotlin.math.sin(angle).toFloat() * orbitRadius)
+                            drawCircle(color = palette.accentBright.copy(alpha = 0.88f), radius = (3.2f + index * 0.7f).dp.toPx(), center = point)
+                            drawCircle(color = palette.accent.copy(alpha = 0.22f), radius = 8.dp.toPx(), center = point)
+                        }
+                    }
+                    drawCircle(brush = Brush.sweepGradient(listOf(palette.accent, palette.accentDeep, palette.accentBright, palette.accent)), style = Stroke(width = if (darkGlass) 5.dp.toPx() else 7.dp.toPx()), radius = size.minDimension / 2f - 5.dp.toPx())
+                    drawCircle(color = if (darkGlass) Color(0xFF091525) else Color(0xFF0B0C12), radius = size.minDimension / 2f - 12.dp.toPx())
+                }
+                BoltGlyph(fill = arrowFill, modifier = Modifier.size(if (darkGlass) 82.dp else 76.dp))
             }
-            BoltGlyph(fill = arrowFill, modifier = Modifier.size(if (darkGlass) 82.dp else 76.dp))
         }
         Spacer(Modifier.height(14.dp))
         Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -3007,7 +3079,15 @@ private fun MinimalHomeScreen(
         Spacer(Modifier.height(24.dp))
         GlassCard(Modifier.fillMaxWidth().clickable { onChooseServer() }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF202126)), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .then(
+                            if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(16.dp), depth = 5.dp)
+                            else Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF202126))
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(Icons.Default.Shield, contentDescription = null, tint = palette.accent, modifier = Modifier.size(25.dp))
                 }
                 Spacer(Modifier.width(14.dp))
@@ -3078,6 +3158,9 @@ private fun InteractiveConnectButton(
     accentDeep: Color,
     onClick: () -> Unit
 ) {
+    val clay = LocalClay.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     val transition = rememberInfiniteTransition(label = "interactive-connect-button")
     val shine by transition.animateFloat(
         initialValue = -0.55f,
@@ -3094,10 +3177,50 @@ private fun InteractiveConnectButton(
         label = "connect-button-glow"
     )
     val scale by animateFloatAsState(
-        targetValue = if (connected) 0.985f else 1f,
+        targetValue = if (connected || pressed) 0.985f else 1f,
         animationSpec = tween(260, easing = FastOutSlowInEasing),
         label = "connect-button-state-scale"
     )
+    if (clay) {
+        // Soft raised clay pill — neumorphic primary action
+        val surfaceColor = if (connected) accent else clayBase(accent)
+        val labelColor = if (connected || accent.luminance() > 0.35f) Color(0xFF15151A) else Color.White
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 42.dp)
+                .height(58.dp)
+                .graphicsLayer { scaleX = scale; scaleY = scale }
+                .claySurface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = surfaceColor,
+                    pressed = connected || pressed,
+                    depth = 12.dp
+                )
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    label,
+                    color = labelColor,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.4.sp
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(if (connected) "Ⅱ" else "⏻", color = labelColor, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        return
+    }
     Box(
         Modifier
             .fillMaxWidth()
@@ -3167,14 +3290,25 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
     val darkGlass = LocalDarkGlass.current
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
     val clay = LocalClay.current
-    Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(if (clay) 18.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp).then(if (clay) Modifier.claySurface(RoundedCornerShape(18.dp)) else Modifier)) {
+    Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(if (clay) 24.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp).then(if (clay) Modifier.claySurface(RoundedCornerShape(24.dp), depth = 11.dp) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME, Modifier.weight(1f)) { onTab(Tab.HOME) }
             MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS, Modifier.weight(1f)) { onTab(Tab.SERVERS) }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accentBright, palette.accentDeep, palette.accent))).border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
-                    if (darkGlass) Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent))))
-                    BoltGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp))
+                if (clay) {
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .claySurface(CircleShape, color = if (connected) palette.accent else clayBase(palette.accent), pressed = connected, depth = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BoltGlyph(fill = navArrowFill, modifier = Modifier.size(28.dp))
+                    }
+                } else {
+                    Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accentBright, palette.accentDeep, palette.accent))).border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
+                        if (darkGlass) Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent))))
+                        BoltGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp))
+                    }
                 }
             }
             MinimalNavItem(s.navSettings, Icons.Default.Settings, tab == Tab.SETTINGS, Modifier.weight(1f)) { onTab(Tab.SETTINGS) }
@@ -3285,7 +3419,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
     val darkGlass = LocalDarkGlass.current
     val shape = RoundedCornerShape(if (minimal) 28.dp else tokens.corner)
     if (LocalClay.current) {
-        Column(modifier.claySurface(RoundedCornerShape(16.dp)).padding(16.dp), content = content)
+        Column(modifier.claySurface(RoundedCornerShape(22.dp), depth = 9.dp).padding(16.dp), content = content)
         return
     }
     Box(
@@ -3380,9 +3514,10 @@ private fun SoftButton(
             .graphicsLayer { scaleX = buttonScale; scaleY = buttonScale }
             .then(
                 if (LocalClay.current) Modifier.claySurface(
-                    RoundedCornerShape(14.dp),
+                    RoundedCornerShape(18.dp),
                     if (enabled) LocalPalette.current.accent else clayBase(LocalPalette.current.accent),
-                    buttonPressed
+                    pressed = buttonPressed || !enabled,
+                    depth = 8.dp
                 )
                 else Modifier.clip(RoundedCornerShape(16.dp)).background(bg).border(1.dp, border, RoundedCornerShape(16.dp))
             )
