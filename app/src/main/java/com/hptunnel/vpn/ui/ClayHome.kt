@@ -32,14 +32,25 @@ import com.hptunnel.vpn.StoredProfile
 import com.hptunnel.vpn.v2ray.V2RayProfile
 import com.hptunnel.vpn.v2ray.V2RayProfileStore
 
-private val Ink = Color(0xFF3D4F6E)
-private val Soft = Color(0xFF8A94A8)
-private val Milk = Color(0xFFF8F9FC)
-internal val ClayLightBackground = Color(0xFFF0F2F7)
+@Composable
+private fun clayInk(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFF5E9E8) else Color(0xFF29354B)
 
-/** Light clay: soft blue-grey drop shadow with blurred inner light and shade. */
-private fun Modifier.soft(shape: Shape, color: Color = Milk, depth: Dp = 8.dp, sunken: Boolean = false): Modifier =
-    shadow(if (sunken) 0.dp else depth, shape, clip = false, ambientColor = Color(0xFF66769A), spotColor = Color(0xFF66769A))
+@Composable
+private fun clayMuted(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFD8C9CC) else Color(0xFF68758D)
+
+@Composable
+private fun clayRaised(): Color = lerp(LocalClayColors.current.surface, Color.White, 0.075f)
+
+@Composable
+private fun clayAccent(): Color = LocalClayColors.current.accent
+
+/** Neumorphic surfaces derive every light and shadow from the two live Clay colours. */
+@Composable
+private fun Modifier.soft(shape: Shape, color: Color = clayRaised(), depth: Dp = 8.dp, sunken: Boolean = false): Modifier {
+    val base = LocalClayColors.current.surface
+    val shadowColor = lerp(base, Color.Black, 0.58f)
+    val lightColor = lerp(base, Color.White, 0.24f)
+    return shadow(if (sunken) 0.dp else depth, shape, clip = false, ambientColor = shadowColor, spotColor = shadowColor)
         .clip(shape)
         .background(color)
         .drawBehind {
@@ -58,24 +69,18 @@ private fun Modifier.soft(shape: Shape, color: Color = Milk, depth: Dp = 8.dp, s
                     it.nativeCanvas.restore()
                 }
             }
-            val light = Color.White.copy(alpha = 0.95f)
-            val shade = Color(0xFF41567F).copy(alpha = 0.28f)
+            val light = lightColor.copy(alpha = 0.88f)
+            val shade = shadowColor.copy(alpha = 0.52f)
             inner(if (sunken) shade else light, 3.dp.toPx())
             inner(if (sunken) light else shade, -3.dp.toPx())
         }
-
-/** The picture's colour until the user picks another one in settings. */
-@Composable
-private fun ringColor(): Color = LocalClayColors.current.let {
-    if (it.surfaceHex == CLAY_DEFAULT_SURFACE) Color(0xFFBFD8F6)
-    else lerp(Color.White, Color(android.graphics.Color.parseColor(it.surfaceHex)), 0.35f)
 }
 
 @Composable
-private fun pillColor(): Color = LocalClayColors.current.let {
-    if (it.accentHex == CLAY_DEFAULT_ACCENT) Color(0xFFC3BBEF)
-    else lerp(Color.White, Color(android.graphics.Color.parseColor(it.accentHex)), 0.45f)
-}
+private fun ringColor(): Color = lerp(LocalClayColors.current.surface, LocalClayColors.current.accent, 0.52f)
+
+@Composable
+private fun pillColor(): Color = LocalClayColors.current.accent
 
 private data class Row3(val id: String, val title: String, val sub: String, val ping: Long?, val selected: Boolean, val pick: () -> Unit)
 
@@ -131,9 +136,9 @@ internal fun ClayHome(
 
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Default.Menu, Ink, onSettings)
+            RoundButton(Icons.Default.Menu, clayInk(), onSettings)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("HPTunnel", color = Ink, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("HPTunnel", color = clayInk(), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("•  VPN  •", color = pillColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
             RoundButton(Icons.Default.VerifiedUser, pillColor(), onManage)
@@ -144,7 +149,7 @@ internal fun ClayHome(
         Box(Modifier.size(260.dp, 182.dp).soft(RoundedCornerShape(86.dp), ring, 12.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(194.dp, 152.dp).soft(RoundedCornerShape(74.dp), lerp(ring, Color(0xFF41679B), 0.18f), sunken = true), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(136.dp).soft(CircleShape, Color(0xFFFBFAF7), 14.dp, sunken = false).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
-                    val glyph = if (connected) Color(0xFF5FC99A) else Color(0xFFA9B1C2)
+                    val glyph = if (connected) Color(0xFF5FC99A) else clayMuted()
                     Canvas(Modifier.size(54.dp)) {
                         val w = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
                         drawArc(glyph, -55f, 290f, false, Offset(5.dp.toPx(), 7.dp.toPx()), Size(size.width - 10.dp.toPx(), size.height - 10.dp.toPx()), style = w)
@@ -154,16 +159,16 @@ internal fun ClayHome(
             }
         }
 
-        Row(Modifier.soft(RoundedCornerShape(50), Milk, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.soft(RoundedCornerShape(50), clayRaised(), 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.soft(RoundedCornerShape(50), pillColor(), 4.dp).clickable(onClick = onToggle).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Dot(if (connected) Color(0xFF8FE3B8) else Color.White)
+                Dot(if (connected) Color(0xFF8FE3B8) else Color.White.copy(alpha = 0.9f))
                 Spacer(Modifier.width(8.dp))
                 Text(if (connected) (if (isFa) "متصل" else "Connected") else (if (isFa) "قطع" else "Disconnected"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
-            Text(serverName ?: if (isFa) "انتخاب سرور" else "Select server", color = Ink, fontSize = 13.sp, maxLines = 1,
+            Text(serverName ?: if (isFa) "انتخاب سرور" else "Select server", color = clayInk(), fontSize = 13.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp).clickable(onClick = onManage).padding(horizontal = 14.dp))
         }
-        if (message.isNotBlank()) Text(message, color = Soft, fontSize = 11.sp)
+        if (message.isNotBlank()) Text(message, color = clayMuted(), fontSize = 11.sp)
 
         Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(22.dp)).padding(16.dp)) {
             Speed(Icons.Default.ArrowUpward, ringColor(), if (isFa) "دانلود" else "Download", download, Modifier.weight(1f))
@@ -173,17 +178,17 @@ internal fun ClayHome(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("V2RAY" to "V2Ray", "WG" to "WireGuard\n+ Amnezia", "OPENVPN" to "OpenVPN").forEach { (key, label) ->
                 val active = engine == key
-                Box(Modifier.weight(1f).height(52.dp).soft(RoundedCornerShape(17.dp), if (active) pillColor() else Milk, 6.dp, active)
+                Box(Modifier.weight(1f).height(52.dp).soft(RoundedCornerShape(17.dp), if (active) pillColor() else clayRaised(), 6.dp, active)
                     .clickable { switchTo(key) }, contentAlignment = Alignment.Center) {
-                    Text(label, color = if (active) Color.White else Ink, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(label, color = if (active) Color.White else clayInk(), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (isFa) "سرورها" else "Server Location", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (engine != "V2RAY") Text(if (isFa) "پینگ" else "Ping", color = Soft, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
-            Text(if (isFa) "مدیریت" else "Manage", color = Soft, fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
+            Text(if (isFa) "سرورها" else "Server Location", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (engine != "V2RAY") Text(if (isFa) "پینگ" else "Ping", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
+            Text(if (isFa) "مدیریت" else "Manage", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
         }
 
         fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId) { safely { pickV2(p) } }
@@ -196,8 +201,8 @@ internal fun ClayHome(
             subscriptions.forEach { sub ->
                 val expire = sub.info.expireEpochSeconds
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-                    Text(sub.name, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text(subscriptionRemainingTime(expire, isFa), color = if (expire != null && expire > 0L && expire - System.currentTimeMillis() / 1000L < 3 * 86400L) Color(0xFFD6455D) else Soft, fontSize = 12.sp)
+                    Text(sub.name, color = clayInk(), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(subscriptionRemainingTime(expire, isFa), color = if (expire != null && expire > 0L && expire - System.currentTimeMillis() / 1000L < 3 * 86400L) Color(0xFFD6455D) else clayMuted(), fontSize = 12.sp)
                 }
                 v2Profiles.filter { it.sourceUrl == sub.url }.forEach { ServerRow(v2Row(it)) }
             }
@@ -205,7 +210,15 @@ internal fun ClayHome(
             v2Profiles.filter { it.sourceUrl !in urls }.forEach { ServerRow(v2Row(it)) }
         } else rows.forEach { ServerRow(it) }
         if (if (engine == "V2RAY") v2Profiles.isEmpty() else rows.isEmpty()) {
-            Text(if (isFa) "هنوز سروری اضافه نشده؛ «مدیریت» را بزنید." else "No servers yet. Tap Manage to add one.", color = Soft, fontSize = 13.sp)
+            Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp), depth = 5.dp).clickable(onClick = onManage).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Add, contentDescription = null, tint = pillColor())
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (isFa) "هنوز سروری اضافه نشده" else "No servers added yet", color = clayInk(), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text(if (isFa) "برای افزودن سرور، مدیریت را باز کن." else "Open Manage to add your first server.", color = clayMuted(), fontSize = 11.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = pillColor())
+            }
         }
     }
 }
@@ -224,13 +237,13 @@ private fun Dot(color: Color) = Box(Modifier.size(12.dp).soft(CircleShape, color
 private fun Speed(icon: ImageVector, tint: Color, label: String, value: Double, modifier: Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(38.dp).soft(CircleShape, tint, 4.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = Color(0xFF3E63A8), modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = clayInk(), modifier = Modifier.size(20.dp))
         }
         Column {
-            Text(label, color = Soft, fontSize = 12.sp)
+            Text(label, color = clayMuted(), fontSize = 12.sp)
             Row(verticalAlignment = Alignment.Bottom) {
-                Text(String.format("%.1f", value), color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(" Mbps", color = Soft, fontSize = 11.sp, modifier = Modifier.padding(bottom = 5.dp))
+                Text(String.format("%.1f", value), color = clayInk(), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Text(" Mbps", color = clayMuted(), fontSize = 11.sp, modifier = Modifier.padding(bottom = 5.dp))
             }
         }
     }
@@ -240,27 +253,27 @@ private fun Speed(icon: ImageVector, tint: Color, label: String, value: Double, 
 private fun ServerRow(row: Row3) {
     // A flag is shown only when the config name itself carries one.
     val flag = Regex("[\\x{1F1E6}-\\x{1F1FF}]{2}").find(row.title)?.value
-    Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(20.dp), if (row.selected) lerp(Milk, pillColor(), 0.3f) else Milk, 6.dp)
+    Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(20.dp), if (row.selected) lerp(clayRaised(), pillColor(), 0.3f) else clayRaised(), 6.dp)
         .clickable(onClick = row.pick).padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(flag ?: "🌐", fontSize = 24.sp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(row.title.replace(flag ?: "\u0000", "").trim(), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(row.sub, color = Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.title.replace(flag ?: "\u0000", "").trim(), color = clayInk(), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.sub, color = clayMuted(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Dot(if (row.selected) Color(0xFF8FE3B8) else pillColor())
-        Text(row.ping?.let { "  $it ms" } ?: "  —", color = Soft, fontSize = 13.sp)
-        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Soft)
+        Text(row.ping?.let { "  $it ms" } ?: "  —", color = clayMuted(), fontSize = 13.sp)
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = clayMuted())
     }
 }
 
 @Composable
 internal fun ClayNav(onServers: () -> Unit, onSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(70.dp).soft(RoundedCornerShape(50), Milk, 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-        Box(Modifier.size(52.dp).soft(CircleShape, Color(0xFFDCE7FA), 2.dp), contentAlignment = Alignment.Center) {
+    Row(Modifier.fillMaxWidth().height(70.dp).soft(RoundedCornerShape(50), clayRaised(), 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+        Box(Modifier.size(52.dp).soft(CircleShape, clayRaised(), 2.dp), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Home, contentDescription = "Home", tint = Color(0xFF3E63A8), modifier = Modifier.size(28.dp))
         }
-        Icon(Icons.Default.Public, contentDescription = "Servers", tint = Soft, modifier = Modifier.clip(CircleShape).clickable(onClick = onServers).padding(12.dp).size(28.dp))
-        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Soft, modifier = Modifier.clip(CircleShape).clickable(onClick = onSettings).padding(12.dp).size(28.dp))
+        Icon(Icons.Default.Public, contentDescription = "Servers", tint = clayMuted(), modifier = Modifier.clip(CircleShape).clickable(onClick = onServers).padding(12.dp).size(28.dp))
+        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = clayMuted(), modifier = Modifier.clip(CircleShape).clickable(onClick = onSettings).padding(12.dp).size(28.dp))
     }
 }
