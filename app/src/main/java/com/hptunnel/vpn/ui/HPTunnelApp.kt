@@ -1392,7 +1392,7 @@ fun HPTunnelApp() {
                                         if (settingsEngineKey == "OPENVPN") activity?.pingAllOpenVpnProfiles(openVpnProfiles) { r -> r.onSuccess { openVpnPingResults = it } }
                                         else activity?.pingAllProfiles(profiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
                                     },
-                                    onManage = { tab = Tab.HOME },
+                                    onManage = { tab = Tab.IMPORT },
                                     onSettings = { tab = Tab.SETTINGS },
                                     managementContent = {
                                         V2RayServersPanel(language, onProfileSelected = { profile ->
