@@ -388,7 +388,7 @@ private fun ClayColorCard(language: String) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = clay.accent,
-                        cursorColor = clay.accent,
+                        unfocusedBorderColor = clayAwareMuted().copy(alpha = 0.55f),
                         focusedLabelColor = clay.accent,
                         unfocusedTextColor = clayAwareText(SoftWhite),
                         focusedTextColor = clayAwareText(SoftWhite),
@@ -1285,7 +1285,7 @@ fun HPTunnelApp() {
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         if (connected) formatDuration(connectedSeconds) else s.disconnected,
-                                        color = if (connected) LocalPalette.current.accentBright else SoftWhite.copy(alpha = 0.75f),
+                                        color = if (connected) LocalPalette.current.accentBright else clayAwareText(SoftWhite),
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.ExtraBold,
