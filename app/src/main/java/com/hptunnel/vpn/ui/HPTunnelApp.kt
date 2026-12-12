@@ -1629,6 +1629,7 @@ fun HPTunnelApp() {
 
                                 Tab.IMPORT -> ImportScreen(
                                     s = s,
+                                    engineKey = settingsEngineKey,
                                     onOpenVpnConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveOpenVpnProfile(id, config, fileName)
@@ -2413,7 +2414,7 @@ private fun ServersScreen(
 
 
 @Composable
-private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit, onConfig: (String, String?) -> Unit) {
+private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String, String?) -> Unit, onConfig: (String, String?) -> Unit) {
     val context = LocalContext.current
     var showPaste by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
@@ -2505,21 +2506,21 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
         Text(s.importDesc, color = clayAwareMuted(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(22.dp))
 
-        ImportTile(
+        if (engineKey == "OPENVPN") ImportTile(
             title = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "وارد کردن فایل OpenVPN (.ovpn)" else "Import OpenVPN (.ovpn)",
             subtitle = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "پروفایل OpenVPN را جداگانه اضافه کن" else "Add a separate OpenVPN server profile",
             icon = Icons.Default.Shield,
             onClick = { openVpnFilePicker.launch(arrayOf("*/*")) }
         )
         Spacer(Modifier.height(12.dp))
-        ImportTile(
+        if (engineKey != "OPENVPN") ImportTile(
             title = s.importFile,
             subtitle = s.importFileHint,
             icon = Icons.Default.Add,
             onClick = { filePicker.launch(arrayOf("*/*")) }
         )
         Spacer(Modifier.height(12.dp))
-        ImportTile(
+        if (engineKey != "OPENVPN") ImportTile(
             title = s.scanQr,
             subtitle = s.scanQrHint,
             icon = Icons.Default.QrCodeScanner,
@@ -2533,7 +2534,7 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
             }
         )
         Spacer(Modifier.height(12.dp))
-        ImportTile(
+        if (engineKey != "OPENVPN") ImportTile(
             title = s.pasteConfig,
             subtitle = s.pasteConfigHint,
             icon = Icons.Default.Storage,
@@ -2596,30 +2597,26 @@ private fun ImportTile(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit
 ) {
-    GlassCard(
-        Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick
-            )
+    val shape = RoundedCornerShape(20.dp)
+    val clay = LocalClay.current
+    Row(
+        Modifier.fillMaxWidth()
+            .then(if (clay) Modifier.claySurface(shape, depth = 8.dp) else Modifier.clip(shape).background(LocalPalette.current.accent.copy(alpha = 0.10f)).border(1.dp, LocalPalette.current.accent.copy(alpha = 0.24f), shape))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
+            .padding(15.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(LocalPalette.current.accent.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = LocalPalette.current.accent, modifier = Modifier.size(26.dp))
-            }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(title, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                Text(subtitle, color = clayAwareMuted(), fontSize = 12.sp)
-            }
+        Box(
+            Modifier.size(48.dp)
+                .then(if (clay) Modifier.claySurface(RoundedCornerShape(15.dp), color = clayBase(LocalPalette.current.accent), depth = 5.dp) else Modifier.clip(RoundedCornerShape(15.dp)).background(LocalPalette.current.accent.copy(alpha = 0.14f))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = if (clay) clayAwareText(LocalPalette.current.accent) else LocalPalette.current.accent, modifier = Modifier.size(25.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(title, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Text(subtitle, color = clayAwareMuted(), fontSize = 12.sp)
         }
     }
 }
