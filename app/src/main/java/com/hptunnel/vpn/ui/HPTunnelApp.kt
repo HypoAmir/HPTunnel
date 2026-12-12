@@ -1392,7 +1392,7 @@ fun HPTunnelApp() {
                                         if (settingsEngineKey == "OPENVPN") activity?.pingAllOpenVpnProfiles(openVpnProfiles) { r -> r.onSuccess { openVpnPingResults = it } }
                                         else activity?.pingAllProfiles(profiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
                                     },
-                                    onManage = { tab = Tab.SERVERS },
+                                    onManage = { tab = Tab.HOME },
                                     onSettings = { tab = Tab.SETTINGS },
                                     managementContent = {
                                         V2RayServersPanel(language, onProfileSelected = { profile ->
@@ -1642,7 +1642,7 @@ fun HPTunnelApp() {
                                         serverCategory = "openvpn"
                                         enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
                                         connectionMessage = if (language == "فارسی") "پروفایل OpenVPN وارد شد." else "OpenVPN profile imported."
-                                        tab = Tab.SERVERS
+                                        tab = if (LocalClay.current) Tab.HOME else Tab.SERVERS
                                     },
                                     onConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
@@ -1659,7 +1659,7 @@ fun HPTunnelApp() {
                                         serverCategory = "wireguard"
                                         enginePrefs.edit().putString("settings_engine_key", "WIREGUARD").apply()
                                         connectionMessage = s.importSuccess
-                                        tab = Tab.SERVERS
+                                        tab = if (LocalClay.current) Tab.HOME else Tab.SERVERS
                                     }
                                 )
 
@@ -3544,10 +3544,9 @@ private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.com
 private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
     if (LocalClay.current) {
         ClayNav(
-            selected = when (tab) { Tab.HOME -> "home"; Tab.SERVERS -> "servers"; Tab.SETTINGS -> "settings"; else -> "home" },
+            selected = when (tab) { Tab.HOME -> "home"; Tab.SETTINGS -> "settings"; else -> "home" },
             connected = connected,
             onHome = { onTab(Tab.HOME) },
-            onServers = { onTab(Tab.SERVERS) },
             onSettings = { onTab(Tab.SETTINGS) },
             onConnect = onConnect
         )
