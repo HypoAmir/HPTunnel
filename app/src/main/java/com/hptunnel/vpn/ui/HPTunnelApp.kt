@@ -1756,7 +1756,7 @@ fun HPTunnelApp() {
                                         serverCategory = "wireguard"
                                         enginePrefs.edit().putString("settings_engine_key", targetProtocol.name).apply()
                                         connectionMessage = s.importSuccess
-                                        tab = if (LocalClay.current) Tab.HOME else Tab.SERVERS
+                                        tab = if (clayMode) Tab.HOME else Tab.SERVERS
                                     }
                                 )
 
