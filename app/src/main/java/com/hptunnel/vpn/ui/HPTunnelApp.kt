@@ -1398,7 +1398,7 @@ fun HPTunnelApp() {
                                             activity?.pingAllProfiles(engineProfiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
                                         }
                                     },
-                                    onManage = { tab = Tab.IMPORT },
+                                    onManage = { if (settingsEngineKey == "V2RAY") tab = Tab.HOME else tab = Tab.IMPORT },
                                     onSettings = { tab = Tab.SETTINGS },
                                     managementContent = {
                                         V2RayServersPanel(language, onProfileSelected = { profile ->
