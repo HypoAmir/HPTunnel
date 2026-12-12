@@ -2240,12 +2240,17 @@ private fun ServersScreen(
                 "WIREGUARD" -> "سرورهای WireGuard و AmneziaWG"
                 "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای V2Ray"
             } else card.title + " servers"
-            Box(Modifier.fillMaxWidth().heightIn(min = 132.dp).clip(RoundedCornerShape(25.dp))
-                .then(if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(18.dp)) else Modifier)
-                .background(Brush.linearGradient(if (LocalClay.current) listOf(Color.Transparent, Color.Transparent) else listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
-                .border(if (selected) 1.8.dp else 1.dp, card.accent.copy(alpha = if (selected) .9f else .38f), RoundedCornerShape(25.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = 132.dp)
+                .then(
+                    if (LocalClay.current) Modifier
+                        .claySurface(RoundedCornerShape(23.dp), color = clayRaisedColor(), depth = 9.dp)
+                        .border(if (selected) 2.dp else 1.dp, if (selected) LocalClayColors.current.accent else card.accent.copy(alpha = 0.30f), RoundedCornerShape(23.dp))
+                    else Modifier.clip(RoundedCornerShape(25.dp))
+                        .background(Brush.linearGradient(listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
+                        .border(if (selected) 1.8.dp else 1.dp, card.accent.copy(alpha = if (selected) .9f else .38f), RoundedCornerShape(25.dp))
+                )
                 .clickable { chooseEngine(card.key) }) {
-                Canvas(Modifier.matchParentSize()) {
+                if (!LocalClay.current) Canvas(Modifier.matchParentSize()) {
                     for (i in 0..5) drawCircle(card.accent.copy(alpha = .04f + i * .008f), radius = size.height * (.28f + i * .12f), center = Offset(size.width * .9f, size.height * .5f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
                 }
                 Row(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2284,7 +2289,7 @@ private fun ServersScreen(
                             }
                         }
                     }
-                    Text(if (selected) "⌄" else "›", color = clayAwareText(Color.White), fontSize = 27.sp)
+                    Text(if (selected) "⌄" else "›", color = if (LocalClay.current) clayMuted() else Color.White, fontSize = 27.sp)
                 }
             }
         }
@@ -3132,6 +3137,34 @@ private fun MinimalEngineSettingsSection(
 }
 
 // ─── Minimal design system ──────────────────────────────────────────────────
+@Composable
+private fun ClayPageHeader(title: String, connected: Boolean, connectedSeconds: Long) {
+    Row(
+        Modifier.fillMaxWidth().height(64.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = clayAwareText(Color.White), fontSize = 23.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.35).sp)
+            if (title != "HPTunnel") Text("HPTunnel", color = clayAwareMuted(), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Row(
+            Modifier.claySurface(RoundedCornerShape(18.dp), color = clayRaisedColor(), depth = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) Color(0xFF31B879) else clayMuted()))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                if (connected) formatDuration(connectedSeconds) else "Offline",
+                color = clayAwareText(Color.White),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = if (connected) FontFamily.Monospace else FontFamily.Default
+            )
+        }
+    }
+}
+
 @Composable
 private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
