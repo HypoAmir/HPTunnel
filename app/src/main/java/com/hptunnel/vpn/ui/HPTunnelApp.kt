@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
@@ -1396,7 +1397,7 @@ fun HPTunnelApp() {
                                         if (selected?.id == profile.id) {
                                             selected = null
                                             importedConfig = ""
-                                            activity?.setActiveProfile(null)
+                                            activity?.setActiveProfile("")
                                         }
                                     },
                                     onDeleteOpenVpn = { profile ->
@@ -1736,7 +1737,7 @@ fun HPTunnelApp() {
                                         serverCategory = "openvpn"
                                         enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
                                         connectionMessage = if (language == "فارسی") "پروفایل OpenVPN وارد شد." else "OpenVPN profile imported."
-                                        tab = if (LocalClay.current) Tab.HOME else Tab.SERVERS
+                                        tab = if (clayMode) Tab.HOME else Tab.SERVERS
                                     },
                                     onConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
