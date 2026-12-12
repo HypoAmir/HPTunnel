@@ -2492,6 +2492,16 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
             else Toast.makeText(context, s.qrInvalid, Toast.LENGTH_LONG).show()
         }
     }
+    val importScope = rememberCoroutineScope()
+    val qrGalleryPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) importScope.launch {
+            val decoded = withContext(Dispatchers.IO) { runCatching { decodeQrFromImage(context, uri) } }
+            decoded.onSuccess { contents ->
+                if (contents.contains("[Interface]") && contents.contains("[Peer]")) onConfig(contents, null)
+                else Toast.makeText(context, s.qrInvalid, Toast.LENGTH_LONG).show()
+            }.onFailure { Toast.makeText(context, it.message ?: s.qrInvalid, Toast.LENGTH_LONG).show() }
+        }
+    }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -2543,7 +2553,14 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
                 qrScanner.launch(options)
             }
         )
-        Spacer(Modifier.height(12.dp))
+        if (engineKey != "OPENVPN") Spacer(Modifier.height(12.dp))
+        if (engineKey != "OPENVPN") ImportTile(
+            title = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "انتخاب QR از گالری" else "Choose QR from gallery",
+            subtitle = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تصویر حاوی QR کانفیگ را انتخاب کن" else "Import a configuration QR image",
+            icon = Icons.Default.Image,
+            onClick = { qrGalleryPicker.launch("image/*") }
+        )
+        if (engineKey != "OPENVPN") Spacer(Modifier.height(12.dp))
         if (engineKey != "OPENVPN") ImportTile(
             title = s.pasteConfig,
             subtitle = s.pasteConfigHint,
