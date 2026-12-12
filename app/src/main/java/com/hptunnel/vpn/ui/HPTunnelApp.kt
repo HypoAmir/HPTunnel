@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.hptunnel.vpn.MainActivity
+import com.hptunnel.vpn.AmneziaConfig
 import com.hptunnel.vpn.StoredProfile
 import com.hptunnel.vpn.OpenVpnProfile
 import com.hptunnel.vpn.TunnelProtocol
