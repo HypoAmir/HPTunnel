@@ -102,6 +102,7 @@ internal fun ClayHome(
     val prefs = remember { context.getSharedPreferences("hptunnel_clay_home", android.content.Context.MODE_PRIVATE) }
     val engine = when (engineKey) { "V2RAY", "OPENVPN", "AMNEZIAWG" -> engineKey; else -> "WG" }
     val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
+    var showImportPanel by remember(engine) { mutableStateOf(false) }
 
     fun pickWg(p: StoredProfile) {
         prefs.edit().putString(if (p.protocolOverride == "AMNEZIAWG") "last_amnezia" else "last_wg", p.id).apply()
@@ -152,7 +153,7 @@ internal fun ClayHome(
                 Text("HPTunnel", color = clayInk(), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("•  VPN  •", color = pillColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
-            RoundButton(if (engine == "V2RAY") Icons.Default.VerifiedUser else Icons.Default.AddCircle, pillColor(), onManage)
+            RoundButton(if (engine == "V2RAY") Icons.Default.VerifiedUser else Icons.Default.AddCircle, pillColor(), { if (engine == "V2RAY") onManage() else showImportPanel = !showImportPanel })
         }
 
         // Power button sitting in a sunken clay bowl
@@ -200,13 +201,19 @@ internal fun ClayHome(
 
         if (engine == "V2RAY") {
             managementContent()
+        } else if (showImportPanel) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isFa) "افزودن سرور" else "Add server", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(if (isFa) "بستن" else "Close", color = pillColor(), fontSize = 13.sp, modifier = Modifier.clickable { showImportPanel = false }.padding(8.dp))
+            }
+            managementContent()
         }
 
         if (engine != "V2RAY") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isFa) "سرورها" else "Server Location", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Text(if (isFa) "پینگ" else "Ping", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
-                Text(if (isFa) "افزودن" else "Add", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onManage).padding(8.dp))
+                Text(if (isFa) "افزودن" else "Add", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable { showImportPanel = !showImportPanel }.padding(8.dp))
             }
         }
 
