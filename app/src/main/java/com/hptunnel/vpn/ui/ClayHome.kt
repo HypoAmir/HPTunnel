@@ -36,7 +36,7 @@ import com.hptunnel.vpn.v2ray.V2RayProfileStore
 private fun clayInk(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFF5E9E8) else Color(0xFF29354B)
 
 @Composable
-private fun clayMuted(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFD8C9CC) else Color(0xFF68758D)
+internal fun clayMuted(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFD8C9CC) else Color(0xFF68758D)
 
 @Composable
 private fun clayRaised(): Color = lerp(LocalClayColors.current.surface, Color.White, 0.075f)
