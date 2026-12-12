@@ -749,18 +749,17 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
             drawCircle(accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else if (LocalClay.current) {
-                if (unlimited) (if (isFa) "نامحدود" else "∞") else formatV2Bytes(remainingBytes)
-            } else formatV2Bytes(usedBytes),
-                color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White else Color(0xFF163A59),
-                fontSize = if (showDetails && unlimited) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(if (!showDetails) (if (isFa) "برای نمایش" else "TAP") else if (unlimited) (if (isFa) "بدون محدودیت" else "Unlimited") else if (LocalClay.current) {
-                if (isFa) "باقی‌مانده" else "REMAINING"
+            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else formatV2Bytes(usedBytes),
+                color = if (animatedFraction > 0.42f) Color.White else Color(0xFF163A59),
+                fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text(if (!showDetails) (if (isFa) "برای نمایش" else "TAP") else if (unlimited) {
+                if (isFa) "مصرف‌شده • نامحدود" else "USED • UNLIMITED"
             } else {
                 val percent = totalBytes?.takeIf { it > 0L }?.let { (usedBytes.toDouble() * 100.0 / it).toInt() }
-                percent?.let { if (isFa) "$it٪ مصرف" else "$it% used" } ?: if (isFa) "مصرف‌شده" else "USED"
-            }, color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
-                fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                val remaining = formatV2Bytes(remainingBytes)
+                if (isFa) "$percent٪ • $remaining مانده" else "$percent% • $remaining left"
+            }, color = if (animatedFraction > 0.42f) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
+                fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     }
 }
