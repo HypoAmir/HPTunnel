@@ -81,7 +81,7 @@ private fun ringColor(): Color = lerp(LocalClayColors.current.surface, LocalClay
 @Composable
 private fun pillColor(): Color = LocalClayColors.current.accent
 
-private data class Row3(val id: String, val title: String, val sub: String, val ping: Long?, val selected: Boolean, val pick: () -> Unit, val delete: () -> Unit)
+private data class Row3(val id: String, val title: String, val sub: String, val ping: Long?, val selected: Boolean, val pick: () -> Unit, val edit: () -> Unit, val delete: () -> Unit)
 
 @Composable
 internal fun ClayHome(
@@ -92,7 +92,7 @@ internal fun ClayHome(
     selectedV2RayId: String?,
     onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit,
     onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
-    onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
+    onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,\n    onUpdateWg: (StoredProfile, String, String) -> Unit, onUpdateOpenVpn: (OpenVpnProfile, String, String) -> Unit,
     onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
     managementContent: @Composable () -> Unit
 ) {
@@ -103,7 +103,7 @@ internal fun ClayHome(
     val prefs = remember { context.getSharedPreferences("hptunnel_clay_home", android.content.Context.MODE_PRIVATE) }
     val engine = when (engineKey) { "V2RAY", "OPENVPN", "AMNEZIAWG" -> engineKey; else -> "WG" }
     val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
-    var showImportPanel by remember(engine) { mutableStateOf(false) }
+    var showImportPanel by remember(engine) { mutableStateOf(false) }\n    var editingProfile by remember { mutableStateOf<Pair<String, Boolean>?>(null) }\n    var editName by remember { mutableStateOf("") }\n    var editConfig by remember { mutableStateOf("") }
 
     fun pickWg(p: StoredProfile) {
         prefs.edit().putString(if (p.protocolOverride == "AMNEZIAWG") "last_amnezia" else "last_wg", p.id).apply()
@@ -218,11 +218,11 @@ internal fun ClayHome(
             }
         }
 
-        fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId, { safely { pickV2(p) } }, {})
+        fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId, { safely { pickV2(p) } }, {}, {})
         val rows = when (engine) {
-            "OPENVPN" -> openVpnProfiles.map { p -> Row3(p.id, p.name, "OpenVPN", openVpnPings[p.id], p.id == selectedOpenVpnId, { safely { onSelectOpenVpn(p) } }, { onDeleteOpenVpn(p) }) }
-            "WG" -> profiles.filter { it.protocolOverride != "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { onDeleteWg(p) }) }
-            "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { onDeleteWg(p) }) }
+            "OPENVPN" -> openVpnProfiles.map { p -> Row3(p.id, p.name, "OpenVPN", openVpnPings[p.id], p.id == selectedOpenVpnId, { safely { onSelectOpenVpn(p) } }, { editingProfile = p.id to true; editName = p.name; editConfig = p.config }, { onDeleteOpenVpn(p) }) }
+            "WG" -> profiles.filter { it.protocolOverride != "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { editingProfile = p.id to false; editName = p.name; editConfig = p.config }, { onDeleteWg(p) }) }
+            "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { editingProfile = p.id to false; editName = p.name; editConfig = p.config }, { onDeleteWg(p) }) }
             else -> emptyList()
         }
         rows.forEach { ServerRow(it) }
@@ -280,7 +280,7 @@ private fun ServerRow(row: Row3) {
         }
         Dot(if (row.selected) Color(0xFF8FE3B8) else pillColor())
         Text(row.ping?.let { "  $it ms" } ?: "  —", color = clayMuted(), fontSize = 13.sp)
-        Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = Color(0xFFE36F78), modifier = Modifier.size(19.dp).clickable(onClick = row.delete).padding(1.dp))
+        Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = pillColor(), modifier = Modifier.size(18.dp).clickable(onClick = row.edit).padding(1.dp))\n        Spacer(Modifier.width(6.dp))\n        Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = Color(0xFFE36F78), modifier = Modifier.size(19.dp).clickable(onClick = row.delete).padding(1.dp))
         Spacer(Modifier.width(6.dp))
         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = clayMuted())
     }
