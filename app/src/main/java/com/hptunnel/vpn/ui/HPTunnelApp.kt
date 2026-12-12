@@ -81,6 +81,11 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
@@ -248,57 +253,102 @@ private val LocalMinimalDesign = staticCompositionLocalOf { false }
 private val LocalDarkGlass = staticCompositionLocalOf { false }
 private val LocalClay = staticCompositionLocalOf { false }
 
-/** Soft clay base — same family as the background so neumorphic shadows read correctly. */
-private fun clayBase(accent: Color): Color =
-    androidx.compose.ui.graphics.lerp(Color(0xFF1A1B22), accent, 0.10f)
+private const val CLAY_DEFAULT_SURFACE = "#5C1A2E"
+private const val CLAY_DEFAULT_ACCENT = "#E3B85F"
 
-/**
- * Soft clay + neumorphism surface.
- * - Raised: dual depth (soft light rim top-left, soft dark rim bottom-right) + gentle outer shadow
- * - Pressed: inset (inverted lighting) for a tactile push-in feel
- * Keeps the user's accent as a subtle tint only.
- */
+/** The two user colours of the Clay theme, already adjusted so the UI stays dark and readable. */
+private data class ClayColors(
+    val surface: Color = Color(0xFF4A1525),
+    val accent: Color = Color(0xFFE3B85F),
+    val surfaceHex: String = CLAY_DEFAULT_SURFACE,
+    val accentHex: String = CLAY_DEFAULT_ACCENT,
+    val onChange: (String, String) -> Unit = { _, _ -> }
+)
+private val LocalClayColors = staticCompositionLocalOf { ClayColors() }
+
+private fun clayTone(hex: String, minValue: Float, maxValue: Float): Color {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(hex), hsv)
+    hsv[2] = hsv[2].coerceIn(minValue, maxValue)
+    return Color(android.graphics.Color.HSVToColor(hsv))
+}
+
+@Composable
+private fun clayBase(accent: Color): Color = LocalClayColors.current.surface
+
+/** Keeps the original colour in other themes; uses the Clay colour in Clay. */
+@Composable
+private fun themed(original: Color, clay: Color = LocalClayColors.current.surface): Color =
+    if (LocalClay.current) clay else original
+
+/** Soft clay: coloured drop shadow plus blurred inner light and shade. */
 @Composable
 private fun Modifier.claySurface(
     shape: androidx.compose.ui.graphics.Shape,
-    color: Color = clayBase(LocalPalette.current.accent),
+    color: Color = LocalClayColors.current.surface,
     pressed: Boolean = false,
     depth: androidx.compose.ui.unit.Dp = 10.dp
 ): Modifier {
-    val highlight = androidx.compose.ui.graphics.lerp(color, Color.White, if (pressed) 0.035f else 0.13f)
-    val shade = androidx.compose.ui.graphics.lerp(color, Color.Black, if (pressed) 0.18f else 0.12f)
-    val mid = color
-    val lightRim = Color.White.copy(alpha = if (pressed) 0.05f else 0.18f)
-    val darkRim = Color.Black.copy(alpha = if (pressed) 0.42f else 0.38f)
-    val elev = if (pressed) 1.dp else depth
+    val drop = androidx.compose.ui.graphics.lerp(color, Color.Black, 0.75f)
+    val soft = android.os.Build.VERSION.SDK_INT >= 28
     return this
-        .shadow(
-            elevation = elev,
-            shape = shape,
-            ambientColor = Color.Black.copy(alpha = if (pressed) 0.18f else 0.55f),
-            spotColor = Color.Black.copy(alpha = if (pressed) 0.12f else 0.38f),
-            clip = false
-        )
+        .shadow(if (pressed) 1.dp else depth, shape, clip = false, ambientColor = drop, spotColor = drop)
         .clip(shape)
-        .background(
-            Brush.linearGradient(
-                colors = if (pressed) listOf(shade, mid, highlight) else listOf(highlight, mid, shade),
-                start = Offset(0f, 0f),
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+        .background(color)
+        .drawBehind {
+            val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawBehind)) }.asAndroidPath()
+            fun inner(tint: Color, shift: Float) {
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 9.dp.toPx()
+                    this.color = tint.copy(alpha = if (soft) tint.alpha else tint.alpha * 0.35f).toArgb()
+                    if (soft) maskFilter = android.graphics.BlurMaskFilter(7.dp.toPx(), android.graphics.BlurMaskFilter.Blur.NORMAL)
+                }
+                drawIntoCanvas {
+                    val canvas = it.nativeCanvas
+                    canvas.save()
+                    canvas.translate(shift, shift)
+                    canvas.drawPath(path, paint)
+                    canvas.restore()
+                }
+            }
+            val light = Color.White.copy(alpha = 0.30f)
+            val shade = Color.Black.copy(alpha = 0.50f)
+            inner(if (pressed) shade else light, 4.dp.toPx())
+            inner(if (pressed) light.copy(alpha = 0.12f) else shade, -4.dp.toPx())
+        }
+}
+
+@Composable
+private fun ClayColorCard(language: String) {
+    val clay = LocalClayColors.current
+    val fa = language == "فارسی"
+    val surfaces = listOf(CLAY_DEFAULT_SURFACE, "#152A52", "#0F3D33", "#35205C", "#4A2A17", "#2B2D35")
+    val accents = listOf(CLAY_DEFAULT_ACCENT, "#FF8FAB", "#6EE7C8", "#7CC4FF", "#B9A1FF", "#FF9F5A")
+    GlassCard {
+        listOf(true, false).forEach { isSurface ->
+            Text(
+                if (isSurface) (if (fa) "رنگ رابط کاربری" else "INTERFACE COLOR") else (if (fa) "رنگ دکمه‌ها" else "BUTTON COLOR"),
+                color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold
             )
-        )
-        .border(
-            width = if (pressed) 1.dp else 1.35.dp,
-            brush = Brush.linearGradient(
-                colors = if (pressed)
-                    listOf(darkRim, Color.Transparent, lightRim)
-                else
-                    listOf(lightRim, Color.Transparent, darkRim),
-                start = Offset(0f, 0f),
-                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
-            ),
-            shape = shape
-        )
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                (if (isSurface) surfaces else accents).forEach { hex ->
+                    val selected = hex == (if (isSurface) clay.surfaceHex else clay.accentHex)
+                    Box(
+                        Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
+                            .background(Color(android.graphics.Color.parseColor(hex)))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.2f), CircleShape)
+                            .clickable { if (isSurface) clay.onChange(hex, clay.accentHex) else clay.onChange(clay.surfaceHex, hex) }
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+        }
+        TextButton(onClick = { clay.onChange(CLAY_DEFAULT_SURFACE, CLAY_DEFAULT_ACCENT) }) {
+            Text(if (fa) "بازگشت به Wine + Gold" else "Reset to Wine + Gold", color = clay.accent)
+        }
+    }
 }
 private val LocalDarkGlassMotion = staticCompositionLocalOf { 0.82f }
 private val LocalDarkGlassGloss = staticCompositionLocalOf { 0.68f }
@@ -780,6 +830,20 @@ fun HPTunnelApp() {
         mutableStateOf(themePrefs.getInt("glass_intensity", 72).coerceIn(0, 100) / 100f)
     }
     val palette = if (themeId == "custom") AppPalette("custom", Color(android.graphics.Color.parseColor(customPrimaryHex)), Color(android.graphics.Color.parseColor(customSecondaryHex)), Color(android.graphics.Color.parseColor(customPrimaryHex)).copy(alpha = 0.88f)) else ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
+    var claySurfaceHex by remember { mutableStateOf(themePrefs.getString("clay_surface", CLAY_DEFAULT_SURFACE) ?: CLAY_DEFAULT_SURFACE) }
+    var clayAccentHex by remember { mutableStateOf(themePrefs.getString("clay_accent", CLAY_DEFAULT_ACCENT) ?: CLAY_DEFAULT_ACCENT) }
+    val clayColors = ClayColors(
+        clayTone(claySurfaceHex, 0.14f, 0.32f), clayTone(clayAccentHex, 0.75f, 1f), claySurfaceHex, clayAccentHex
+    ) { surface, accent ->
+        claySurfaceHex = surface
+        clayAccentHex = accent
+        themePrefs.edit().putString("clay_surface", surface).putString("clay_accent", accent).apply()
+    }
+    val activePalette = if (clayMode) AppPalette(
+        "clay", clayColors.accent,
+        androidx.compose.ui.graphics.lerp(clayColors.accent, Color.White, 0.25f),
+        androidx.compose.ui.graphics.lerp(clayColors.accent, Color.Black, 0.25f)
+    ) else palette
     var diagnostics by remember { mutableStateOf<DiagnosticsResult?>(null) }
     var diagnosticsRunning by remember { mutableStateOf(false) }
     var diagnosticsMessage by remember { mutableStateOf("") }
@@ -979,9 +1043,18 @@ fun HPTunnelApp() {
         splashVisible = false
     }
 
+    val baseScheme = androidx.compose.material3.MaterialTheme.colorScheme
+    val scheme = if (clayMode) baseScheme.copy(
+        primary = clayColors.accent, onPrimary = Color(0xFF15151A), secondary = clayColors.accent,
+        surface = clayColors.surface, surfaceVariant = clayColors.surface, surfaceContainer = clayColors.surface,
+        surfaceContainerHigh = clayColors.surface, surfaceContainerHighest = clayColors.surface,
+        background = clayColors.surface, outline = clayColors.accent.copy(alpha = 0.45f)
+    ) else baseScheme
+    androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-        LocalPalette provides palette,
+        LocalPalette provides activePalette,
+        LocalClayColors provides clayColors,
         LocalGlassStyle provides if (designMode) GlassStyle.MATTE else glassStyle,
         LocalGlassIntensity provides if (designMode) 0.12f else glassIntensity,
         LocalMinimalDesign provides designMode,
@@ -1524,7 +1597,7 @@ fun HPTunnelApp() {
         if (showOpenVpnCredentials) {
             AlertDialog(
                 onDismissRequest = { showOpenVpnCredentials = false },
-                containerColor = BackgroundMid,
+                containerColor = themed(BackgroundMid),
                 titleContentColor = SoftWhite,
                 textContentColor = SoftWhite,
                 title = { Text(if (language == "فارسی") "اطلاعات ورود OpenVPN" else "OpenVPN credentials") },
@@ -1548,6 +1621,7 @@ fun HPTunnelApp() {
             )
         }
         }
+    }
     }
 }
 
@@ -1976,9 +2050,9 @@ private fun ServersScreen(
     val xrayServerCount = runCatching { xrayStore.loadProfiles().size }.getOrDefault(0)
     val xraySubscriptionCount = runCatching { xrayStore.loadSubscriptions().size }.getOrDefault(0)
     val engineCards = listOf(
-        EngineCard("WIREGUARD", "WireGuard + AmneziaWG", Color(0xFF398DFF), combinedWgProfiles.size, if (isFa) "WireGuard و نسخه ضد فیلتر Amnezia" else "Standard and obfuscated WireGuard"),
-        EngineCard("OPENVPN", "OpenVPN", Color(0xFFFF922E), openVpnProfiles.size, if (isFa) "اتصال منعطف و قابل‌اعتماد" else "Flexible & reliable VPN"),
-        EngineCard("XRAY", "V2Ray", Color(0xFF13D6B0), xrayServerCount, if (isFa) "پروکسی پیشرفته و سریع" else "Advanced proxy engine", xraySubscriptionCount)
+        EngineCard("WIREGUARD", "WireGuard + AmneziaWG", themed(Color(0xFF398DFF), LocalPalette.current.accent), combinedWgProfiles.size, if (isFa) "WireGuard و نسخه ضد فیلتر Amnezia" else "Standard and obfuscated WireGuard"),
+        EngineCard("OPENVPN", "OpenVPN", themed(Color(0xFFFF922E), LocalPalette.current.accent), openVpnProfiles.size, if (isFa) "اتصال منعطف و قابل‌اعتماد" else "Flexible & reliable VPN"),
+        EngineCard("XRAY", "V2Ray", themed(Color(0xFF13D6B0), LocalPalette.current.accent), xrayServerCount, if (isFa) "پروکسی پیشرفته و سریع" else "Advanced proxy engine", xraySubscriptionCount)
     )
     fun toggleFavorite(key: String) {
         favorites = if (key in favorites) favorites - key else favorites + key
@@ -2027,7 +2101,8 @@ private fun ServersScreen(
                 "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای V2Ray"
             } else card.title + " servers"
             Box(Modifier.fillMaxWidth().heightIn(min = 132.dp).clip(RoundedCornerShape(25.dp))
-                .background(Brush.linearGradient(listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
+                .then(if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(18.dp)) else Modifier)
+                .background(Brush.linearGradient(if (LocalClay.current) listOf(Color.Transparent, Color.Transparent) else listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
                 .border(if (selected) 1.8.dp else 1.dp, card.accent.copy(alpha = if (selected) .9f else .38f), RoundedCornerShape(25.dp))
                 .clickable { chooseEngine(card.key) }) {
                 Canvas(Modifier.matchParentSize()) {
@@ -2097,7 +2172,7 @@ private fun ServersScreen(
         if (page == "XRAY") {
             V2RayServersPanel(language, onProfileSelected = onV2RayProfileSelected)
         } else {
-            val accent = if (page == "WIREGUARD") Color(0xFF398DFF) else Color(0xFFFF922E)
+            val accent = if (page == "WIREGUARD") themed(Color(0xFF398DFF), LocalPalette.current.accent) else themed(Color(0xFFFF922E), LocalPalette.current.accent)
             val wgRows = combinedWgProfiles
             val visibleWg = wgRows
             val visibleOpenVpn = openVpnProfiles
@@ -2149,7 +2224,7 @@ private fun ServersScreen(
                 } else visibleWg.forEach { profile ->
                     val active = selectedId == profile.id
                     val key = "WG:" + profile.id
-                    val profileAccent = if (profile.protocolOverride == "AMNEZIAWG") Color(0xFFB18AFF) else Color(0xFF55B5FF)
+                    val profileAccent = if (profile.protocolOverride == "AMNEZIAWG") themed(Color(0xFFB18AFF), LocalPalette.current.accent) else themed(Color(0xFF55B5FF), LocalPalette.current.accent)
                     GlassCard(Modifier.fillMaxWidth().border(if (active) 1.5.dp else 1.dp, profileAccent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onSelect(profile) }) {
@@ -2318,7 +2393,7 @@ private fun ImportScreen(s: Strings, onOpenVpnConfig: (String, String?) -> Unit,
     if (showPaste) {
         AlertDialog(
             onDismissRequest = { showPaste = false },
-            containerColor = BackgroundMid,
+            containerColor = themed(BackgroundMid),
             titleContentColor = SoftWhite,
             textContentColor = SoftWhite,
             title = {
@@ -2579,7 +2654,7 @@ private fun SettingsScreen(
 
         }
 
-        GlassCard {
+        if (LocalClay.current) ClayColorCard(language) else GlassCard {
             Text(s.themeColor, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text(s.themeColorHint, color = Muted, fontSize = 12.sp)
@@ -2772,7 +2847,7 @@ private fun MinimalEngineSettingsSection(
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LocalPalette.current.accent,
-                    unfocusedBorderColor = Color(0xFF3A3A40),
+                    unfocusedBorderColor = themed(Color(0xFF3A3A40), LocalPalette.current.accent.copy(alpha = 0.30f)),
                     focusedTextColor = SoftWhite,
                     unfocusedTextColor = SoftWhite
                 )
@@ -2799,7 +2874,7 @@ private fun MinimalEngineSettingsSection(
                 },
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LocalPalette.current.accent,
-                    unfocusedBorderColor = Color(0xFF3A3A40),
+                    unfocusedBorderColor = themed(Color(0xFF3A3A40), LocalPalette.current.accent.copy(alpha = 0.30f)),
                     focusedTextColor = SoftWhite,
                     unfocusedTextColor = SoftWhite
                 )
@@ -2869,7 +2944,7 @@ private fun MinimalEngineSettingsSection(
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LocalPalette.current.accent,
-                    unfocusedBorderColor = Color(0xFF3A3A40),
+                    unfocusedBorderColor = themed(Color(0xFF3A3A40), LocalPalette.current.accent.copy(alpha = 0.30f)),
                     focusedTextColor = SoftWhite,
                     unfocusedTextColor = SoftWhite
                 )
@@ -2925,7 +3000,7 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
         Spacer(Modifier.weight(1f))
         Surface(color = if (LocalClay.current) Color.Transparent else Color(0xFF1F2025), shape = RoundedCornerShape(50), border = if (LocalClay.current) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(18.dp), depth = 6.dp) else Modifier) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFF22D3EE) else Color(0xFF9AA0B4)))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) themed(Color(0xFF22D3EE), LocalPalette.current.accent) else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0))))
                 Spacer(Modifier.width(7.dp))
                 Text(formatDuration(connectedSeconds), color = Color(0xFFF4F4F8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
             }
@@ -3011,9 +3086,9 @@ private fun MinimalHomeScreen(
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(color = if (LocalClay.current) Color.Transparent else if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(20.dp), pressed = connected, depth = 7.dp) else Modifier) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) palette.accent else Color(0xFF9AA0B4)))
+                Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0))))
                 Spacer(Modifier.width(9.dp))
-                Text(if (connected) s.protectedStatus else s.readyToConnect, color = if (connected) palette.accent else Color(0xFF9AA0B4), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
+                Text(if (connected) s.protectedStatus else s.readyToConnect, color = if (connected) palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.7.sp)
             }
         }
         Spacer(Modifier.height(22.dp))
@@ -3069,12 +3144,12 @@ private fun MinimalHomeScreen(
         }
         Spacer(Modifier.height(14.dp))
         Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = Color(0xFF9AA0B4), fontSize = 13.sp)
+        Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
         InteractiveConnectButton(label = if (connected) s.connected else s.connect, connected = connected, accent = palette.accent, accentBright = palette.accentBright, accentDeep = palette.accentDeep, onClick = onToggle)
         if (message.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
-            Text(message, color = if (connected) palette.accent else Color(0xFF9AA0B4), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
+            Text(message, color = if (connected) palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 18.dp))
         }
         Spacer(Modifier.height(24.dp))
         GlassCard(Modifier.fillMaxWidth().clickable { onChooseServer() }) {
@@ -3084,7 +3159,7 @@ private fun MinimalHomeScreen(
                         .size(48.dp)
                         .then(
                             if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(16.dp), depth = 5.dp)
-                            else Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF202126))
+                            else Modifier.clip(RoundedCornerShape(16.dp)).background(themed(Color(0xFF202126)))
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -3093,29 +3168,29 @@ private fun MinimalHomeScreen(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(server?.name ?: s.noServerSelected, color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(server?.endpoint ?: s.chooseOrImport, color = Color(0xFF9AA0B4), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(server?.endpoint ?: s.chooseOrImport, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Text("›", color = palette.accent, fontSize = 28.sp, fontWeight = FontWeight.Light)
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(s.download, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(s.download, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(String.format("%.1f Mbps", download), color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(s.upload, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(s.upload, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(String.format("%.1f Mbps", upload), color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(s.total, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(s.total, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     Text(formatBytes(received + sent), color = Color(0xFFF4F4F8), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
         Spacer(Modifier.height(14.dp))
         GlassCard(Modifier.fillMaxWidth()) {
-            Text(s.protocolLabel, color = Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+            Text(s.protocolLabel, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
             Spacer(Modifier.height(9.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -3128,22 +3203,22 @@ private fun MinimalHomeScreen(
                         modifier = Modifier.weight(1f).clickable(enabled = !connected) { onProtocolChange(value) },
                         color = if (active) palette.accent.copy(alpha = 0.16f) else Color.Transparent,
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) palette.accent else Color(0xFF38383D))
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) palette.accent else themed(Color(0xFF38383D), LocalPalette.current.accent.copy(alpha = 0.30f)))
                     ) {
-                        Text(label, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (active) palette.accent else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(label, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (active) palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
                 Surface(
                     modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange("V2RAY") },
                     color = if (engineKey == "V2RAY") palette.accent.copy(alpha = 0.16f) else Color.Transparent,
                     shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") palette.accent else Color(0xFF38383D))
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") palette.accent else themed(Color(0xFF38383D), LocalPalette.current.accent.copy(alpha = 0.30f)))
                 ) {
-                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") palette.accent else Color(0xFF9AA0B4), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(7.dp))
-            Text(s.protocolHint, color = Color(0xFF9AA0B4), fontSize = 10.sp, lineHeight = 14.sp)
+            Text(s.protocolHint, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, lineHeight = 14.sp)
         }
     }
 }
@@ -3279,7 +3354,7 @@ private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.com
             }
             Spacer(Modifier.height(10.dp))
             Text(title, color = Color(0xFFF4F4F8), fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(subtitle, color = Color(0xFF9AA0B4), fontSize = 10.sp, maxLines = 1)
+            Text(subtitle, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, maxLines = 1)
         }
     }
 }
@@ -3320,9 +3395,9 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
 private fun MinimalNavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val accent = LocalPalette.current.accent
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, contentDescription = label, tint = if (selected) accent else Color(0xFF9AA0B4), modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = label, tint = if (selected) accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), modifier = Modifier.size(21.dp))
         Spacer(Modifier.height(4.dp))
-        Text(label, color = if (selected) accent else Color(0xFF9AA0B4), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = if (selected) accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
