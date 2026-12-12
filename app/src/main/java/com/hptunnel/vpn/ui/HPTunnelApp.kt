@@ -267,12 +267,8 @@ internal data class ClayColors(
 )
 internal val LocalClayColors = staticCompositionLocalOf { ClayColors() }
 
-private fun clayTone(hex: String, minValue: Float, maxValue: Float): Color {
-    val hsv = FloatArray(3)
-    android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(hex), hsv)
-    hsv[2] = hsv[2].coerceIn(minValue, maxValue)
-    return Color(android.graphics.Color.HSVToColor(hsv))
-}
+private fun clayTone(hex: String, minValue: Float = 0f, maxValue: Float = 1f): Color =
+    Color(android.graphics.Color.parseColor(hex))
 
 @Composable
 private fun clayBase(accent: Color): Color = LocalClayColors.current.surface
@@ -324,40 +320,86 @@ internal fun Modifier.claySurface(
 private fun ClayColorCard(language: String) {
     val clay = LocalClayColors.current
     val fa = language == "فارسی"
+    var surfaceInput by remember(clay.surfaceHex) { mutableStateOf(clay.surfaceHex) }
+    var accentInput by remember(clay.accentHex) { mutableStateOf(clay.accentHex) }
+    fun validHex(value: String): Boolean =
+        Regex("^#?(?:[0-9a-fA-F]{6})$").matches(value.trim())
+    fun normalized(value: String): String = if (value.trim().startsWith("#")) value.trim().uppercase() else "#${value.trim().uppercase()}"
+    val surfaceValid = validHex(surfaceInput)
+    val accentValid = validHex(accentInput)
     val surfaces = listOf(
         CLAY_DEFAULT_SURFACE, "#244A78", "#145B50", "#563477", "#704020", "#63304D",
-        "#315A36", "#5A3D20", "#254F62", "#5A2940", "#3B3D68", "#4C5125"
+        "#315A36", "#5A3D20", "#254F62", "#5A2940", "#3B3D68", "#4C5125",
+        "#F7D6E0", "#D9ECFF", "#D9F7E8", "#F1E2FF", "#FFF0D5", "#F5F5F5"
     )
     val accents = listOf(
         CLAY_DEFAULT_ACCENT, "#FF8FAB", "#6EE7C8", "#7CC4FF", "#B9A1FF", "#FF9F5A",
-        "#FFF08A", "#A7F3D0", "#F9A8D4", "#FDBA74", "#C4B5FD", "#93C5FD"
+        "#FFF08A", "#A7F3D0", "#F9A8D4", "#FDBA74", "#C4B5FD", "#93C5FD",
+        "#FFFFFF", "#FF5C8A", "#42D6FF", "#9BFF8A", "#FFD1F0", "#C7B8A5"
     )
     GlassCard {
-        listOf(true, false).forEach { isSurface ->
-            Text(
-                if (isSurface) (if (fa) "رنگ رابط کاربری" else "INTERFACE COLOR") else (if (fa) "رنگ دکمه‌ها" else "BUTTON COLOR"),
-                color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(10.dp))
-            (if (isSurface) surfaces else accents).chunked(6).forEach { colorRow ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    colorRow.forEach { hex ->
-                        val selected = hex == (if (isSurface) clay.surfaceHex else clay.accentHex)
+        Text(if (fa) "پالت رنگ اختصاصی Clay" else "CUSTOM CLAY PALETTE", color = clay.accent, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        Text(if (fa) "برای پس‌زمینه و دکمه‌ها هر رنگ دلخواهی وارد کن؛ رنگ روشن هم بدون تیره‌سازی اعمال می‌شود." else "Choose any exact colour for the interface and buttons. Bright colours are preserved.", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        listOf(
+            Triple(true, if (fa) "رنگ رابط کاربری" else "INTERFACE COLOR", surfaceInput),
+            Triple(false, if (fa) "رنگ دکمه‌ها" else "BUTTON COLOR", accentInput)
+        ).forEach { (isSurface, label, value) ->
+            Text(label, color = if (isSurface) clay.surface else clay.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val valid = if (isSurface) surfaceValid else accentValid
+                val preview = if (valid) runCatching { Color(android.graphics.Color.parseColor(normalized(value))) }.getOrElse { Color.Transparent } else Color.Transparent
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(preview).border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(12.dp)))
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { if (isSurface) surfaceInput = it.take(7) else accentInput = it.take(7) },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    label = { Text("#RRGGBB") },
+                    isError = !valid,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = clay.accent,
+                        cursorColor = clay.accent,
+                        focusedLabelColor = clay.accent
+                    )
+                )
+            }
+            Text(if (!valid) (if (fa) "کد رنگ معتبر نیست؛ نمونه: #7CC4FF" else "Invalid hex. Example: #7CC4FF") else if (fa) "کد رنگ شش‌رقمی" else "Six-digit hex colour", color = if (valid) Muted else Color(0xFFFF7185), fontSize = 10.sp)
+            val choices = if (isSurface) surfaces else accents
+            choices.chunked(6).forEach { rowColors ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowColors.forEach { hex ->
+                        val selected = hex.equals(if (isSurface) clay.surfaceHex else clay.accentHex, true)
                         Box(
                             Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
                                 .background(Color(android.graphics.Color.parseColor(hex)))
-                                .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.2f), CircleShape)
-                                .clickable { if (isSurface) clay.onChange(hex, clay.accentHex) else clay.onChange(clay.surfaceHex, hex) }
+                                .border(if (selected) 3.dp else 1.dp, if (selected) clay.accent else Color.White.copy(alpha = 0.28f), CircleShape)
+                                .clickable {
+                                    if (isSurface) surfaceInput = hex else accentInput = hex
+                                }
                         )
                     }
-                    repeat(6 - colorRow.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(6 - rowColors.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(7.dp))
             }
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
         }
-        TextButton(onClick = { clay.onChange(CLAY_DEFAULT_SURFACE, CLAY_DEFAULT_ACCENT) }) {
-            Text(if (fa) "بازگشت به Wine + Gold" else "Reset to Wine + Gold", color = clay.accent)
+        Button(
+            onClick = { clay.onChange(normalized(surfaceInput), normalized(accentInput)) },
+            enabled = surfaceValid && accentValid,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = clay.accent, contentColor = if (clay.accent.luminance() > 0.48f) Color(0xFF20202A) else Color.White)
+        ) {
+            Text(if (fa) "اعمال هر دو رنگ" else "Apply both colours", fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = {
+            surfaceInput = CLAY_DEFAULT_SURFACE
+            accentInput = CLAY_DEFAULT_ACCENT
+            clay.onChange(CLAY_DEFAULT_SURFACE, CLAY_DEFAULT_ACCENT)
+        }) {
+            Text(if (fa) "بازگشت به رنگ‌های پیش‌فرض" else "Reset default colours", color = clay.accent)
         }
     }
 }
@@ -844,7 +886,7 @@ fun HPTunnelApp() {
     var claySurfaceHex by remember { mutableStateOf(themePrefs.getString("clay_surface", CLAY_DEFAULT_SURFACE) ?: CLAY_DEFAULT_SURFACE) }
     var clayAccentHex by remember { mutableStateOf(themePrefs.getString("clay_accent", CLAY_DEFAULT_ACCENT) ?: CLAY_DEFAULT_ACCENT) }
     val clayColors = ClayColors(
-        clayTone(claySurfaceHex, 0.16f, 0.48f), clayTone(clayAccentHex, 0.75f, 1f), claySurfaceHex, clayAccentHex
+        clayTone(claySurfaceHex), clayTone(clayAccentHex), claySurfaceHex, clayAccentHex
     ) { surface, accent ->
         claySurfaceHex = surface
         clayAccentHex = accent
