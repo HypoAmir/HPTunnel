@@ -91,7 +91,8 @@ internal fun ClayHome(
     openVpnProfiles: List<OpenVpnProfile>, selectedOpenVpnId: String?, openVpnPings: Map<String, Long?>,
     selectedV2RayId: String?,
     onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit,
-    onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,\n    onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
+    onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
+    onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
     onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
     managementContent: @Composable () -> Unit
 ) {
