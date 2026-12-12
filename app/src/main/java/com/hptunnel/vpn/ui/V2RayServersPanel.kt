@@ -38,6 +38,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.NetworkPing
 import androidx.compose.material.icons.filled.ExpandLess
@@ -331,7 +333,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             V2ImportAction(if (isFa) "گالری" else "Gallery", Icons.Default.Image, !busy, Modifier.weight(1f)) {
                 qrImagePicker.launch("image/*")
             }
-            V2ImportAction(if (isFa) "متن" else "Text", Icons.Default.TextFields, !busy, Modifier.weight(1f)) {
+            V2ImportAction(if (isFa) "متن" else "Text", Icons.Default.Edit, !busy, Modifier.weight(1f)) {
                 showTextDialog = true
             }
         }
