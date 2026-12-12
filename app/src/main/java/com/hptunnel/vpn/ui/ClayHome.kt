@@ -265,12 +265,46 @@ private fun ServerRow(row: Row3) {
 }
 
 @Composable
-internal fun ClayNav(onServers: () -> Unit, onSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(70.dp).soft(RoundedCornerShape(50), clayRaised(), 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
-        Box(Modifier.size(52.dp).soft(CircleShape, clayRaised(), 2.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Home, contentDescription = "Home", tint = clayInk(), modifier = Modifier.size(28.dp))
+internal fun ClayNav(
+    selected: String = "home",
+    connected: Boolean = false,
+    onHome: () -> Unit = {},
+    onServers: () -> Unit,
+    onSettings: () -> Unit,
+    onConnect: () -> Unit = {}
+) {
+    val accent = LocalClayColors.current.accent
+    val raised = clayRaised()
+    Row(
+        Modifier.fillMaxWidth().height(78.dp).soft(RoundedCornerShape(28.dp), raised, 12.dp).padding(horizontal = 7.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly
+    ) {
+        @Composable
+        fun NavItem(key: String, label: String, icon: ImageVector, action: () -> Unit) {
+            val active = selected == key
+            Column(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
+                    .then(if (active) Modifier.background(accent.copy(alpha = 0.18f)) else Modifier)
+                    .clickable(onClick = action).padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(icon, contentDescription = label, tint = if (active) accent else clayMuted(), modifier = Modifier.size(21.dp))
+                Text(label, color = if (active) accent else clayMuted(), fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
+            }
         }
-        Icon(Icons.Default.Public, contentDescription = "Servers", tint = clayMuted(), modifier = Modifier.clip(CircleShape).clickable(onClick = onServers).padding(12.dp).size(28.dp))
-        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = clayMuted(), modifier = Modifier.clip(CircleShape).clickable(onClick = onSettings).padding(12.dp).size(28.dp))
+        NavItem("home", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", Icons.Default.Home, onHome)
+        NavItem("servers", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورها" else "Servers", Icons.Default.Storage, onServers)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(58.dp).soft(CircleShape, if (connected) accent else raised, 9.dp)
+                    .clickable(onClick = onConnect),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Bolt, contentDescription = if (connected) "Disconnect" else "Connect", tint = if (accent.luminance() > 0.48f) Color(0xFF253044) else Color.White, modifier = Modifier.size(29.dp))
+            }
+        }
+        NavItem("settings", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", Icons.Default.Settings, onSettings)
     }
 }
