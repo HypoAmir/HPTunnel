@@ -354,8 +354,8 @@ private fun ClayColorCard(language: String) {
             Triple(false, if (fa) "رنگ دکمه‌ها" else "BUTTON COLOR", accentInput)
         ).forEach { (isSurface, label, value) ->
             Text(label, color = if (isSurface) clay.surface else clay.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            val valid = if (isSurface) surfaceValid else accentValid
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                val valid = if (isSurface) surfaceValid else accentValid
                 val preview = if (valid) runCatching { Color(android.graphics.Color.parseColor(normalized(value))) }.getOrElse { Color.Transparent } else Color.Transparent
                 Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(preview).border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(12.dp)))
                 OutlinedTextField(
