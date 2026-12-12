@@ -1074,16 +1074,15 @@ fun HPTunnelApp() {
                 Modifier
                     .fillMaxSize()
                     .background(
-                        if (LocalClay.current && tab == Tab.HOME) {
-                            Brush.verticalGradient(listOf(ClayLightBackground, ClayLightBackground))
-                        } else if (LocalClay.current) {
-                            // Solid soft clay field (same base as surfaces) so dual-shadow neumorphism reads cleanly
-                            val base = clayBase(LocalPalette.current.accent)
+                        if (LocalClay.current) {
+                            // One shared Clay canvas across Home, Servers and Settings.
+                            // The selected surface colour is the source of every page background.
+                            val base = LocalClayColors.current.surface
                             Brush.verticalGradient(
                                 listOf(
-                                    androidx.compose.ui.graphics.lerp(base, Color.White, 0.04f),
+                                    androidx.compose.ui.graphics.lerp(base, Color.White, 0.035f),
                                     base,
-                                    androidx.compose.ui.graphics.lerp(base, Color.Black, 0.06f)
+                                    androidx.compose.ui.graphics.lerp(base, Color.Black, 0.055f)
                                 )
                             )
                         } else if (LocalMinimalDesign.current) Brush.verticalGradient(listOf(Color(0xFF07080B), Color(0xFF07080B)))
@@ -1197,7 +1196,7 @@ fun HPTunnelApp() {
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        formatDuration(connectedSeconds),
+                                        if (connected) formatDuration(connectedSeconds) else s.disconnected,
                                         color = if (connected) LocalPalette.current.accentBright else SoftWhite.copy(alpha = 0.75f),
                                         fontFamily = FontFamily.Monospace,
                                         fontSize = 15.sp,
@@ -3047,7 +3046,7 @@ private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) themed(Color(0xFF22D3EE), LocalPalette.current.accent) else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0))))
                 Spacer(Modifier.width(7.dp))
-                Text(formatDuration(connectedSeconds), color = Color(0xFFF4F4F8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
+                Text(if (connected) formatDuration(connectedSeconds) else "Offline", color = Color(0xFFF4F4F8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = if (connected) FontFamily.Monospace else FontFamily.Default)
             }
         }
         Spacer(Modifier.width(8.dp))
