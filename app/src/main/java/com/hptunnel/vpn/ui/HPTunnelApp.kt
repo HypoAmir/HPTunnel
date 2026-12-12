@@ -339,16 +339,20 @@ private fun ClayColorCard(language: String) {
                 color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold
             )
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                (if (isSurface) surfaces else accents).forEach { hex ->
-                    val selected = hex == (if (isSurface) clay.surfaceHex else clay.accentHex)
-                    Box(
-                        Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
-                            .background(Color(android.graphics.Color.parseColor(hex)))
-                            .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.2f), CircleShape)
-                            .clickable { if (isSurface) clay.onChange(hex, clay.accentHex) else clay.onChange(clay.surfaceHex, hex) }
-                    )
+            (if (isSurface) surfaces else accents).chunked(6).forEach { colorRow ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    colorRow.forEach { hex ->
+                        val selected = hex == (if (isSurface) clay.surfaceHex else clay.accentHex)
+                        Box(
+                            Modifier.weight(1f).aspectRatio(1f).clip(CircleShape)
+                                .background(Color(android.graphics.Color.parseColor(hex)))
+                                .border(if (selected) 3.dp else 1.dp, if (selected) Color.White else Color.White.copy(alpha = 0.2f), CircleShape)
+                                .clickable { if (isSurface) clay.onChange(hex, clay.accentHex) else clay.onChange(clay.surfaceHex, hex) }
+                        )
+                    }
+                    repeat(6 - colorRow.size) { Spacer(Modifier.weight(1f)) }
                 }
+                Spacer(Modifier.height(8.dp))
             }
             Spacer(Modifier.height(14.dp))
         }
