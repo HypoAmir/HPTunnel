@@ -756,7 +756,7 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
     }
 }
 
-private fun decodeQrFromImage(context: Context, uri: Uri): String {
+internal fun decodeQrFromImage(context: Context, uri: Uri): String {
     val resolver = context.contentResolver
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     val boundsStream = resolver.openInputStream(uri) ?: error("Could not open the selected image.")
