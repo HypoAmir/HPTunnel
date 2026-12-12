@@ -639,25 +639,40 @@ private fun V2RayProfileRow(
     pingResult: String?, pinging: Boolean,
     onSelect: () -> Unit, onConnect: () -> Unit, onEdit: () -> Unit, onPing: () -> Unit, onDelete: () -> Unit
 ) {
-    Row(
+    Column(
         Modifier.fillMaxWidth().then(
-            if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(14.dp), pressed = selected, depth = 5.dp)
-            else Modifier.clip(RoundedCornerShape(14.dp))
+            if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(16.dp), pressed = selected, depth = 6.dp)
+            else Modifier.clip(RoundedCornerShape(16.dp))
                 .background(LocalPalette.current.accent.copy(alpha = 0.17f))
-                .border(1.dp, if (selected) LocalPalette.current.accent.copy(alpha = 0.7f) else Color(0x223B536B), RoundedCornerShape(14.dp))
-        ).clickable(onClick = onSelect).padding(11.dp),
-        verticalAlignment = Alignment.CenterVertically
+                .border(1.dp, if (selected) LocalPalette.current.accent.copy(alpha = 0.7f) else Color(0x223B536B), RoundedCornerShape(16.dp))
+        ).clickable(onClick = onSelect).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(profile.name, color = V2Text, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${profile.protocol.uppercase()}  •  ${profile.server}${profile.port?.let { ":$it" }.orEmpty()}", color = V2Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (selected) Text(if (isFa) "انتخاب‌شده" else "SELECTED", color = LocalPalette.current.accentBright, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            if (pingResult != null || pinging) Text(pingResult ?: if (isFa) "در حال تست..." else "Pinging…", color = LocalPalette.current.accentBright, fontSize = 9.sp)
+        Text(
+            profile.name,
+            color = V2Text,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            maxLines = 2,
+            softWrap = true
+        )
+        Text(
+            "${profile.protocol.uppercase()}  •  ${profile.server}${profile.port?.let { ":$it" }.orEmpty()}",
+            color = V2Muted,
+            fontSize = 11.sp,
+            maxLines = 2,
+            softWrap = true
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (selected) Text(if (isFa) "انتخاب‌شده" else "SELECTED", color = LocalPalette.current.accentBright, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                if (pingResult != null || pinging) Text(pingResult ?: if (isFa) "در حال تست..." else "Pinging…", color = LocalPalette.current.accentBright, fontSize = 10.sp)
+            }
+            IconButton(onClick = onPing, enabled = !pinging, modifier = Modifier.size(38.dp)) { if (pinging) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = LocalPalette.current.accentBright) else Icon(Icons.Default.NetworkPing, contentDescription = if (isFa) "پینگ" else "Ping", tint = LocalPalette.current.accentBright) }
+            IconButton(onClick = onEdit, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Edit, contentDescription = if (isFa) "ویرایش" else "Edit", tint = LocalPalette.current.accentBright) }
+            IconButton(onClick = onConnect, modifier = Modifier.size(38.dp)) { Icon(if (connected) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = if (isFa) "اتصال" else "Connect", tint = LocalPalette.current.accentBright) }
+            IconButton(onClick = onDelete, modifier = Modifier.size(38.dp)) { Icon(Icons.Default.Delete, contentDescription = if (isFa) "حذف" else "Delete", tint = Color(0xFFFF8B8B)) }
         }
-        IconButton(onClick = onPing, enabled = !pinging) { if (pinging) CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp, color = LocalPalette.current.accentBright) else Icon(Icons.Default.NetworkPing, contentDescription = if (isFa) "پینگ" else "Ping", tint = LocalPalette.current.accentBright) }
-        IconButton(onClick = onEdit) { Icon(Icons.Default.Edit, contentDescription = if (isFa) "ویرایش" else "Edit", tint = LocalPalette.current.accentBright) }
-        IconButton(onClick = onConnect) { Icon(if (connected) Icons.Default.Stop else Icons.Default.PlayArrow, contentDescription = null, tint = LocalPalette.current.accentBright) }
-        IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF8B8B)) }
     }
 }
 @Composable
