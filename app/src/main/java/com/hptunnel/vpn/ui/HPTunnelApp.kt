@@ -1388,6 +1388,25 @@ fun HPTunnelApp() {
                                         settingsEngineKey = "V2RAY"
                                         enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
                                     },
+                                    onDeleteWg = { profile ->
+                                        activity?.deleteProfile(profile.id)
+                                        profiles = activity?.loadProfiles().orEmpty()
+                                        if (selected?.id == profile.id) {
+                                            selected = null
+                                            importedConfig = ""
+                                            activity?.setActiveProfile(null)
+                                        }
+                                    },
+                                    onDeleteOpenVpn = { profile ->
+                                        activity?.deleteOpenVpnProfile(profile.id)
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        if (selectedOpenVpnId == profile.id) {
+                                            selectedOpenVpnId = null
+                                            activity?.setActiveOpenVpnProfile(null)
+                                            selected = null
+                                            importedConfig = ""
+                                        }
+                                    },
                                     onPing = {
                                         if (settingsEngineKey == "OPENVPN") activity?.pingAllOpenVpnProfiles(openVpnProfiles) { r -> r.onSuccess { openVpnPingResults = it } }
                                         else {
