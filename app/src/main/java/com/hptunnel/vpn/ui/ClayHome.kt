@@ -92,7 +92,8 @@ internal fun ClayHome(
     selectedV2RayId: String?,
     onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit,
     onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
-    onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,\n    onUpdateWg: (StoredProfile, String, String) -> Unit, onUpdateOpenVpn: (OpenVpnProfile, String, String) -> Unit,
+    onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
+    onUpdateWg: (StoredProfile, String, String) -> Unit, onUpdateOpenVpn: (OpenVpnProfile, String, String) -> Unit,
     onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
     managementContent: @Composable () -> Unit
 ) {
@@ -103,7 +104,8 @@ internal fun ClayHome(
     val prefs = remember { context.getSharedPreferences("hptunnel_clay_home", android.content.Context.MODE_PRIVATE) }
     val engine = when (engineKey) { "V2RAY", "OPENVPN", "AMNEZIAWG" -> engineKey; else -> "WG" }
     val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
-    var showImportPanel by remember(engine) { mutableStateOf(false) }\n    var editingProfile by remember { mutableStateOf<Pair<String, Boolean>?>(null) }\n    var editName by remember { mutableStateOf("") }\n    var editConfig by remember { mutableStateOf("") }
+    var showImportPanel by remember(engine) { mutableStateOf(false) }
+    var editingProfile by remember { mutableStateOf<Pair<String, Boolean>?>(null) }\n    var editName by remember { mutableStateOf("") }\n    var editConfig by remember { mutableStateOf("") }
 
     fun pickWg(p: StoredProfile) {
         prefs.edit().putString(if (p.protocolOverride == "AMNEZIAWG") "last_amnezia" else "last_wg", p.id).apply()
@@ -226,6 +228,26 @@ internal fun ClayHome(
             else -> emptyList()
         }
         rows.forEach { ServerRow(it) }
+        editingProfile?.let { target ->
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { editingProfile = null },
+                title = { Text(if (isFa) "ویرایش پروفایل" else "Edit profile") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        androidx.compose.material3.OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text(if (isFa) "نام پروفایل" else "Profile name") }, singleLine = true)
+                        androidx.compose.material3.OutlinedTextField(value = editConfig, onValueChange = { editConfig = it }, label = { Text(if (isFa) "متن کانفیگ" else "Configuration") }, minLines = 5, maxLines = 10)
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = {
+                        if (target.second) openVpnProfiles.firstOrNull { it.id == target.first }?.let { onUpdateOpenVpn(it, editName, editConfig) }
+                        else profiles.firstOrNull { it.id == target.first }?.let { onUpdateWg(it, editName, editConfig) }
+                        editingProfile = null
+                    }) { Text(if (isFa) "ذخیره" else "Save") }
+                },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { editingProfile = null }) { Text(if (isFa) "انصراف" else "Cancel") } }
+            )
+        }
         if (engine != "V2RAY" && rows.isEmpty()) {
             Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp), depth = 5.dp).clickable(onClick = onManage).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = pillColor())
@@ -280,7 +302,9 @@ private fun ServerRow(row: Row3) {
         }
         Dot(if (row.selected) Color(0xFF8FE3B8) else pillColor())
         Text(row.ping?.let { "  $it ms" } ?: "  —", color = clayMuted(), fontSize = 13.sp)
-        Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = pillColor(), modifier = Modifier.size(18.dp).clickable(onClick = row.edit).padding(1.dp))\n        Spacer(Modifier.width(6.dp))\n        Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = Color(0xFFE36F78), modifier = Modifier.size(19.dp).clickable(onClick = row.delete).padding(1.dp))
+        Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = pillColor(), modifier = Modifier.size(18.dp).clickable(onClick = row.edit).padding(1.dp))
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = Color(0xFFE36F78), modifier = Modifier.size(19.dp).clickable(onClick = row.delete).padding(1.dp))
         Spacer(Modifier.width(6.dp))
         Icon(Icons.Default.ChevronRight, contentDescription = null, tint = clayMuted())
     }
