@@ -41,9 +41,6 @@ private fun clayMuted(): Color = if (LocalClayColors.current.surface.luminance()
 @Composable
 private fun clayRaised(): Color = lerp(LocalClayColors.current.surface, Color.White, 0.075f)
 
-@Composable
-private fun clayAccent(): Color = LocalClayColors.current.accent
-
 /** Neumorphic surfaces derive every light and shadow from the two live Clay colours. */
 @Composable
 private fun Modifier.soft(shape: Shape, color: Color = clayRaised(), depth: Dp = 8.dp, sunken: Boolean = false): Modifier {
@@ -147,8 +144,8 @@ internal fun ClayHome(
         // Power button sitting in a sunken clay bowl
         val ring = ringColor()
         Box(Modifier.size(260.dp, 182.dp).soft(RoundedCornerShape(86.dp), ring, 12.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(194.dp, 152.dp).soft(RoundedCornerShape(74.dp), lerp(ring, Color(0xFF41679B), 0.18f), sunken = true), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(136.dp).soft(CircleShape, Color(0xFFFBFAF7), 14.dp, sunken = false).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(194.dp, 152.dp).soft(RoundedCornerShape(74.dp), ring, sunken = true), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(136.dp).soft(CircleShape, clayRaised(), 14.dp, sunken = false).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
                     val glyph = if (connected) Color(0xFF5FC99A) else clayMuted()
                     Canvas(Modifier.size(54.dp)) {
                         val w = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
@@ -271,7 +268,7 @@ private fun ServerRow(row: Row3) {
 internal fun ClayNav(onServers: () -> Unit, onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(70.dp).soft(RoundedCornerShape(50), clayRaised(), 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
         Box(Modifier.size(52.dp).soft(CircleShape, clayRaised(), 2.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Home, contentDescription = "Home", tint = Color(0xFF3E63A8), modifier = Modifier.size(28.dp))
+            Icon(Icons.Default.Home, contentDescription = "Home", tint = clayInk(), modifier = Modifier.size(28.dp))
         }
         Icon(Icons.Default.Public, contentDescription = "Servers", tint = clayMuted(), modifier = Modifier.clip(CircleShape).clickable(onClick = onServers).padding(12.dp).size(28.dp))
         Icon(Icons.Default.Settings, contentDescription = "Settings", tint = clayMuted(), modifier = Modifier.clip(CircleShape).clickable(onClick = onSettings).padding(12.dp).size(28.dp))
