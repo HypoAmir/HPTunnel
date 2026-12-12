@@ -1390,7 +1390,13 @@ fun HPTunnelApp() {
                                     },
                                     onPing = {
                                         if (settingsEngineKey == "OPENVPN") activity?.pingAllOpenVpnProfiles(openVpnProfiles) { r -> r.onSuccess { openVpnPingResults = it } }
-                                        else activity?.pingAllProfiles(profiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
+                                        else {
+                                            val engineProfiles = when (settingsEngineKey) {
+                                                "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }
+                                                else -> profiles.filter { it.protocolOverride != "AMNEZIAWG" }
+                                            }
+                                            activity?.pingAllProfiles(engineProfiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
+                                        }
                                     },
                                     onManage = { tab = Tab.IMPORT },
                                     onSettings = { tab = Tab.SETTINGS },
@@ -1475,15 +1481,17 @@ fun HPTunnelApp() {
                                     onImportConfig = { config, fileName ->
                                         val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
                                         activity?.saveProfile(id, config, fileName)
+                                        val targetProtocol = if (settingsEngineKey == "AMNEZIAWG") TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
+                                        activity?.setProfileProtocol(id, targetProtocol)
                                         activity?.setActiveProfile(id)
                                         profiles = activity?.loadProfiles().orEmpty()
                                         val profile = profiles.firstOrNull { it.id == id }
                                         selected = profile?.let { ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config) }
                                         importedConfig = config
-                                        protocolChoice = TunnelProtocol.WIREGUARD
-                                        settingsEngineKey = "WIREGUARD"
+                                        protocolChoice = targetProtocol
+                                        settingsEngineKey = targetProtocol.name
                                         serverCategory = "wireguard"
-                                        enginePrefs.edit().putString("settings_engine_key", "WIREGUARD").apply()
+                                        enginePrefs.edit().putString("settings_engine_key", targetProtocol.name).apply()
                                         connectionMessage = s.importSuccess
                                     },
                                     profiles = profiles,
