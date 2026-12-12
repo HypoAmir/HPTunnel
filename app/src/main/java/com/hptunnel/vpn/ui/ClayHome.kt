@@ -105,7 +105,8 @@ internal fun ClayHome(
     val engine = when (engineKey) { "V2RAY", "OPENVPN", "AMNEZIAWG" -> engineKey; else -> "WG" }
     val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
     var showImportPanel by remember(engine) { mutableStateOf(false) }
-    var editingProfile by remember { mutableStateOf<Pair<String, Boolean>?>(null) }\n    var editName by remember { mutableStateOf("") }\n    var editConfig by remember { mutableStateOf("") }
+    var editingProfile by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var editName by remember { mutableStateOf("") }\n    var editConfig by remember { mutableStateOf("") }
 
     fun pickWg(p: StoredProfile) {
         prefs.edit().putString(if (p.protocolOverride == "AMNEZIAWG") "last_amnezia" else "last_wg", p.id).apply()
