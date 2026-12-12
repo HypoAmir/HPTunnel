@@ -706,6 +706,7 @@ private fun V2RayProfileRow(
 private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalBytes: Long?, unlimited: Boolean, isFa: Boolean, showDetails: Boolean, onClick: () -> Unit) {
     val accent = LocalPalette.current.accent
     val accentBright = LocalPalette.current.accentBright
+    val remainingBytes = ((totalBytes ?: 0L) - usedBytes).coerceAtLeast(0L)
     val animatedFraction by animateFloatAsState(usedFraction.coerceIn(0f, 1f), tween(850), label = "subscription-used-water")
     val wave = rememberInfiniteTransition(label = "subscription-water-wave")
     val phase by wave.animateFloat(0f, (2f * PI).toFloat(),
@@ -748,13 +749,10 @@ private fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, totalB
             drawCircle(accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else formatV2Bytes(usedBytes),
+            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else if (unlimited) (if (isFa) "نامحدود" else "∞") else formatV2Bytes(remainingBytes),
                 color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White else Color(0xFF163A59),
                 fontSize = if (showDetails && unlimited) 10.sp else 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(if (!showDetails) (if (isFa) "برای نمایش" else "TAP") else if (unlimited) (if (isFa) "نامحدود" else "Unlimited") else {
-                val percent = totalBytes?.takeIf { it > 0L }?.let { (usedBytes.toDouble() * 100.0 / it).toInt() }
-                percent?.let { if (isFa) "$it٪ مصرف" else "$it% used" } ?: if (isFa) "مصرف‌شده" else "USED"
-            }, color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
+            Text(if (!showDetails) (if (isFa) "برای نمایش" else "TAP") else if (unlimited) (if (isFa) "بدون محدودیت" else "Unlimited") else if (isFa) "باقی‌مانده" else "REMAINING", color = if (animatedFraction > 0.42f || (showDetails && unlimited)) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
                 fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
