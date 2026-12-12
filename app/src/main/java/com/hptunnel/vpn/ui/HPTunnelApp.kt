@@ -268,11 +268,29 @@ internal data class ClayColors(
 internal val LocalClayColors = staticCompositionLocalOf { ClayColors() }
 @Composable
 private fun clayAwareText(fallback: Color): Color =
-    if (LocalClay.current && LocalClayColors.current.surface.luminance() > 0.52f) Color(0xFF263246) else fallback
+    if (LocalClay.current) {
+        if (LocalClayColors.current.surface.luminance() > 0.48f) Color(0xFF202B3A) else Color(0xFFFFF8F5)
+    } else fallback
 
 @Composable
 private fun clayAwareMuted(): Color =
-    if (LocalClay.current && LocalClayColors.current.surface.luminance() > 0.52f) Color(0xFF596579) else Muted
+    if (LocalClay.current) {
+        if (LocalClayColors.current.surface.luminance() > 0.48f) Color(0xFF536174) else Color(0xFFD8C9D0)
+    } else Muted
+
+@Composable
+private fun clayRaisedColor(): Color {
+    val base = LocalClayColors.current.surface
+    return androidx.compose.ui.graphics.lerp(
+        base,
+        if (base.luminance() > 0.48f) Color.Black else Color.White,
+        0.055f
+    )
+}
+
+@Composable
+private fun clayAccentContent(): Color =
+    if (LocalClayColors.current.accent.luminance() > 0.48f) Color(0xFF202B3A) else Color.White
 
 
 private fun clayTone(hex: String, minValue: Float = 0f, maxValue: Float = 1f): Color =
@@ -294,12 +312,14 @@ internal fun Modifier.claySurface(
     pressed: Boolean = false,
     depth: androidx.compose.ui.unit.Dp = 10.dp
 ): Modifier {
-    val drop = androidx.compose.ui.graphics.lerp(color, Color.Black, 0.75f)
+    val base = LocalClayColors.current.surface
+    val actualColor = if (color == base) clayRaisedColor() else color
+    val drop = androidx.compose.ui.graphics.lerp(base, Color.Black, if (base.luminance() > 0.48f) 0.22f else 0.72f)
     val soft = android.os.Build.VERSION.SDK_INT >= 28
     return this
         .shadow(if (pressed) 1.dp else depth, shape, clip = false, ambientColor = drop, spotColor = drop)
         .clip(shape)
-        .background(color)
+        .background(actualColor)
         .drawBehind {
             val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawBehind)) }.asAndroidPath()
             fun inner(tint: Color, shift: Float) {
@@ -317,8 +337,8 @@ internal fun Modifier.claySurface(
                     canvas.restore()
                 }
             }
-            val light = Color.White.copy(alpha = 0.30f)
-            val shade = Color.Black.copy(alpha = 0.50f)
+            val light = (if (base.luminance() > 0.48f) Color.White else Color.White).copy(alpha = if (base.luminance() > 0.48f) 0.78f else 0.30f)
+            val shade = Color.Black.copy(alpha = if (base.luminance() > 0.48f) 0.13f else 0.50f)
             inner(if (pressed) shade else light, 4.dp.toPx())
             inner(if (pressed) light.copy(alpha = 0.12f) else shade, -4.dp.toPx())
         }
@@ -369,11 +389,15 @@ private fun ClayColorCard(language: String) {
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = clay.accent,
                         cursorColor = clay.accent,
-                        focusedLabelColor = clay.accent
+                        focusedLabelColor = clay.accent,
+                        unfocusedTextColor = clayAwareText(SoftWhite),
+                        focusedTextColor = clayAwareText(SoftWhite),
+                        unfocusedLabelColor = clayAwareMuted(),
+                        cursorColor = clay.accent
                     )
                 )
             }
-            Text(if (!valid) (if (fa) "کد رنگ معتبر نیست؛ نمونه: #7CC4FF" else "Invalid hex. Example: #7CC4FF") else if (fa) "کد رنگ شش‌رقمی" else "Six-digit hex colour", color = if (valid) Muted else Color(0xFFFF7185), fontSize = 10.sp)
+            Text(if (!valid) (if (fa) "کد رنگ معتبر نیست؛ نمونه: #7CC4FF" else "Invalid hex. Example: #7CC4FF") else if (fa) "کد رنگ شش‌رقمی" else "Six-digit hex colour", color = if (valid) clayAwareMuted() else Color(0xFFB4233C), fontSize = 10.sp)
             val choices = if (isSurface) surfaces else accents
             choices.chunked(6).forEach { rowColors ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1107,9 +1131,12 @@ fun HPTunnelApp() {
     val baseScheme = androidx.compose.material3.MaterialTheme.colorScheme
     val scheme = if (clayMode) baseScheme.copy(
         primary = clayColors.accent, onPrimary = Color(0xFF15151A), secondary = clayColors.accent,
-        surface = clayColors.surface, surfaceVariant = clayColors.surface, surfaceContainer = clayColors.surface,
+        surface = clayColors.surface, onSurface = if (clayColors.surface.luminance() > 0.48f) Color(0xFF202B3A) else Color(0xFFFFF8F5),
+        onSurfaceVariant = if (clayColors.surface.luminance() > 0.48f) Color(0xFF536174) else Color(0xFFD8C9D0),
+        surfaceVariant = clayColors.surface, surfaceContainer = clayColors.surface,
         surfaceContainerHigh = clayColors.surface, surfaceContainerHighest = clayColors.surface,
-        background = clayColors.surface, outline = clayColors.accent.copy(alpha = 0.45f)
+        background = clayColors.surface, onBackground = if (clayColors.surface.luminance() > 0.48f) Color(0xFF202B3A) else Color(0xFFFFF8F5),
+        outline = clayColors.accent.copy(alpha = 0.65f)
     ) else baseScheme
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
     CompositionLocalProvider(
@@ -2227,7 +2254,7 @@ private fun ServersScreen(
                     Spacer(Modifier.width(15.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(localizedTitle, color = clayAwareText(SoftWhite), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                        Text(card.subtitle, color = Color(0xFFB4C3E2), fontSize = 11.sp, maxLines = 1)
+                        Text(card.subtitle, color = clayAwareMuted(), fontSize = 11.sp, maxLines = 1)
                         if (card.key == "XRAY") {
                             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2249,7 +2276,7 @@ private fun ServersScreen(
                             }
                         }
                     }
-                    Text(if (selected) "⌄" else "›", color = Color.White, fontSize = 27.sp)
+                    Text(if (selected) "⌄" else "›", color = clayAwareText(Color.White), fontSize = 27.sp)
                 }
             }
         }
@@ -3470,8 +3497,14 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
         ClayNav(onServers = { onTab(Tab.SERVERS) }, onSettings = { onTab(Tab.SETTINGS) })
         return
     }
-    if (LocalClay.current && tab == Tab.SERVERS) {
-        ClayServersNavigation(connected, { onTab(Tab.HOME) }, { onTab(Tab.SETTINGS) }, onConnect)
+    if (LocalClay.current && (tab == Tab.SERVERS || tab == Tab.SETTINGS)) {
+        ClayServersNavigation(
+            connected = connected,
+            selectedTab = tab,
+            onHome = { onTab(Tab.HOME) },
+            onSettings = { onTab(Tab.SETTINGS) },
+            onConnect = onConnect
+        )
         return
     }
     val palette = LocalPalette.current
@@ -3507,12 +3540,13 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
 @Composable
 private fun ClayServersNavigation(
     connected: Boolean,
+    selectedTab: Tab,
     onHome: () -> Unit,
     onSettings: () -> Unit,
     onConnect: () -> Unit
 ) {
     val accent = LocalClayColors.current.accent
-    val raised = androidx.compose.ui.graphics.lerp(LocalClayColors.current.surface, Color.White, 0.075f)
+    val raised = clayRaisedColor()
     Row(
         Modifier.fillMaxWidth().height(78.dp)
             .claySurface(RoundedCornerShape(28.dp), raised, depth = 13.dp)
@@ -3526,8 +3560,8 @@ private fun ClayServersNavigation(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(Icons.Default.Home, contentDescription = "Home", tint = clayMuted(), modifier = Modifier.size(21.dp))
-            Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", color = clayMuted(), fontSize = 10.sp)
+            Icon(Icons.Default.Home, contentDescription = "Home", tint = if (selectedTab == Tab.HOME) accent else clayMuted(), modifier = Modifier.size(21.dp))
+            Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", color = if (selectedTab == Tab.HOME) accent else clayMuted(), fontSize = 10.sp)
         }
         Column(
             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
@@ -3548,12 +3582,13 @@ private fun ClayServersNavigation(
         }
         Column(
             Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp))
+                .then(if (selectedTab == Tab.SETTINGS) Modifier.background(accent.copy(alpha = 0.16f)) else Modifier)
                 .clickable(onClick = onSettings).padding(vertical = 5.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = clayMuted(), modifier = Modifier.size(21.dp))
-            Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", color = clayMuted(), fontSize = 10.sp)
+            Icon(Icons.Default.Settings, contentDescription = "Settings", tint = if (selectedTab == Tab.SETTINGS) accent else clayMuted(), modifier = Modifier.size(21.dp))
+            Text(if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", color = if (selectedTab == Tab.SETTINGS) accent else clayMuted(), fontSize = 10.sp)
         }
     }
 }
