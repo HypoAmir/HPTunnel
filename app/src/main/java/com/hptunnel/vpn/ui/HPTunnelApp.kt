@@ -1409,6 +1409,32 @@ fun HPTunnelApp() {
                                             importedConfig = ""
                                         }
                                     },
+                                    onUpdateWg = { profile, newName, newConfig ->
+                                        if (connected && selected?.id == profile.id) toggleConnection()
+                                        val protocol = when (AmneziaConfig.detect(newConfig).family) {
+                                            AmneziaConfig.Family.AMNEZIAWG -> TunnelProtocol.AMNEZIAWG
+                                            AmneziaConfig.Family.WIREGUARD -> TunnelProtocol.WIREGUARD
+                                        }
+                                        activity?.saveProfile(profile.id, newConfig, newName)
+                                        activity?.setProfileProtocol(profile.id, protocol)
+                                        profiles = activity?.loadProfiles().orEmpty()
+                                        if (selected?.id == profile.id) {
+                                            selected = profiles.firstOrNull { it.id == profile.id }?.let { ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config) }
+                                            importedConfig = newConfig
+                                            protocolChoice = protocol
+                                            settingsEngineKey = protocol.name
+                                            enginePrefs.edit().putString("settings_engine_key", protocol.name).apply()
+                                        }
+                                    },
+                                    onUpdateOpenVpn = { profile, newName, newConfig ->
+                                        if (connected && selectedOpenVpnId == profile.id) toggleConnection()
+                                        activity?.saveOpenVpnProfile(profile.id, newConfig, newName)
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        if (selectedOpenVpnId == profile.id) {
+                                            selected = ServerConfig(profile.id, newName, "🔐", "OpenVPN profile", newConfig)
+                                            importedConfig = newConfig
+                                        }
+                                    },
                                     onPing = {
                                         if (settingsEngineKey == "OPENVPN") activity?.pingAllOpenVpnProfiles(openVpnProfiles) { r -> r.onSuccess { openVpnPingResults = it } }
                                         else {
