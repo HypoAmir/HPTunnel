@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +88,16 @@ import kotlin.math.sin
 
 private val V2Text = Color(0xFFEAF4FF)
 private val V2Muted = Color(0xFF9FB3C8)
+
+@Composable
+private fun v2TextColor(): Color = if (LocalClay.current) {
+    if (LocalClayColors.current.surface.luminance() > 0.48f) Color(0xFF202B3A) else Color(0xFFFFF8F5)
+} else V2Text
+
+@Composable
+private fun v2MutedColor(): Color = if (LocalClay.current) {
+    if (LocalClayColors.current.surface.luminance() > 0.48f) Color(0xFF536174) else Color(0xFFD8C9D0)
+} else V2Muted
 
 @Composable
 fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}) {
@@ -275,7 +286,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text("V2Ray", color = V2Text, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+            Text("V2Ray", color = v2TextColor(), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Text("Xray Engine", color = LocalPalette.current.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
@@ -422,9 +433,9 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                             contentDescription = null, tint = LocalPalette.current.accentBright
                         )
                         Column(Modifier.weight(1f)) {
-                            Text(subscription.name, color = V2Text, fontSize = 13.sp, fontWeight = FontWeight.Bold, softWrap = true)
+                            Text(subscription.name, color = v2TextColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, softWrap = true)
                             Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"}  ",
-                                color = V2Muted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                color = v2MutedColor(), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         IconButton(onClick = { importSubscription(subscription.url) }, enabled = !busy, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Default.Refresh, contentDescription = if (isFa) "به‌روزرسانی" else "Refresh", tint = LocalPalette.current.accentBright, modifier = Modifier.size(17.dp))
@@ -484,7 +495,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         if (manualProfiles.isEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(LocalPalette.current.accent.copy(alpha = 0.13f)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Link, null, tint = LocalPalette.current.accentBright, modifier = Modifier.size(25.dp))
-                Text(if (isFa) "کانفیگ دستی‌ای اضافه نشده" else "No manual configs yet", color = V2Text, fontWeight = FontWeight.Bold)
+                Text(if (isFa) "کانفیگ دستی‌ای اضافه نشده" else "No manual configs yet", color = v2TextColor(), fontWeight = FontWeight.Bold)
             }
         } else {
             manualProfiles.forEach { profile ->
@@ -524,8 +535,8 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         AlertDialog(
             onDismissRequest = { deletingSubscription = null },
             containerColor = LocalPalette.current.accent.copy(alpha = 0.16f),
-            titleContentColor = V2Text,
-            textContentColor = V2Text,
+            titleContentColor = v2TextColor(),
+            textContentColor = v2TextColor(),
             title = { Text(if (isFa) "حذف کامل اشتراک؟" else "Delete subscription completely?") },
             text = { Text(if (isFa)
                 "اشتراک «${target.name}» و تمام ${profiles.count { it.sourceUrl == target.url }} کانفیگ وابسته به آن حذف می‌شوند. این کار قابل بازگشت نیست."
@@ -562,7 +573,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                     } else finishDeletion()
                 }) { Text(if (isFa) "حذف کامل" else "Delete", color = Color(0xFFFF8B8B)) }
             },
-            dismissButton = { TextButton(onClick = { deletingSubscription = null }) { Text(if (isFa) "انصراف" else "Cancel", color = V2Muted) } }
+            dismissButton = { TextButton(onClick = { deletingSubscription = null }) { Text(if (isFa) "انصراف" else "Cancel", color = v2MutedColor()) } }
         )
     }
 
@@ -570,14 +581,14 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         AlertDialog(
             onDismissRequest = { editingProfile = null },
             containerColor = LocalPalette.current.accent.copy(alpha = 0.13f),
-            titleContentColor = V2Text,
-            textContentColor = V2Text,
+            titleContentColor = v2TextColor(),
+            textContentColor = v2TextColor(),
             title = { Text(if (isFa) "ویرایش کانفیگ V2Ray" else "Edit V2Ray configuration") },
             text = {
                 OutlinedTextField(value = editText, onValueChange = { editText = it },
                     modifier = Modifier.fillMaxWidth().height(230.dp),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalPalette.current.accentBright,
-                        unfocusedBorderColor = V2Muted, focusedTextColor = V2Text, unfocusedTextColor = V2Text))
+                        unfocusedBorderColor = v2MutedColor(), focusedTextColor = v2TextColor(), unfocusedTextColor = v2TextColor()))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -591,7 +602,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                         }.onFailure { Toast.makeText(context, it.message ?: "Invalid config", Toast.LENGTH_LONG).show() }
                 }) { Text(if (isFa) "ذخیره" else "Save", color = LocalPalette.current.accentBright) }
             },
-            dismissButton = { TextButton(onClick = { editingProfile = null }) { Text(if (isFa) "لغو" else "Cancel", color = V2Muted) } }
+            dismissButton = { TextButton(onClick = { editingProfile = null }) { Text(if (isFa) "لغو" else "Cancel", color = v2MutedColor()) } }
         )
     }
 
@@ -600,20 +611,20 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         AlertDialog(
             onDismissRequest = { showTextDialog = false },
             containerColor = LocalPalette.current.accent.copy(alpha = 0.13f),
-            titleContentColor = V2Text,
-            textContentColor = V2Text,
+            titleContentColor = v2TextColor(),
+            textContentColor = v2TextColor(),
             title = { Text(if (isFa) "افزودن کانفیگ یا اشتراک" else "Import V2Ray config / subscription") },
             text = {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.fillMaxWidth().height(210.dp),
-                    placeholder = { Text("vless://…  /  vmess://…  /  https://subscription…", color = V2Muted) },
+                    placeholder = { Text("vless://…  /  vmess://…  /  https://subscription…", color = v2MutedColor()) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = LocalPalette.current.accent,
-                        unfocusedBorderColor = V2Muted,
-                        focusedTextColor = V2Text,
-                        unfocusedTextColor = V2Text,
+                        unfocusedBorderColor = v2MutedColor(),
+                        focusedTextColor = v2TextColor(),
+                        unfocusedTextColor = v2TextColor(),
                         cursorColor = LocalPalette.current.accent
                     )
                 )
@@ -627,7 +638,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 }) { Text(if (isFa) "وارد کردن" else "Import", color = LocalPalette.current.accentBright) }
             },
             dismissButton = {
-                TextButton(onClick = { showTextDialog = false }) { Text(if (isFa) "انصراف" else "Cancel", color = V2Muted) }
+                TextButton(onClick = { showTextDialog = false }) { Text(if (isFa) "انصراف" else "Cancel", color = v2MutedColor()) }
             }
         )
     }
@@ -650,7 +661,7 @@ private fun V2RayProfileRow(
     ) {
         Text(
             profile.name,
-            color = V2Text,
+            color = v2TextColor(),
             fontWeight = FontWeight.Bold,
             fontSize = 14.sp,
             maxLines = 2,
@@ -658,7 +669,7 @@ private fun V2RayProfileRow(
         )
         Text(
             "${profile.protocol.uppercase()}  •  ${profile.server}${profile.port?.let { ":$it" }.orEmpty()}",
-            color = V2Muted,
+            color = v2MutedColor(),
             fontSize = 11.sp,
             maxLines = 2,
             softWrap = true
