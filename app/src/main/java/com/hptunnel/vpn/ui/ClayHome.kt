@@ -92,7 +92,8 @@ internal fun ClayHome(
     selectedV2RayId: String?,
     onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit,
     onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
-    onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit
+    onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
+    managementContent: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val store = remember { V2RayProfileStore(context) }
@@ -100,6 +101,7 @@ internal fun ClayHome(
     val subscriptions = remember { store.loadSubscriptions() }
     val prefs = remember { context.getSharedPreferences("hptunnel_clay_home", android.content.Context.MODE_PRIVATE) }
     val engine = when (engineKey) { "V2RAY", "OPENVPN" -> engineKey; else -> "WG" }
+    val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
 
     fun pickWg(p: StoredProfile) { prefs.edit().putString("last_wg", p.id).apply(); onSelectWg(p) }
     fun pickV2(p: V2RayProfile) {
@@ -162,7 +164,7 @@ internal fun ClayHome(
             Row(Modifier.soft(RoundedCornerShape(50), pillColor(), 4.dp).clickable(onClick = onToggle).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Dot(if (connected) Color(0xFF8FE3B8) else Color.White.copy(alpha = 0.9f))
                 Spacer(Modifier.width(8.dp))
-                Text(if (connected) (if (isFa) "متصل" else "Connected") else (if (isFa) "قطع" else "Disconnected"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (connected) (if (isFa) "متصل" else "Connected") else (if (isFa) "قطع" else "Disconnected"), color = accentContent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             }
             Text(serverName ?: if (isFa) "انتخاب سرور" else "Select server", color = clayInk(), fontSize = 13.sp, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp).clickable(onClick = onManage).padding(horizontal = 14.dp))
@@ -179,9 +181,13 @@ internal fun ClayHome(
                 val active = engine == key
                 Box(Modifier.weight(1f).height(52.dp).soft(RoundedCornerShape(17.dp), if (active) pillColor() else clayRaised(), 6.dp, active)
                     .clickable { switchTo(key) }, contentAlignment = Alignment.Center) {
-                    Text(label, color = if (active) Color.White else clayInk(), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(label, color = if (active) accentContent else clayInk(), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
             }
+        }
+
+        if (engine == "V2RAY") {
+            managementContent()
         }
 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +202,7 @@ internal fun ClayHome(
             "WG" -> profiles.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId) { safely { pickWg(p) } } }
             else -> emptyList()
         }
-        if (engine == "V2RAY") {
+        if (engine != "V2RAY") {
             subscriptions.forEach { sub ->
                 val expire = sub.info.expireEpochSeconds
                 Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
@@ -296,8 +302,7 @@ internal fun ClayNav(
                 Text(label, color = if (active) accent else clayMuted(), fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
             }
         }
-        NavItem(Modifier.weight(1f), "home", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", Icons.Default.Home, onHome)
-        NavItem(Modifier.weight(1f), "servers", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورها" else "Servers", Icons.Default.Storage, onServers)
+        NavItem(Modifier.weight(1.5f), "home", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", Icons.Default.Home, onHome)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(58.dp).soft(CircleShape, if (connected) accent else raised, 9.dp)
@@ -307,6 +312,6 @@ internal fun ClayNav(
                 Text("ϟ", color = if (accent.luminance() > 0.48f) Color(0xFF253044) else Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
             }
         }
-        NavItem(Modifier.weight(1f), "settings", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", Icons.Default.Settings, onSettings)
+        NavItem(Modifier.weight(1.5f), "settings", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", Icons.Default.Settings, onSettings)
     }
 }
