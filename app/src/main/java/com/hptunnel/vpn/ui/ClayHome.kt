@@ -279,7 +279,6 @@ internal fun ClayNav(
     selected: String = "home",
     connected: Boolean = false,
     onHome: () -> Unit = {},
-    onServers: () -> Unit,
     onSettings: () -> Unit,
     onConnect: () -> Unit = {}
 ) {
