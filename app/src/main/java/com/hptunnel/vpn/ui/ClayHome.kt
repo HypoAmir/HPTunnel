@@ -152,7 +152,7 @@ internal fun ClayHome(
                 Text("HPTunnel", color = clayInk(), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("•  VPN  •", color = pillColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             }
-            RoundButton(Icons.Default.AddCircle, pillColor(), onManage)
+            RoundButton(if (engine == "V2RAY") Icons.Default.VerifiedUser else Icons.Default.AddCircle, pillColor(), onManage)
         }
 
         // Power button sitting in a sunken clay bowl
