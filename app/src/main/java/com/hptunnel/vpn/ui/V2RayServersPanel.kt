@@ -86,6 +86,32 @@ import java.nio.charset.CodingErrorAction
 import kotlin.math.PI
 import kotlin.math.sin
 
+@Composable
+private fun V2ImportAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    if (LocalClay.current) {
+        Column(
+            modifier.height(48.dp)
+                .claySurface(shape, color = LocalClayColors.current.surface, depth = 7.dp)
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 2.dp, vertical = 5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = label, tint = v2TextColor(), modifier = Modifier.size(16.dp))
+            Text(label, color = v2TextColor(), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    } else {
+        OutlinedButton(onClick = onClick, enabled = enabled, modifier = modifier.height(46.dp),
+            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 7.dp), shape = shape,
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(2.dp))
+            Text(label, fontSize = 9.sp, maxLines = 1)
+        }
+    }
+}
+
 private val V2Text = Color(0xFFEAF4FF)
 private val V2Muted = Color(0xFF9FB3C8)
 
@@ -289,58 +315,24 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             Text("V2Ray", color = v2TextColor(), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
             Text("Xray Engine", color = LocalPalette.current.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(
-                onClick = { filePicker.launch(arrayOf("*/*")) },
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
-            ) {
-                Icon(Icons.Default.FileOpen, null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(3.dp))
-                Text(if (isFa) "فایل" else "File", fontSize = 10.sp, maxLines = 1)
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
+            V2ImportAction(if (isFa) "فایل" else "File", Icons.Default.FileOpen, !busy, Modifier.weight(1f)) {
+                filePicker.launch(arrayOf("*/*"))
             }
-            OutlinedButton(
-                onClick = {
-                    val options = ScanOptions().apply {
-                        setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                        setPrompt(if (isFa) "کد QR کانفیگ V2Ray را مقابل دوربین بگیرید" else "Scan a V2Ray configuration QR code")
-                        setBeepEnabled(false)
-                        setOrientationLocked(false)
-                    }
-                    qrScanner.launch(options)
-                },
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
-            ) {
-                Text(if (isFa) "دوربین" else "Camera", fontSize = 10.sp, maxLines = 1)
+            V2ImportAction(if (isFa) "دوربین" else "Camera", Icons.Default.QrCodeScanner, !busy, Modifier.weight(1f)) {
+                val options = ScanOptions().apply {
+                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                    setPrompt(if (isFa) "کد QR کانفیگ V2Ray را مقابل دوربین بگیرید" else "Scan a V2Ray configuration QR code")
+                    setBeepEnabled(false)
+                    setOrientationLocked(false)
+                }
+                qrScanner.launch(options)
             }
-            OutlinedButton(
-                onClick = { qrImagePicker.launch("image/*") },
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
-            ) {
-                Text(if (isFa) "گالری" else "Gallery", fontSize = 10.sp, maxLines = 1)
+            V2ImportAction(if (isFa) "گالری" else "Gallery", Icons.Default.Image, !busy, Modifier.weight(1f)) {
+                qrImagePicker.launch("image/*")
             }
-            OutlinedButton(
-                onClick = { showTextDialog = true },
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 3.dp, vertical = 9.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
-            ) {
-                Icon(Icons.Default.Add, null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(3.dp))
-                Text(if (isFa) "متن/لینک" else "Text", fontSize = 10.sp, maxLines = 1)
+            V2ImportAction(if (isFa) "متن" else "Text", Icons.Default.TextFields, !busy, Modifier.weight(1f)) {
+                showTextDialog = true
             }
         }
 
