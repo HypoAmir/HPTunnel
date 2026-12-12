@@ -100,10 +100,13 @@ internal fun ClayHome(
     val v2Profiles = remember { store.loadProfiles() }
     val subscriptions = remember { store.loadSubscriptions() }
     val prefs = remember { context.getSharedPreferences("hptunnel_clay_home", android.content.Context.MODE_PRIVATE) }
-    val engine = when (engineKey) { "V2RAY", "OPENVPN" -> engineKey; else -> "WG" }
+    val engine = when (engineKey) { "V2RAY", "OPENVPN", "AMNEZIAWG" -> engineKey; else -> "WG" }
     val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
 
-    fun pickWg(p: StoredProfile) { prefs.edit().putString("last_wg", p.id).apply(); onSelectWg(p) }
+    fun pickWg(p: StoredProfile) {
+        prefs.edit().putString(if (p.protocolOverride == "AMNEZIAWG") "last_amnezia" else "last_wg", p.id).apply()
+        onSelectWg(p)
+    }
     fun pickV2(p: V2RayProfile) {
         context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
             .edit().putString("selected_profile_id", p.id).apply()
@@ -126,10 +129,17 @@ internal fun ClayHome(
                     onEngine("OPENVPN")
                     (openVpnProfiles.firstOrNull { it.id == selectedOpenVpnId } ?: openVpnProfiles.firstOrNull())?.let(onSelectOpenVpn)
                 }
+                "AMNEZIAWG" -> {
+                    onEngine("AMNEZIAWG")
+                    val saved = prefs.getString("last_amnezia", "")
+                    (profiles.firstOrNull { it.id == saved && it.protocolOverride == "AMNEZIAWG" }
+                        ?: profiles.firstOrNull { it.protocolOverride == "AMNEZIAWG" })?.let { pickWg(it) }
+                }
                 else -> {
                     onEngine("WIREGUARD")
                     val saved = prefs.getString("last_wg", "")
-                    (profiles.firstOrNull { it.id == saved } ?: profiles.firstOrNull())?.let { pickWg(it) }
+                    (profiles.firstOrNull { it.id == saved && it.protocolOverride != "AMNEZIAWG" }
+                        ?: profiles.firstOrNull { it.protocolOverride != "AMNEZIAWG" })?.let { pickWg(it) }
                 }
             }
         }
@@ -177,7 +187,9 @@ internal fun ClayHome(
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("V2RAY" to "V2Ray", "WG" to "WireGuard\n+ Amnezia", "OPENVPN" to "OpenVPN").forEach { (key, label) ->
+            val engineOptions = if (engine == "V2RAY") listOf("V2RAY" to "V2Ray", "WG" to "WireGuard\n+ Amnezia", "OPENVPN" to "OpenVPN")
+                else listOf("V2RAY" to "V2Ray", "WG" to "WireGuard", "AMNEZIAWG" to "AmneziaWG", "OPENVPN" to "OpenVPN")
+            engineOptions.forEach { (key, label) ->
                 val active = engine == key
                 Box(Modifier.weight(1f).height(52.dp).soft(RoundedCornerShape(17.dp), if (active) pillColor() else clayRaised(), 6.dp, active)
                     .clickable { switchTo(key) }, contentAlignment = Alignment.Center) {
@@ -201,7 +213,8 @@ internal fun ClayHome(
         fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId) { safely { pickV2(p) } }
         val rows = when (engine) {
             "OPENVPN" -> openVpnProfiles.map { p -> Row3(p.id, p.name, "OpenVPN", openVpnPings[p.id], p.id == selectedOpenVpnId) { safely { onSelectOpenVpn(p) } } }
-            "WG" -> profiles.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId) { safely { pickWg(p) } } }
+            "WG" -> profiles.filter { it.protocolOverride != "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId) { safely { pickWg(p) } } }
+            "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId) { safely { pickWg(p) } } }
             else -> emptyList()
         }
         if (engine != "V2RAY") {
