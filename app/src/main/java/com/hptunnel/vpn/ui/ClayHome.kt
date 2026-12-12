@@ -106,7 +106,8 @@ internal fun ClayHome(
     val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
     var showImportPanel by remember(engine) { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var editName by remember { mutableStateOf("") }\n    var editConfig by remember { mutableStateOf("") }
+    var editName by remember { mutableStateOf("") }
+    var editConfig by remember { mutableStateOf("") }
 
     fun pickWg(p: StoredProfile) {
         prefs.edit().putString(if (p.protocolOverride == "AMNEZIAWG") "last_amnezia" else "last_wg", p.id).apply()
@@ -250,12 +251,12 @@ internal fun ClayHome(
             )
         }
         if (engine != "V2RAY" && rows.isEmpty()) {
-            Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp), depth = 5.dp).clickable(onClick = onManage).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp), depth = 5.dp).clickable { showImportPanel = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Add, contentDescription = null, tint = pillColor())
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(if (isFa) "هنوز سروری اضافه نشده" else "No servers added yet", color = clayInk(), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(if (isFa) "برای افزودن سرور، مدیریت را باز کن." else "Open Manage to add your first server.", color = clayMuted(), fontSize = 11.sp)
+                    Text(if (isFa) "برای افزودن سرور، همین‌جا را لمس کن." else "Tap here to add your first server.", color = clayMuted(), fontSize = 11.sp)
                 }
                 Icon(Icons.Default.ChevronRight, contentDescription = null, tint = pillColor())
             }
