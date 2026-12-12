@@ -217,11 +217,11 @@ internal fun ClayHome(
             }
         }
 
-        fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId) { safely { pickV2(p) } }
+        fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId, { safely { pickV2(p) } }, {})
         val rows = when (engine) {
             "OPENVPN" -> openVpnProfiles.map { p -> Row3(p.id, p.name, "OpenVPN", openVpnPings[p.id], p.id == selectedOpenVpnId, { safely { onSelectOpenVpn(p) } }, { onDeleteOpenVpn(p) }) }
             "WG" -> profiles.filter { it.protocolOverride != "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { onDeleteWg(p) }) }
-            "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId) { safely { pickWg(p) } } }
+            "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { onDeleteWg(p) }) }
             else -> emptyList()
         }
         rows.forEach { ServerRow(it) }
