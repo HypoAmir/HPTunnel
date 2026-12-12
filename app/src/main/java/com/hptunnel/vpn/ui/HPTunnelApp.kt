@@ -1300,7 +1300,15 @@ fun HPTunnelApp() {
 
 
                     } else {
-                        if (!(LocalClay.current && tab == Tab.HOME)) MinimalHeader(
+                        if (LocalClay.current) ClayPageHeader(
+                            title = when (tab) {
+                                Tab.SERVERS -> if (language == "فارسی") "سرورها" else "Servers"
+                                Tab.SETTINGS -> s.settings
+                                else -> "HPTunnel"
+                            },
+                            connected = connected,
+                            connectedSeconds = connectedSeconds
+                        ) else MinimalHeader(
                             connected = connected,
                             connectedSeconds = connectedSeconds,
                         )
@@ -2647,14 +2655,13 @@ private fun SettingsScreen(
                 listOf("minimal" to (if (language == "فارسی") "Minimal" else "Minimal"), "dark_glass" to "Dark Glass", "clay" to "Clay UI").forEach { (id, label) ->
                     val active = visualTheme == id
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                        .background(if (active) LocalPalette.current.accent.copy(alpha = 0.16f) else Color(0x221A2636))
-                        .border(if (active) 1.5.dp else 1.dp, if (active) LocalPalette.current.accent else GlassBorder, RoundedCornerShape(16.dp))
+                        .then(if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(16.dp), color = if (active) androidx.compose.ui.graphics.lerp(clayRaisedColor(), LocalClayColors.current.accent, 0.16f) else clayRaisedColor(), depth = if (active) 7.dp else 4.dp) else Modifier.background(if (active) LocalPalette.current.accent.copy(alpha = 0.16f) else Color(0x221A2636)).border(if (active) 1.5.dp else 1.dp, if (active) LocalPalette.current.accent else GlassBorder, RoundedCornerShape(16.dp)))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onVisualTheme(id) }
                         .padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (id == "clay") Brush.linearGradient(listOf(LocalPalette.current.accent, LocalPalette.current.accentBright)) else if (id == "dark_glass") Brush.linearGradient(listOf(Color(0xFF07111F), Color(0xFF183451), Color(0xFF07111F))) else Brush.linearGradient(listOf(Color(0xFF171719), Color(0xFF242429)))))
                         Spacer(Modifier.height(8.dp))
-                        Text(label, color = if (active) LocalPalette.current.accentBright else SoftWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(label, color = if (active) LocalPalette.current.accent else clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(if (active) (if (language == "فارسی") "فعال" else "ACTIVE") else (if (language == "فارسی") "انتخاب" else "SELECT"), color = clayAwareMuted(), fontSize = 9.sp)
                     }
                 }
@@ -3128,13 +3135,13 @@ private fun MinimalEngineSettingsSection(
 @Composable
 private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("HPTunnel", color = Color(0xFFF4F4F8), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+        Text("HPTunnel", color = clayAwareText(Color(0xFFF4F4F8)), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         Spacer(Modifier.weight(1f))
         Surface(color = if (LocalClay.current) Color.Transparent else Color(0xFF1F2025), shape = RoundedCornerShape(50), border = if (LocalClay.current) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(18.dp), depth = 6.dp) else Modifier) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) themed(Color(0xFF22D3EE), LocalPalette.current.accent) else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0))))
                 Spacer(Modifier.width(7.dp))
-                Text(if (connected) formatDuration(connectedSeconds) else "Offline", color = Color(0xFFF4F4F8), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = if (connected) FontFamily.Monospace else FontFamily.Default)
+                Text(if (connected) formatDuration(connectedSeconds) else "Offline", color = clayAwareText(Color(0xFFF4F4F8)), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, fontFamily = if (connected) FontFamily.Monospace else FontFamily.Default)
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -3493,15 +3500,12 @@ private fun MinimalQuickTile(title: String, subtitle: String, icon: androidx.com
 
 @Composable
 private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (Tab) -> Unit, onConnect: () -> Unit) {
-    if (LocalClay.current && tab == Tab.HOME) {
-        ClayNav(onServers = { onTab(Tab.SERVERS) }, onSettings = { onTab(Tab.SETTINGS) })
-        return
-    }
-    if (LocalClay.current && (tab == Tab.SERVERS || tab == Tab.SETTINGS)) {
-        ClayServersNavigation(
+    if (LocalClay.current) {
+        ClayNav(
+            selected = when (tab) { Tab.HOME -> "home"; Tab.SERVERS -> "servers"; Tab.SETTINGS -> "settings"; else -> "home" },
             connected = connected,
-            selectedTab = tab,
             onHome = { onTab(Tab.HOME) },
+            onServers = { onTab(Tab.SERVERS) },
             onSettings = { onTab(Tab.SETTINGS) },
             onConnect = onConnect
         )
