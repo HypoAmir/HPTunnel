@@ -2995,7 +2995,8 @@ private fun MinimalHomeScreen(
             }
             BoltGlyph(fill = arrowFill, modifier = Modifier.size(if (darkGlass) 82.dp else 76.dp))
         }
-        Spacer(Modifier.height(14.dp))        Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(14.dp))
+        Text(if (connected) s.connected else s.connect, color = Color(0xFFF4F4F8), fontSize = 26.sp, fontWeight = FontWeight.Bold)
         Text(if (connected) s.tapToDisconnect else s.tapToConnect, color = Color(0xFF9AA0B4), fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
         InteractiveConnectButton(label = if (connected) s.connected else s.connect, connected = connected, accent = palette.accent, accentBright = palette.accentBright, accentDeep = palette.accentDeep, onClick = onToggle)
