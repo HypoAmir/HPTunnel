@@ -281,10 +281,10 @@ internal fun ClayNav(
         horizontalArrangement = Arrangement.SpaceEvenly
     ) {
         @Composable
-        fun NavItem(key: String, label: String, icon: ImageVector, action: () -> Unit) {
+        fun NavItem(itemModifier: Modifier, key: String, label: String, icon: ImageVector, action: () -> Unit) {
             val active = selected == key
             Column(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(17.dp))
+                itemModifier.fillMaxHeight().clip(RoundedCornerShape(17.dp))
                     .then(if (active) Modifier.background(accent.copy(alpha = 0.18f)) else Modifier)
                     .clickable(onClick = action).padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -294,17 +294,17 @@ internal fun ClayNav(
                 Text(label, color = if (active) accent else clayMuted(), fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
             }
         }
-        NavItem("home", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", Icons.Default.Home, onHome)
-        NavItem("servers", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورها" else "Servers", Icons.Default.Storage, onServers)
+        NavItem(Modifier.weight(1f), "home", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خانه" else "Home", Icons.Default.Home, onHome)
+        NavItem(Modifier.weight(1f), "servers", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "سرورها" else "Servers", Icons.Default.Storage, onServers)
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(58.dp).soft(CircleShape, if (connected) accent else raised, 9.dp)
                     .clickable(onClick = onConnect),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Bolt, contentDescription = if (connected) "Disconnect" else "Connect", tint = if (accent.luminance() > 0.48f) Color(0xFF253044) else Color.White, modifier = Modifier.size(29.dp))
+                Text("ϟ", color = if (accent.luminance() > 0.48f) Color(0xFF253044) else Color.White, fontSize = 34.sp, fontWeight = FontWeight.Black)
             }
         }
-        NavItem("settings", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", Icons.Default.Settings, onSettings)
+        NavItem(Modifier.weight(1f), "settings", if (LocalLayoutDirection.current == LayoutDirection.Rtl) "تنظیمات" else "Settings", Icons.Default.Settings, onSettings)
     }
 }
