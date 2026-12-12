@@ -1398,16 +1398,53 @@ fun HPTunnelApp() {
                                             activity?.pingAllProfiles(engineProfiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
                                         }
                                     },
-                                    onManage = { if (settingsEngineKey == "V2RAY") tab = Tab.HOME else tab = Tab.IMPORT },
+                                    onManage = { if (settingsEngineKey == "V2RAY") tab = Tab.HOME },
                                     onSettings = { tab = Tab.SETTINGS },
                                     managementContent = {
-                                        V2RayServersPanel(language, onProfileSelected = { profile ->
-                                            selectedV2RayProfile = profile
-                                            if (profile != null) {
-                                                settingsEngineKey = "V2RAY"
-                                                enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
-                                            }
-                                        })
+                                        if (settingsEngineKey == "V2RAY") {
+                                            V2RayServersPanel(language, onProfileSelected = { profile ->
+                                                selectedV2RayProfile = profile
+                                                if (profile != null) {
+                                                    settingsEngineKey = "V2RAY"
+                                                    enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
+                                                }
+                                            })
+                                        } else {
+                                            ImportScreen(
+                                                s = s,
+                                                engineKey = settingsEngineKey,
+                                                onOpenVpnConfig = { config, fileName ->
+                                                    val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+                                                    activity?.saveOpenVpnProfile(id, config, fileName)
+                                                    activity?.setActiveOpenVpnProfile(id)
+                                                    openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                                    selectedOpenVpnId = id
+                                                    selected = ServerConfig(id, fileName ?: "OpenVPN server", "🔐", "OpenVPN profile", config)
+                                                    importedConfig = config
+                                                    protocolChoice = TunnelProtocol.OPENVPN
+                                                    settingsEngineKey = "OPENVPN"
+                                                    serverCategory = "openvpn"
+                                                    enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
+                                                    connectionMessage = if (language == "فارسی") "پروفایل OpenVPN وارد شد." else "OpenVPN profile imported."
+                                                },
+                                                onConfig = { config, fileName ->
+                                                    val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+                                                    activity?.saveProfile(id, config, fileName)
+                                                    val targetProtocol = if (settingsEngineKey == "AMNEZIAWG") TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
+                                                    activity?.setProfileProtocol(id, targetProtocol)
+                                                    activity?.setActiveProfile(id)
+                                                    profiles = activity?.loadProfiles().orEmpty()
+                                                    val profile = profiles.firstOrNull { it.id == id }
+                                                    selected = profile?.let { ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config) }
+                                                    importedConfig = config
+                                                    protocolChoice = targetProtocol
+                                                    settingsEngineKey = targetProtocol.name
+                                                    serverCategory = "wireguard"
+                                                    enginePrefs.edit().putString("settings_engine_key", targetProtocol.name).apply()
+                                                    connectionMessage = s.importSuccess
+                                                }
+                                            )
+                                        }
                                     }
                                 ) else HomeScreen(
                                     s = s,
