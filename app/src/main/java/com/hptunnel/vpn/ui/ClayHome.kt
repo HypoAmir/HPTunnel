@@ -1,5 +1,8 @@
 package com.hptunnel.vpn.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
@@ -161,11 +164,16 @@ internal fun ClayHome(
             RoundButton(if (engine == "V2RAY") Icons.Default.VerifiedUser else Icons.Default.AddCircle, pillColor(), { if (engine == "V2RAY") onManage() else showImportPanel = !showImportPanel })
         }
 
-        // Power button sitting in a sunken clay bowl
+        // The power control slides from the left (off) to the right (on).
         val ring = ringColor()
+        val powerOffset by animateDpAsState(
+            targetValue = if (connected) 29.dp else (-29).dp,
+            animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+            label = "power_button_horizontal_position"
+        )
         Box(Modifier.size(260.dp, 182.dp).soft(RoundedCornerShape(86.dp), ring, 12.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(194.dp, 152.dp).soft(RoundedCornerShape(74.dp), ring, sunken = true), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(136.dp).soft(CircleShape, clayRaised(), 14.dp, sunken = false).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
+                Box(Modifier.offset(x = powerOffset).size(136.dp).soft(CircleShape, clayRaised(), 14.dp, sunken = false).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
                     val glyph = if (connected) Color(0xFF5FC99A) else clayMuted()
                     Canvas(Modifier.size(54.dp)) {
                         val w = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
