@@ -196,8 +196,8 @@ internal fun ClayHome(
         if (message.isNotBlank()) Text(message, color = clayMuted(), fontSize = 11.sp)
 
         Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(22.dp)).padding(16.dp)) {
-            Speed(Icons.Default.ArrowUpward, ringColor(), if (isFa) "دانلود" else "Download", download, Modifier.weight(1f))
-            Speed(Icons.Default.ArrowDownward, pillColor(), if (isFa) "آپلود" else "Upload", upload, Modifier.weight(1f))
+            Speed(Icons.Default.ArrowDownward, ringColor(), if (isFa) "دانلود" else "Download", download, Modifier.weight(1f))
+            Speed(Icons.Default.ArrowUpward, pillColor(), if (isFa) "آپلود" else "Upload", upload, Modifier.weight(1f))
         }
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
