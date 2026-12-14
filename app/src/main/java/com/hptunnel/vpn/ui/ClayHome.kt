@@ -85,7 +85,7 @@ private fun ringColor(): Color = lerp(LocalClayColors.current.surface, LocalClay
 private fun pillColor(): Color = LocalClayColors.current.accent
 
 @Composable
-private fun clayReadableHomeAccent(color: Color): Color = if (color.luminance() > 0.42f) Color(0xFF294B3B) else Color(0xFFFFFBF7)
+private fun clayReadableHomeAccent(color: Color): Color = if (LocalClayColors.current.surface.luminance() > 0.48f) Color(0xFF29354B) else Color(0xFFFFFBF7)
 
 private data class Row3(val id: String, val title: String, val sub: String, val ping: Long?, val selected: Boolean, val pick: () -> Unit, val edit: () -> Unit, val delete: () -> Unit)
 
@@ -119,7 +119,9 @@ internal fun ClayHome(
         while (uploadHistory.size > 28) uploadHistory.removeAt(0)
     }
     var showProfiles by remember { mutableStateOf(false) }
-    val v2rayProfiles = remember(context) { runCatching { V2RayProfileStore(context).loadProfiles() }.getOrDefault(emptyList()) }
+    val v2rayStore = remember(context) { V2RayProfileStore(context) }
+    val v2rayProfiles = remember(context) { runCatching { v2rayStore.loadProfiles() }.getOrDefault(emptyList()) }
+    val v2raySubscriptions = remember(context) { runCatching { v2rayStore.loadSubscriptions() }.getOrDefault(emptyList()) }
     val engineLabel = when (engineKey) {
         "V2RAY" -> "V2Ray"
         "OPENVPN" -> "OpenVPN"
@@ -287,6 +289,10 @@ internal fun ClayHome(
                     v2rayProfiles.forEach { profile ->
                         ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
                             { onSelectV2Ray(profile) }, {}, {}))
+                    }
+                    v2raySubscriptions.forEach { subscription ->
+                        ServerRow(Row3(subscription.id, subscription.name, if (isFa) "اشتراک V2Ray" else "V2Ray subscription", null, false,
+                            onManage, {}, {}))
                     }
                     Text(
                         if (isFa) "مدیریت اشتراک‌ها" else "Manage subscriptions",
