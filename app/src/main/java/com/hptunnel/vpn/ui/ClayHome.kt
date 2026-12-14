@@ -145,16 +145,19 @@ internal fun ClayHome(
             RoundButton(Icons.Default.Settings, ink, onSettings)
         }
 
-        Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(22.dp), clayRaised(), 7.dp).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             listOf("WIREGUARD" to "WireGuard", "AMNEZIAWG" to "Amnezia", "V2RAY" to "V2Ray", "OPENVPN" to "OpenVPN").forEach { (key, label) ->
-                val active = engineKey == key || (key == "WIREGUARD" && engineKey == "WIREGUARD")
+                val active = engineKey == key
                 Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
-                        .background(if (active) lerp(clayRaised(), accent, 0.30f) else Color.Transparent)
-                        .clickable { onEngine(key) }.padding(vertical = 11.dp),
+                    Modifier.weight(1f)
+                        .soft(RoundedCornerShape(17.dp), if (active) lerp(clayRaised(), accent, 0.13f) else clayRaised(),
+                            if (active) 2.dp else 6.dp, sunken = active)
+                        .clickable { onEngine(key) }
+                        .padding(vertical = 13.dp, horizontal = 2.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(label, color = if (active) clayInk() else muted, fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    Text(label, color = if (active) clayReadableHomeAccent(accent) else ink,
+                        fontSize = 10.sp, fontWeight = if (active) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1)
                 }
             }
         }
@@ -208,7 +211,7 @@ internal fun ClayHome(
 
         Row(
             Modifier.fillMaxWidth().soft(RoundedCornerShape(27.dp), clayRaised(), 9.dp)
-                .clickable(onClick = onManage).padding(horizontal = 15.dp, vertical = 13.dp),
+                .clickable { showProfiles = !showProfiles }.padding(horizontal = 15.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -260,46 +263,40 @@ internal fun ClayHome(
                 ClaySparkline(Color(0xFF6D9ACD), uploadHistory)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            Text(
-                if (isFa) "نمایش کانفیگ‌ها و اشتراک‌ها" else "Show configs & subscriptions",
-                color = clayReadableHomeAccent(accent), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clickable { showProfiles = !showProfiles }.padding(8.dp)
-            )
-        }
         if (showProfiles) {
-            when (engineKey) {
-                "WIREGUARD", "AMNEZIAWG" -> {
-                    val rows = profiles.filter { if (engineKey == "AMNEZIAWG") it.protocolOverride == "AMNEZIAWG" else it.protocolOverride != "AMNEZIAWG" }
-                    if (rows.isEmpty()) Text(if (isFa) "هنوز کانفیگی اضافه نشده" else "No configurations yet", color = muted, fontSize = 12.sp)
-                    rows.forEach { profile ->
-                        ServerRow(Row3(profile.id, profile.name, profile.endpoint, profile.latencyMs, selectedId == profile.id,
-                            { onSelectWg(profile) }, {}, { onDeleteWg(profile) }))
+            Column(
+                Modifier.fillMaxWidth().soft(RoundedCornerShape(24.dp), clayRaised(), 7.dp).padding(13.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when (engineKey) {
+                    "WIREGUARD", "AMNEZIAWG" -> {
+                        val rows = profiles.filter { if (engineKey == "AMNEZIAWG") it.protocolOverride == "AMNEZIAWG" else it.protocolOverride != "AMNEZIAWG" }
+                        if (rows.isEmpty()) Text(if (isFa) "هنوز کانفیگی اضافه نشده؛ از گزینه افزودن استفاده کن." else "No configurations yet. Use Add to import one.", color = muted, fontSize = 12.sp)
+                        rows.forEach { profile ->
+                            ServerRow(Row3(profile.id, profile.name, profile.endpoint, profile.latencyMs, selectedId == profile.id,
+                                { onSelectWg(profile) }, {}, { onDeleteWg(profile) }))
+                        }
+                    }
+                    "OPENVPN" -> {
+                        if (openVpnProfiles.isEmpty()) Text(if (isFa) "هنوز سروری اضافه نشده؛ یک فایل یا کانفیگ وارد کن." else "No servers yet. Import a file or config.", color = muted, fontSize = 12.sp)
+                        openVpnProfiles.forEach { profile ->
+                            ServerRow(Row3(profile.id, profile.name, "OpenVPN", openVpnPings[profile.id], selectedOpenVpnId == profile.id,
+                                { onSelectOpenVpn(profile) }, {}, { onDeleteOpenVpn(profile) }))
+                        }
+                    }
+                    else -> {
+                        if (v2rayProfiles.isEmpty() && v2raySubscriptions.isEmpty()) Text(if (isFa) "هنوز کانفیگ یا اشتراکی اضافه نشده." else "No configs or subscriptions yet.", color = muted, fontSize = 12.sp)
+                        v2rayProfiles.forEach { profile ->
+                            ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
+                                { onSelectV2Ray(profile) }, {}, {}))
+                        }
+                        v2raySubscriptions.forEach { subscription ->
+                            ServerRow(Row3(subscription.id, subscription.name, if (isFa) "اشتراک V2Ray" else "V2Ray subscription", null, false,
+                                onManage, {}, {}))
+                        }
                     }
                 }
-                "OPENVPN" -> {
-                    if (openVpnProfiles.isEmpty()) Text(if (isFa) "هنوز سروری اضافه نشده" else "No servers yet", color = muted, fontSize = 12.sp)
-                    openVpnProfiles.forEach { profile ->
-                        ServerRow(Row3(profile.id, profile.name, "OpenVPN", openVpnPings[profile.id], selectedOpenVpnId == profile.id,
-                            { onSelectOpenVpn(profile) }, {}, { onDeleteOpenVpn(profile) }))
-                    }
-                }
-                else -> {
-                    if (v2rayProfiles.isEmpty()) Text(if (isFa) "هنوز کانفیگ یا اشتراکی اضافه نشده" else "No configs or subscriptions yet", color = muted, fontSize = 12.sp)
-                    v2rayProfiles.forEach { profile ->
-                        ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
-                            { onSelectV2Ray(profile) }, {}, {}))
-                    }
-                    v2raySubscriptions.forEach { subscription ->
-                        ServerRow(Row3(subscription.id, subscription.name, if (isFa) "اشتراک V2Ray" else "V2Ray subscription", null, false,
-                            onManage, {}, {}))
-                    }
-                    Text(
-                        if (isFa) "مدیریت اشتراک‌ها" else "Manage subscriptions",
-                        color = clayReadableHomeAccent(accent), fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onManage).padding(8.dp)
-                    )
-                }
+                managementContent()
             }
         }
     }
