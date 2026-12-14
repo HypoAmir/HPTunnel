@@ -45,6 +45,7 @@ import com.hptunnel.vpn.OpenVpnProfile
 import com.hptunnel.vpn.StoredProfile
 import com.hptunnel.vpn.v2ray.V2RayProfile
 import com.hptunnel.vpn.v2ray.V2RayProfileStore
+import com.hptunnel.vpn.v2ray.V2RaySubscription
 
 @Composable
 private fun clayInk(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFFFFBF7) else Color(0xFF29354B)
@@ -132,8 +133,20 @@ internal fun ClayHome(
         if (serverPickerRequest > 0) showProfiles = true
     }
     val v2rayStore = remember(context) { V2RayProfileStore(context) }
-    val v2rayProfiles = remember(context) { runCatching { v2rayStore.loadProfiles() }.getOrDefault(emptyList()) }
-    val v2raySubscriptions = remember(context) { runCatching { v2rayStore.loadSubscriptions() }.getOrDefault(emptyList()) }
+    var v2rayProfiles by remember(context) { mutableStateOf(runCatching { v2rayStore.loadProfiles() }.getOrDefault(emptyList())) }
+    var v2raySubscriptions by remember(context) { mutableStateOf(runCatching { v2rayStore.loadSubscriptions() }.getOrDefault(emptyList())) }
+    var expandedV2RaySubscriptions by remember(context) { mutableStateOf(
+        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+            .getStringSet("expanded_subscription_ids", emptySet()).orEmpty().toSet()
+    ) }
+    LaunchedEffect(serverPickerRequest, showProfiles, engineKey) {
+        if (engineKey == "V2RAY") {
+            v2rayProfiles = runCatching { v2rayStore.loadProfiles() }.getOrDefault(emptyList())
+            v2raySubscriptions = runCatching { v2rayStore.loadSubscriptions() }.getOrDefault(emptyList())
+            expandedV2RaySubscriptions = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                .getStringSet("expanded_subscription_ids", emptySet()).orEmpty().toSet()
+        }
+    }
     val engineLabel = when (engineKey) {
         "V2RAY" -> "V2Ray"
         "OPENVPN" -> "OpenVPN"
@@ -289,14 +302,64 @@ internal fun ClayHome(
                         }
                     }
                     else -> {
-                        if (v2rayProfiles.isEmpty() && v2raySubscriptions.isEmpty()) Text(if (isFa) "هنوز کانفیگ یا اشتراکی اضافه نشده." else "No configs or subscriptions yet.", color = muted, fontSize = 12.sp)
-                        v2rayProfiles.forEach { profile ->
-                            ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
-                                { onSelectV2Ray(profile) }, {}, {}))
+                        if (v2rayProfiles.isEmpty() && v2raySubscriptions.isEmpty()) {
+                            Text(if (isFa) "هنوز کانفیگ یا اشتراکی اضافه نشده." else "No configs or subscriptions yet.", color = muted, fontSize = 12.sp)
                         }
+                        // Subscription cards always lead the V2Ray list; each expands only its own servers.
                         v2raySubscriptions.forEach { subscription ->
-                            ServerRow(Row3(subscription.id, subscription.name, if (isFa) "اشتراک V2Ray" else "V2Ray subscription", null, false,
-                                onManage, {}, {}))
+                            val subscriptionProfiles = v2rayProfiles.filter { it.sourceUrl == subscription.url }
+                            val expanded = subscription.id in expandedV2RaySubscriptions
+                            Column(
+                                Modifier.fillMaxWidth().soft(RoundedCornerShape(19.dp), clayRaised(), 5.dp).padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        expandedV2RaySubscriptions = if (expanded) expandedV2RaySubscriptions - subscription.id
+                                            else expandedV2RaySubscriptions + subscription.id
+                                        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                            .edit().putStringSet("expanded_subscription_ids", expandedV2RaySubscriptions).apply()
+                                    }.padding(vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                ) {
+                                    Box(Modifier.size(39.dp).soft(CircleShape, Color(0xFFE7E0F0), 3.dp), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.CloudDownload, contentDescription = null, tint = Color(0xFF8F80AD))
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(subscription.name, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"} · ${if (isFa) "اشتراک" else "Subscription"}",
+                                            color = muted, fontSize = 11.sp)
+                                    }
+                                    Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = null, tint = muted)
+                                }
+                                AnimatedVisibility(
+                                    visible = expanded,
+                                    enter = fadeIn(tween(180)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
+                                    exit = fadeOut(tween(120)) + shrinkVertically(tween(180))
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        if (subscriptionProfiles.isEmpty()) {
+                                            Text(if (isFa) "این اشتراک هنوز سروری ندارد." else "This subscription has no servers yet.",
+                                                color = muted, fontSize = 11.sp)
+                                        } else subscriptionProfiles.forEach { profile ->
+                                            ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
+                                                { onSelectV2Ray(profile) }, {}, {}))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val manualV2RayProfiles = v2rayProfiles.filter { it.sourceUrl.isNullOrBlank() }
+                        if (manualV2RayProfiles.isNotEmpty()) {
+                            Text(if (isFa) "کانفیگ‌های عادی" else "MANUAL CONFIGS",
+                                color = accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                            manualV2RayProfiles.forEach { profile ->
+                                ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
+                                    { onSelectV2Ray(profile) }, {}, {}))
+                            }
                         }
                     }
                 }
