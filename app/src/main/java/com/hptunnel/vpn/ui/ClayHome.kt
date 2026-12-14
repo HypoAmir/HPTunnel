@@ -103,6 +103,7 @@ internal fun ClayHome(
     onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
     managementContent: @Composable () -> Unit
 ) {
+    val context = LocalContext.current
     val ink = clayInk()
     val muted = clayMuted()
     val accent = pillColor()
@@ -118,7 +119,7 @@ internal fun ClayHome(
         while (uploadHistory.size > 28) uploadHistory.removeAt(0)
     }
     var showProfiles by remember { mutableStateOf(false) }
-    val v2rayProfiles = remember { runCatching { V2RayProfileStore(LocalContext.current).loadProfiles() }.getOrDefault(emptyList()) }
+    val v2rayProfiles = remember(context) { runCatching { V2RayProfileStore(context).loadProfiles() }.getOrDefault(emptyList()) }
     val engineLabel = when (engineKey) {
         "V2RAY" -> "V2Ray"
         "OPENVPN" -> "OpenVPN"
