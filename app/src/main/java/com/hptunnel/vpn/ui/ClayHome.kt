@@ -1,10 +1,10 @@
 package com.hptunnel.vpn.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -278,8 +279,9 @@ internal fun ClayHome(
 
         AnimatedVisibility(
             visible = showProfiles,
-            enter = fadeIn(tween(220)) + expandVertically(tween(320, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(150)) + shrinkVertically(tween(240, easing = FastOutSlowInEasing))
+            // Fade/scale uses a render-layer transform instead of remeasuring the full server list every frame.
+            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.985f, animationSpec = tween(170, easing = FastOutSlowInEasing), transformOrigin = TransformOrigin(0.5f, 0f)),
+            exit = fadeOut(tween(100)) + scaleOut(targetScale = 0.99f, animationSpec = tween(120, easing = FastOutSlowInEasing), transformOrigin = TransformOrigin(0.5f, 0f))
         ) {
             Column(
                 Modifier.fillMaxWidth().soft(RoundedCornerShape(24.dp), clayRaised(), 7.dp).padding(13.dp),
@@ -337,8 +339,9 @@ internal fun ClayHome(
                                 }
                                 AnimatedVisibility(
                                     visible = expanded,
-                                    enter = fadeIn(tween(180)) + expandVertically(tween(260, easing = FastOutSlowInEasing)),
-                                    exit = fadeOut(tween(120)) + shrinkVertically(tween(180))
+                                    // Avoid per-frame height measurement for potentially long subscription lists.
+                                    enter = fadeIn(tween(130)) + scaleIn(initialScale = 0.985f, animationSpec = tween(150, easing = FastOutSlowInEasing), transformOrigin = TransformOrigin(0.5f, 0f)),
+                                    exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.99f, animationSpec = tween(110, easing = FastOutSlowInEasing), transformOrigin = TransformOrigin(0.5f, 0f))
                                 ) {
                                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                         if (subscriptionProfiles.isEmpty()) {
