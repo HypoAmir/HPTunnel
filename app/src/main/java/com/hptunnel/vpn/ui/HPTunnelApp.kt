@@ -1461,7 +1461,7 @@ fun HPTunnelApp() {
                                             activity?.pingAllProfiles(engineProfiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
                                         }
                                     },
-                                    onManage = { if (settingsEngineKey == "V2RAY") tab = Tab.HOME },
+                                    onManage = { serverCategory = when (settingsEngineKey) { "V2RAY" -> "xray"; "OPENVPN" -> "openvpn"; else -> "wireguard" }; openServersOnEngine = true; tab = Tab.SERVERS },
                                     onSettings = { tab = Tab.SETTINGS },
                                     managementContent = {
                                         if (settingsEngineKey == "V2RAY") {
