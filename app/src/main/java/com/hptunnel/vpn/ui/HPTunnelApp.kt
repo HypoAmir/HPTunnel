@@ -1313,7 +1313,9 @@ fun HPTunnelApp() {
 
 
                     } else {
-                        if (LocalClay.current) ClayPageHeader(
+                        if (LocalClay.current) {
+                        // ClayHome owns the reference-style top bar; avoid rendering a duplicate header above it.
+                        if (tab != Tab.HOME) ClayPageHeader(
                             title = when (tab) {
                                 Tab.SERVERS -> if (language == "فارسی") "سرورها" else "Servers"
                                 Tab.SETTINGS -> s.settings
@@ -1321,10 +1323,11 @@ fun HPTunnelApp() {
                             },
                             connected = connected,
                             connectedSeconds = connectedSeconds
-                        ) else MinimalHeader(
-                            connected = connected,
-                            connectedSeconds = connectedSeconds,
                         )
+                    } else MinimalHeader(
+                        connected = connected,
+                        connectedSeconds = connectedSeconds,
+                    )
                     }
 
                     Spacer(Modifier.height(6.dp))
