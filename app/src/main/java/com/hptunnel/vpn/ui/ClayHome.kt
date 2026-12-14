@@ -1,7 +1,15 @@
 package com.hptunnel.vpn.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.Canvas
@@ -16,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -148,10 +157,17 @@ internal fun ClayHome(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             listOf("WIREGUARD" to "WireGuard", "AMNEZIAWG" to "Amnezia", "V2RAY" to "V2Ray", "OPENVPN" to "OpenVPN").forEach { (key, label) ->
                 val active = engineKey == key
+                val tileColor by animateColorAsState(
+                    targetValue = if (active) lerp(clayRaised(), accent, 0.13f) else clayRaised(),
+                    animationSpec = tween(260, easing = FastOutSlowInEasing), label = "engineTileColor"
+                )
+                val tileDepth by animateDpAsState(
+                    targetValue = if (active) 1.dp else 6.dp,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f), label = "engineTileDepth"
+                )
                 Box(
                     Modifier.weight(1f)
-                        .soft(RoundedCornerShape(17.dp), if (active) lerp(clayRaised(), accent, 0.13f) else clayRaised(),
-                            if (active) 2.dp else 6.dp, sunken = active)
+                        .soft(RoundedCornerShape(17.dp), tileColor, tileDepth, sunken = active)
                         .clickable { onEngine(key) }
                         .padding(vertical = 13.dp, horizontal = 2.dp),
                     contentAlignment = Alignment.Center
@@ -228,42 +244,17 @@ internal fun ClayHome(
                 Dot(Color(0xFF63B98F))
                 Text(if (isFa) "بهترین موقعیت" else "Best Location", color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
-            Icon(Icons.Default.ExpandMore, contentDescription = if (isFa) "انتخاب سرور" else "Choose server", tint = muted)
+            val arrowRotation by animateFloatAsState(if (showProfiles) 180f else 0f, tween(280, easing = FastOutSlowInEasing), label = "serverChevron")
+            Icon(Icons.Default.ExpandMore, contentDescription = if (isFa) "انتخاب سرور" else "Choose server",
+                tint = muted, modifier = Modifier.graphicsLayer { rotationZ = arrowRotation })
         }
 
-        Row(
-            Modifier.fillMaxWidth().soft(RoundedCornerShape(25.dp), clayRaised(), 9.dp).padding(horizontal = 14.dp, vertical = 17.dp),
-            verticalAlignment = Alignment.CenterVertically
+        AnimatedVisibility(
+            visible = showProfiles,
+            enter = fadeIn(tween(220)) + expandVertically(tween(320, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(150)) + shrinkVertically(tween(240, easing = FastOutSlowInEasing))
         ) {
-            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(36.dp).soft(CircleShape, Color(0xFF62B58D), 4.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
-                    }
-                    Text(if (isFa) "دانلود" else "Download", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(String.format(java.util.Locale.US, "%.1f", download), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
-                }
-                ClaySparkline(Color(0xFF5AA687), downloadHistory)
-            }
-            Box(Modifier.width(1.dp).height(112.dp).background(muted.copy(alpha = 0.18f)))
-            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.size(36.dp).soft(CircleShape, Color(0xFF79A9D9), 4.dp), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
-                    }
-                    Text(if (isFa) "آپلود" else "Upload", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                }
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(String.format(java.util.Locale.US, "%.1f", upload), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
-                }
-                ClaySparkline(Color(0xFF6D9ACD), uploadHistory)
-            }
-        }
-        if (showProfiles) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(
                 Modifier.fillMaxWidth().soft(RoundedCornerShape(24.dp), clayRaised(), 7.dp).padding(13.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -298,7 +289,42 @@ internal fun ClayHome(
                 }
                 managementContent()
             }
+            }
         }
+
+        Row(
+            Modifier.fillMaxWidth().soft(RoundedCornerShape(25.dp), clayRaised(), 9.dp).padding(horizontal = 14.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(36.dp).soft(CircleShape, Color(0xFF62B58D), 4.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                    }
+                    Text(if (isFa) "دانلود" else "Download", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(String.format(java.util.Locale.US, "%.1f", download), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
+                }
+                ClaySparkline(Color(0xFF5AA687), downloadHistory)
+            }
+            Box(Modifier.width(1.dp).height(112.dp).background(muted.copy(alpha = 0.18f)))
+            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(36.dp).soft(CircleShape, Color(0xFF79A9D9), 4.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                    }
+                    Text(if (isFa) "آپلود" else "Upload", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(String.format(java.util.Locale.US, "%.1f", upload), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
+                }
+                ClaySparkline(Color(0xFF6D9ACD), uploadHistory)
+            }
+        }
+
     }
 }
 
