@@ -256,13 +256,13 @@ private val LocalMinimalDesign = staticCompositionLocalOf { false }
 private val LocalDarkGlass = staticCompositionLocalOf { false }
 internal val LocalClay = staticCompositionLocalOf { false }
 
-internal const val CLAY_DEFAULT_SURFACE = "#5C1A2E"
-internal const val CLAY_DEFAULT_ACCENT = "#E3B85F"
+internal const val CLAY_DEFAULT_SURFACE = "#F5F1EB"
+internal const val CLAY_DEFAULT_ACCENT = "#B9A6D2"
 
 /** The two user colours of the Clay theme, already adjusted so the UI stays dark and readable. */
 internal data class ClayColors(
-    val surface: Color = Color(0xFF4A1525),
-    val accent: Color = Color(0xFFE3B85F),
+    val surface: Color = Color(0xFFF5F1EB),
+    val accent: Color = Color(0xFFB9A6D2),
     val surfaceHex: String = CLAY_DEFAULT_SURFACE,
     val accentHex: String = CLAY_DEFAULT_ACCENT,
     val onChange: (String, String) -> Unit = { _, _ -> }
