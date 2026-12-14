@@ -105,7 +105,7 @@ internal fun ClayHome(
     profiles: List<StoredProfile>, selectedId: String?,
     openVpnProfiles: List<OpenVpnProfile>, selectedOpenVpnId: String?, openVpnPings: Map<String, Long?>,
     selectedV2RayId: String?,
-    onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit,
+    onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit, serverPickerRequest: Int = 0,
     onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
     onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
     onUpdateWg: (StoredProfile, String, String) -> Unit, onUpdateOpenVpn: (OpenVpnProfile, String, String) -> Unit,
@@ -128,6 +128,9 @@ internal fun ClayHome(
         while (uploadHistory.size > 28) uploadHistory.removeAt(0)
     }
     var showProfiles by remember { mutableStateOf(false) }
+    LaunchedEffect(serverPickerRequest) {
+        if (serverPickerRequest > 0) showProfiles = true
+    }
     val v2rayStore = remember(context) { V2RayProfileStore(context) }
     val v2rayProfiles = remember(context) { runCatching { v2rayStore.loadProfiles() }.getOrDefault(emptyList()) }
     val v2raySubscriptions = remember(context) { runCatching { v2rayStore.loadSubscriptions() }.getOrDefault(emptyList()) }
