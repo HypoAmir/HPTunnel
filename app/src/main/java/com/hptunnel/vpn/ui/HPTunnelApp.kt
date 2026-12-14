@@ -1479,13 +1479,18 @@ fun HPTunnelApp() {
                                     onSettings = { tab = Tab.SETTINGS },
                                     managementContent = {
                                         if (settingsEngineKey == "V2RAY") {
-                                            V2RayServersPanel(language, onProfileSelected = { profile ->
-                                                selectedV2RayProfile = profile
-                                                if (profile != null) {
-                                                    settingsEngineKey = "V2RAY"
-                                                    enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
+                                            V2RayServersPanel(
+                                                language,
+                                                clayHomeMode = true,
+                                                onDataChanged = { clayServerPickerRequest++ },
+                                                onProfileSelected = { profile ->
+                                                    selectedV2RayProfile = profile
+                                                    if (profile != null) {
+                                                        settingsEngineKey = "V2RAY"
+                                                        enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
+                                                    }
                                                 }
-                                            })
+                                            )
                                         } else {
                                             ImportScreen(
                                                 s = s,
