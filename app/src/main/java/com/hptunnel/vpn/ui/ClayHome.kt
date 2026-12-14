@@ -186,13 +186,24 @@ internal fun ClayHome(
                 Modifier.size(202.dp).soft(CircleShape, lavender, 0.dp, sunken = true),
                 contentAlignment = Alignment.Center
             ) {
+                val powerScale by animateFloatAsState(
+                    if (connected) 1.035f else 1f,
+                    animationSpec = spring(dampingRatio = 0.58f, stiffness = 260f),
+                    label = "powerButtonScale"
+                )
                 Box(
-                    Modifier.size(142.dp).soft(CircleShape, clayRaised(), 16.dp)
+                    Modifier.size(142.dp).graphicsLayer { scaleX = powerScale; scaleY = powerScale }
+                        .soft(CircleShape, clayRaised(), 16.dp)
                         .clickable(onClick = onToggle),
                     contentAlignment = Alignment.Center
                 ) {
+                    val powerTint by animateColorAsState(
+                        if (connected) Color(0xFF55A987) else Color(0xFFAA9CC4),
+                        animationSpec = tween(420, easing = FastOutSlowInEasing),
+                        label = "powerGlyphTint"
+                    )
                     Canvas(Modifier.size(58.dp)) {
-                        val glyph = if (connected) Color(0xFF55A987) else Color(0xFFAA9CC4)
+                        val glyph = powerTint
                         val stroke = Stroke(8.dp.toPx(), cap = StrokeCap.Round)
                         drawArc(glyph, -55f, 290f, false,
                             Offset(6.dp.toPx(), 7.dp.toPx()),
@@ -254,7 +265,6 @@ internal fun ClayHome(
             enter = fadeIn(tween(220)) + expandVertically(tween(320, easing = FastOutSlowInEasing)),
             exit = fadeOut(tween(150)) + shrinkVertically(tween(240, easing = FastOutSlowInEasing))
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(
                 Modifier.fillMaxWidth().soft(RoundedCornerShape(24.dp), clayRaised(), 7.dp).padding(13.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -288,7 +298,6 @@ internal fun ClayHome(
                     }
                 }
                 managementContent()
-            }
             }
         }
 
