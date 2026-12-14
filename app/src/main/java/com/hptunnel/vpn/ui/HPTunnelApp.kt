@@ -832,6 +832,7 @@ fun HPTunnelApp() {
     val activity = context as? MainActivity
     var tab by remember { mutableStateOf(Tab.HOME) }
     var openServersOnEngine by remember { mutableStateOf(false) }
+    var clayServerPickerRequest by remember { mutableIntStateOf(0) }
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME; openServersOnEngine = false }
     var connected by remember { mutableStateOf(false) }
     // Decrypting saved profiles touches Android Keystore and must never block the UI thread.
@@ -997,8 +998,12 @@ fun HPTunnelApp() {
             if (profile == null || importedConfig.isBlank()) {
                 connectionMessage = if (language == "فارسی") "ابتدا یک پروفایل OpenVPN انتخاب کن." else "Select an OpenVPN profile first."
                 serverCategory = "openvpn"
-                openServersOnEngine = true
-                tab = Tab.SERVERS
+                if (clayMode) {
+                    clayServerPickerRequest++
+                } else {
+                    openServersOnEngine = true
+                    tab = Tab.SERVERS
+                }
             } else if (Regex("(?im)^\\s*auth-user-pass\\s*$").containsMatchIn(importedConfig)) {
                 showOpenVpnCredentials = true
             } else connectOpenVpnNow("", "")
@@ -1007,8 +1012,12 @@ fun HPTunnelApp() {
             if (profile == null) {
                 connectionMessage = if (language == "فارسی") "ابتدا یک سرور V2Ray انتخاب کن." else "Select a V2Ray server first."
                 serverCategory = "v2ray"
-                openServersOnEngine = true
-                tab = Tab.SERVERS
+                if (clayMode) {
+                    clayServerPickerRequest++
+                } else {
+                    openServersOnEngine = true
+                    tab = Tab.SERVERS
+                }
             } else {
                 val key = "V2RAY"
                 val mtu = enginePrefs.getString("mtu_$key", "")?.toIntOrNull() ?: 1400
@@ -1027,8 +1036,12 @@ fun HPTunnelApp() {
         } else if (importedConfig.isBlank()) {
             connectionMessage = s.needConfig
             serverCategory = "wireguard"
-            openServersOnEngine = true
-            tab = Tab.SERVERS
+            if (clayMode) {
+                clayServerPickerRequest++
+            } else {
+                openServersOnEngine = true
+                tab = Tab.SERVERS
+            }
         } else {
             val engineKey = protocolChoice.name
             val mtuText = enginePrefs.getString("mtu_$engineKey", "").orEmpty()
@@ -1375,6 +1388,7 @@ fun HPTunnelApp() {
                                     openVpnProfiles = openVpnProfiles, selectedOpenVpnId = selectedOpenVpnId, openVpnPings = openVpnPingResults,
                                     selectedV2RayId = selectedV2RayProfile?.id,
                                     onToggle = toggleConnection,
+                                    serverPickerRequest = clayServerPickerRequest,
                                     onClear = { selected = null; importedConfig = ""; connectionMessage = "" },
                                     onEngine = { key ->
                                         settingsEngineKey = key
