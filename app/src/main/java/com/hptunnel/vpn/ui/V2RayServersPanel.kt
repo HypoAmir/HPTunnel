@@ -128,7 +128,7 @@ private fun v2MutedColor(): Color = if (LocalClay.current) {
 } else V2Muted
 
 @Composable
-fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}) {
+fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}, clayHomeMode: Boolean = false, onDataChanged: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? MainActivity
     val store = remember(context) { V2RayProfileStore(context) }
@@ -181,6 +181,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 }
                 if (url.isNotBlank()) subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
                 profiles = merged
+                onDataChanged()
                 if (selectedId.isBlank()) {
                     selectedId = imported.firstOrNull()?.id.orEmpty()
                     context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
@@ -313,9 +314,11 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text("V2Ray", color = v2TextColor(), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-            Text("Xray Engine", color = LocalPalette.current.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        if (!clayHomeMode) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("V2Ray", color = v2TextColor(), fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text("V2Ray Engine", color = LocalPalette.current.accentBright, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
             V2ImportAction(if (isFa) "فایل" else "File", Icons.Default.FileOpen, !busy, Modifier.weight(1f)) {
@@ -338,6 +341,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             }
         }
 
+        if (!clayHomeMode) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "${if (isFa) "سرورهای V2Ray" else "V2Ray SERVERS"}  •  ${profiles.size}",
@@ -537,6 +541,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                         }
                     })
             }
+        }
         }
     }
 
