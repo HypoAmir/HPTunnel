@@ -284,7 +284,7 @@ private fun clayAwareMuted(): Color =
 @Composable
 private fun clayReadableAccent(color: Color): Color =
     if (!LocalClay.current) color
-    else if (color.luminance() > 0.42f) Color(0xFF24583D) else Color(0xFFFFF8F5)
+    else if (LocalClayColors.current.surface.luminance() > 0.48f) Color(0xFF29354B) else Color(0xFFFFFBF7)
 
 @Composable
 private fun clayRaisedColor(): Color {
