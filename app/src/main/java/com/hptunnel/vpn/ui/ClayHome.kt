@@ -38,10 +38,10 @@ import com.hptunnel.vpn.v2ray.V2RayProfile
 import com.hptunnel.vpn.v2ray.V2RayProfileStore
 
 @Composable
-private fun clayInk(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFF5E9E8) else Color(0xFF29354B)
+private fun clayInk(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFFFFBF7) else Color(0xFF29354B)
 
 @Composable
-internal fun clayMuted(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFD8C9CC) else Color(0xFF68758D)
+internal fun clayMuted(): Color = if (LocalClayColors.current.surface.luminance() < 0.38f) Color(0xFFE4DAD8) else Color(0xFF586477)
 
 @Composable
 private fun clayRaised(): Color = lerp(LocalClayColors.current.surface, Color.White, 0.075f)
@@ -84,6 +84,9 @@ private fun ringColor(): Color = lerp(LocalClayColors.current.surface, LocalClay
 @Composable
 private fun pillColor(): Color = LocalClayColors.current.accent
 
+@Composable
+private fun clayReadableHomeAccent(color: Color): Color = if (color.luminance() > 0.42f) Color(0xFF294B3B) else Color(0xFFFFFBF7)
+
 private data class Row3(val id: String, val title: String, val sub: String, val ping: Long?, val selected: Boolean, val pick: () -> Unit, val edit: () -> Unit, val delete: () -> Unit)
 
 @Composable
@@ -104,6 +107,18 @@ internal fun ClayHome(
     val muted = clayMuted()
     val accent = pillColor()
     val lavender = ringColor()
+    val downloadHistory = remember { mutableStateListOf<Double>() }
+    val uploadHistory = remember { mutableStateListOf<Double>() }
+    LaunchedEffect(download) {
+        downloadHistory.add(download.coerceAtLeast(0.0))
+        while (downloadHistory.size > 28) downloadHistory.removeAt(0)
+    }
+    LaunchedEffect(upload) {
+        uploadHistory.add(upload.coerceAtLeast(0.0))
+        while (uploadHistory.size > 28) uploadHistory.removeAt(0)
+    }
+    var showProfiles by remember { mutableStateOf(false) }
+    val v2rayProfiles = remember { runCatching { V2RayProfileStore(LocalContext.current).loadProfiles() }.getOrDefault(emptyList()) }
     val engineLabel = when (engineKey) {
         "V2RAY" -> "V2Ray"
         "OPENVPN" -> "OpenVPN"
@@ -125,6 +140,20 @@ internal fun ClayHome(
                 }
             }
             RoundButton(Icons.Default.Settings, ink, onSettings)
+        }
+
+        Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(22.dp), clayRaised(), 7.dp).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("WIREGUARD" to "WireGuard", "AMNEZIAWG" to "Amnezia", "V2RAY" to "V2Ray", "OPENVPN" to "OpenVPN").forEach { (key, label) ->
+                val active = engineKey == key || (key == "WIREGUARD" && engineKey == "WIREGUARD")
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                        .background(if (active) lerp(clayRaised(), accent, 0.30f) else Color.Transparent)
+                        .clickable { onEngine(key) }.padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(label, color = if (active) clayInk() else muted, fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                }
+            }
         }
 
         Box(
@@ -211,7 +240,7 @@ internal fun ClayHome(
                     Text(String.format(java.util.Locale.US, "%.1f", download), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
                 }
-                ClaySparkline(Color(0xFF5AA687))
+                ClaySparkline(Color(0xFF5AA687), downloadHistory)
             }
             Box(Modifier.width(1.dp).height(112.dp).background(muted.copy(alpha = 0.18f)))
             Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -225,20 +254,61 @@ internal fun ClayHome(
                     Text(String.format(java.util.Locale.US, "%.1f", upload), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
                 }
-                ClaySparkline(Color(0xFF6D9ACD))
+                ClaySparkline(Color(0xFF6D9ACD), uploadHistory)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            Text(
+                if (isFa) "نمایش کانفیگ‌ها و اشتراک‌ها" else "Show configs & subscriptions",
+                color = clayReadableHomeAccent(accent), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { showProfiles = !showProfiles }.padding(8.dp)
+            )
+        }
+        if (showProfiles) {
+            when (engineKey) {
+                "WIREGUARD", "AMNEZIAWG" -> {
+                    val rows = profiles.filter { if (engineKey == "AMNEZIAWG") it.protocolOverride == "AMNEZIAWG" else it.protocolOverride != "AMNEZIAWG" }
+                    if (rows.isEmpty()) Text(if (isFa) "هنوز کانفیگی اضافه نشده" else "No configurations yet", color = muted, fontSize = 12.sp)
+                    rows.forEach { profile ->
+                        ServerRow(Row3(profile.id, profile.name, profile.endpoint, profile.latencyMs, selectedId == profile.id,
+                            { onSelectWg(profile) }, {}, { onDeleteWg(profile) }))
+                    }
+                }
+                "OPENVPN" -> {
+                    if (openVpnProfiles.isEmpty()) Text(if (isFa) "هنوز سروری اضافه نشده" else "No servers yet", color = muted, fontSize = 12.sp)
+                    openVpnProfiles.forEach { profile ->
+                        ServerRow(Row3(profile.id, profile.name, "OpenVPN", openVpnPings[profile.id], selectedOpenVpnId == profile.id,
+                            { onSelectOpenVpn(profile) }, {}, { onDeleteOpenVpn(profile) }))
+                    }
+                }
+                else -> {
+                    if (v2rayProfiles.isEmpty()) Text(if (isFa) "هنوز کانفیگ یا اشتراکی اضافه نشده" else "No configs or subscriptions yet", color = muted, fontSize = 12.sp)
+                    v2rayProfiles.forEach { profile ->
+                        ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
+                            { onSelectV2Ray(profile) }, {}, {}))
+                    }
+                    Text(
+                        if (isFa) "مدیریت اشتراک‌ها" else "Manage subscriptions",
+                        color = clayReadableHomeAccent(accent), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onManage).padding(8.dp)
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun ClaySparkline(tint: Color) {
+private fun ClaySparkline(tint: Color, samples: List<Double>) {
     Canvas(Modifier.fillMaxWidth().height(22.dp)) {
-        val points = listOf(0.82f, 0.67f, 0.73f, 0.48f, 0.62f, 0.35f, 0.48f, 0.28f, 0.40f, 0.20f, 0.31f)
+        if (samples.size < 2) return@Canvas
+        val max = (samples.maxOrNull() ?: 1.0).coerceAtLeast(0.15)
+        val min = samples.minOrNull() ?: 0.0
+        val range = (max - min).coerceAtLeast(0.15)
         val path = Path()
-        points.forEachIndexed { index, value ->
-            val x = size.width * index / (points.size - 1)
-            val y = size.height * value
+        samples.forEachIndexed { index, value ->
+            val x = size.width * index / (samples.size - 1)
+            val y = size.height - (((value - min) / range).toFloat() * size.height * 0.78f + size.height * 0.10f)
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         drawPath(path, tint, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
