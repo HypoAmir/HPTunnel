@@ -459,7 +459,7 @@ private fun ClaySparkline(tint: Color, samples: List<Double>) {
             val position = index.toFloat() / (total - 1) * (values.size - 1)
             val low = position.toInt().coerceIn(0, values.lastIndex)
             val high = (low + 1).coerceAtMost(values.lastIndex)
-            return androidx.compose.ui.util.lerp(values[low], values[high], position - low)
+            return values[low] + (values[high] - values[low]) * (position - low)
         }
 
         val t = progress.value
@@ -467,7 +467,7 @@ private fun ClaySparkline(tint: Color, samples: List<Double>) {
             val x = size.width * index / (count - 1)
             val a = sampleAt(fromY, index, count)
             val b = sampleAt(toY, index, count)
-            Offset(x, androidx.compose.ui.util.lerp(a, b, t))
+            Offset(x, a + (b - a) * t)
         }
 
         val line = Path().apply {
