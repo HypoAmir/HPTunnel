@@ -100,175 +100,148 @@ internal fun ClayHome(
     onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
     managementContent: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val store = remember { V2RayProfileStore(context) }
-    val v2Profiles = remember { store.loadProfiles() }
-    val subscriptions = remember { store.loadSubscriptions() }
-    val prefs = remember { context.getSharedPreferences("hptunnel_clay_home", android.content.Context.MODE_PRIVATE) }
-    val engine = when (engineKey) { "V2RAY", "OPENVPN", "AMNEZIAWG" -> engineKey; else -> "WG" }
-    val accentContent = if (pillColor().luminance() > 0.48f) clayInk() else Color.White
-    var showImportPanel by remember(engine) { mutableStateOf(false) }
-    var editingProfile by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    var editName by remember { mutableStateOf("") }
-    var editConfig by remember { mutableStateOf("") }
-
-    fun pickWg(p: StoredProfile) {
-        prefs.edit().putString(if (p.protocolOverride == "AMNEZIAWG") "last_amnezia" else "last_wg", p.id).apply()
-        onSelectWg(p)
+    val ink = clayInk()
+    val muted = clayMuted()
+    val accent = pillColor()
+    val lavender = ringColor()
+    val engineLabel = when (engineKey) {
+        "V2RAY" -> "V2Ray"
+        "OPENVPN" -> "OpenVPN"
+        "AMNEZIAWG" -> "AmneziaWG"
+        else -> "WireGuard"
     }
-    fun pickV2(p: V2RayProfile) {
-        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
-            .edit().putString("selected_profile_id", p.id).apply()
-        onSelectV2Ray(p)
-    }
-    // Changing core or server first closes the running tunnel.
-    fun safely(action: () -> Unit) { if (connected) onToggle(); action() }
-    // Each core restores its own last server, so one core never receives another core's config.
-    fun switchTo(key: String) {
-        if (key == engine) return
-        safely {
-            onClear()
-            when (key) {
-                "V2RAY" -> {
-                    onEngine("V2RAY")
-                    val saved = context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE).getString("selected_profile_id", "")
-                    (v2Profiles.firstOrNull { it.id == saved } ?: v2Profiles.firstOrNull())?.let { pickV2(it) }
-                }
-                "OPENVPN" -> {
-                    onEngine("OPENVPN")
-                    (openVpnProfiles.firstOrNull { it.id == selectedOpenVpnId } ?: openVpnProfiles.firstOrNull())?.let(onSelectOpenVpn)
-                }
-                "AMNEZIAWG" -> {
-                    onEngine("AMNEZIAWG")
-                    val saved = prefs.getString("last_amnezia", "")
-                    (profiles.firstOrNull { it.id == saved && it.protocolOverride == "AMNEZIAWG" }
-                        ?: profiles.firstOrNull { it.protocolOverride == "AMNEZIAWG" })?.let { pickWg(it) }
-                }
-                else -> {
-                    onEngine("WIREGUARD")
-                    val saved = prefs.getString("last_wg", "")
-                    (profiles.firstOrNull { it.id == saved && it.protocolOverride != "AMNEZIAWG" }
-                        ?: profiles.firstOrNull { it.protocolOverride != "AMNEZIAWG" })?.let { pickWg(it) }
-                }
-            }
-        }
-    }
-
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 110.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Default.Menu, clayInk(), onSettings)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("HPTunnel", color = clayInk(), fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                Text("•  VPN  •", color = pillColor(), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            RoundButton(Icons.Default.Menu, ink, onManage)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("HPTunnel", color = ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("VPN", color = muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Icon(Icons.Default.VerifiedUser, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+                }
             }
-            RoundButton(if (engine == "V2RAY") Icons.Default.VerifiedUser else Icons.Default.AddCircle, pillColor(), { if (engine == "V2RAY") onManage() else showImportPanel = !showImportPanel })
+            RoundButton(Icons.Default.Settings, ink, onSettings)
         }
 
-        // The power control slides from the left (off) to the right (on).
-        val ring = ringColor()
-        val powerOffset by animateDpAsState(
-            targetValue = if (connected) 29.dp else (-29).dp,
-            animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
-            label = "power_button_horizontal_position"
-        )
-        Box(Modifier.size(260.dp, 182.dp).soft(RoundedCornerShape(86.dp), ring, 12.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(194.dp, 152.dp).soft(RoundedCornerShape(74.dp), ring, sunken = true), contentAlignment = Alignment.Center) {
-                Box(Modifier.offset(x = powerOffset).size(136.dp).soft(CircleShape, clayRaised(), 14.dp, sunken = false).clickable(onClick = onToggle), contentAlignment = Alignment.Center) {
-                    val glyph = if (connected) Color(0xFF5FC99A) else clayMuted()
-                    Canvas(Modifier.size(54.dp)) {
-                        val w = Stroke(9.dp.toPx(), cap = StrokeCap.Round)
-                        drawArc(glyph, -55f, 290f, false, Offset(5.dp.toPx(), 7.dp.toPx()), Size(size.width - 10.dp.toPx(), size.height - 10.dp.toPx()), style = w)
-                        drawLine(glyph, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height * 0.45f), w.width, StrokeCap.Round)
+        Box(
+            Modifier.size(236.dp).soft(CircleShape, clayRaised(), 15.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.size(202.dp).soft(CircleShape, lavender, 0.dp, sunken = true),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.size(142.dp).soft(CircleShape, clayRaised(), 16.dp)
+                        .clickable(onClick = onToggle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(Modifier.size(58.dp)) {
+                        val glyph = if (connected) Color(0xFF55A987) else Color(0xFFAA9CC4)
+                        val stroke = Stroke(8.dp.toPx(), cap = StrokeCap.Round)
+                        drawArc(glyph, -55f, 290f, false,
+                            Offset(6.dp.toPx(), 7.dp.toPx()),
+                            Size(size.width - 12.dp.toPx(), size.height - 12.dp.toPx()), style = stroke)
+                        drawLine(glyph, Offset(size.width / 2f, 0f),
+                            Offset(size.width / 2f, size.height * 0.45f), 8.dp.toPx(), StrokeCap.Round)
                     }
                 }
             }
         }
 
-        Row(Modifier.soft(RoundedCornerShape(50), clayRaised(), 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.soft(RoundedCornerShape(50), pillColor(), 4.dp).clickable(onClick = onToggle).padding(horizontal = 18.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                Dot(if (connected) Color(0xFF8FE3B8) else Color.White.copy(alpha = 0.9f))
-                Spacer(Modifier.width(8.dp))
-                Text(if (connected) (if (isFa) "متصل" else "Connected") else (if (isFa) "قطع" else "Disconnected"), color = accentContent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            }
-            Text(serverName ?: if (isFa) "انتخاب سرور" else "Select server", color = clayInk(), fontSize = 13.sp, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp).clickable(onClick = onManage).padding(horizontal = 14.dp))
-        }
-        if (message.isNotBlank()) Text(message, color = clayMuted(), fontSize = 11.sp)
-
-        Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(22.dp)).padding(16.dp)) {
-            Speed(Icons.Default.ArrowDownward, ringColor(), if (isFa) "دانلود" else "Download", download, Modifier.weight(1f))
-            Speed(Icons.Default.ArrowUpward, pillColor(), if (isFa) "آپلود" else "Upload", upload, Modifier.weight(1f))
-        }
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val engineOptions = if (engine == "V2RAY") listOf("V2RAY" to "V2Ray", "WG" to "WireGuard\n+ Amnezia", "OPENVPN" to "OpenVPN")
-                else listOf("V2RAY" to "V2Ray", "WG" to "WireGuard", "AMNEZIAWG" to "AmneziaWG", "OPENVPN" to "OpenVPN")
-            engineOptions.forEach { (key, label) ->
-                val active = engine == key
-                Box(Modifier.weight(1f).height(52.dp).soft(RoundedCornerShape(17.dp), if (active) pillColor() else clayRaised(), 6.dp, active)
-                    .clickable { switchTo(key) }, contentAlignment = Alignment.Center) {
-                    Text(label, color = if (active) accentContent else clayInk(), fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (connected) (if (isFa) "متصل" else "Connected") else (if (isFa) "قطع" else "Disconnected"),
+                    color = if (connected) Color(0xFF4C9A79) else muted,
+                    fontSize = 23.sp, fontWeight = FontWeight.Bold
+                )
+                Box(Modifier.size(29.dp).soft(CircleShape, if (connected) Color(0xFF64B88F) else clayRaised(), 4.dp),
+                    contentAlignment = Alignment.Center) {
+                    Icon(if (connected) Icons.Default.Check else Icons.Default.Close, contentDescription = null,
+                        tint = if (connected) Color.White else muted, modifier = Modifier.size(17.dp))
                 }
             }
-        }
-
-        if (engine == "V2RAY") {
-            managementContent()
-        } else if (showImportPanel) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isFa) "افزودن سرور" else "Add server", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (isFa) "بستن" else "Close", color = pillColor(), fontSize = 13.sp, modifier = Modifier.clickable { showImportPanel = false }.padding(8.dp))
-            }
-            managementContent()
-        }
-
-        if (engine != "V2RAY") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isFa) "سرورها" else "Server Location", color = clayInk(), fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Text(if (isFa) "پینگ" else "Ping", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable(onClick = onPing).padding(8.dp))
-                Text(if (isFa) "افزودن" else "Add", color = clayMuted(), fontSize = 14.sp, modifier = Modifier.clickable { showImportPanel = !showImportPanel }.padding(8.dp))
-            }
-        }
-
-        fun v2Row(p: V2RayProfile) = Row3(p.id, p.name, "${p.protocol.uppercase()} • ${p.server}", null, p.id == selectedV2RayId, { safely { pickV2(p) } }, {}, {})
-        val rows = when (engine) {
-            "OPENVPN" -> openVpnProfiles.map { p -> Row3(p.id, p.name, "OpenVPN", openVpnPings[p.id], p.id == selectedOpenVpnId, { safely { onSelectOpenVpn(p) } }, { editingProfile = p.id to true; editName = p.name; editConfig = p.config }, { onDeleteOpenVpn(p) }) }
-            "WG" -> profiles.filter { it.protocolOverride != "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { editingProfile = p.id to false; editName = p.name; editConfig = p.config }, { onDeleteWg(p) }) }
-            "AMNEZIAWG" -> profiles.filter { it.protocolOverride == "AMNEZIAWG" }.map { p -> Row3(p.id, p.name, p.endpoint, p.latencyMs, p.id == selectedId, { safely { pickWg(p) } }, { editingProfile = p.id to false; editName = p.name; editConfig = p.config }, { onDeleteWg(p) }) }
-            else -> emptyList()
-        }
-        rows.forEach { ServerRow(it) }
-        editingProfile?.let { target ->
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { editingProfile = null },
-                title = { Text(if (isFa) "ویرایش پروفایل" else "Edit profile") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        androidx.compose.material3.OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text(if (isFa) "نام پروفایل" else "Profile name") }, singleLine = true)
-                        androidx.compose.material3.OutlinedTextField(value = editConfig, onValueChange = { editConfig = it }, label = { Text(if (isFa) "متن کانفیگ" else "Configuration") }, minLines = 5, maxLines = 10)
-                    }
-                },
-                confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
-                        if (target.second) openVpnProfiles.firstOrNull { it.id == target.first }?.let { onUpdateOpenVpn(it, editName, editConfig) }
-                        else profiles.firstOrNull { it.id == target.first }?.let { onUpdateWg(it, editName, editConfig) }
-                        editingProfile = null
-                    }) { Text(if (isFa) "ذخیره" else "Save") }
-                },
-                dismissButton = { androidx.compose.material3.TextButton(onClick = { editingProfile = null }) { Text(if (isFa) "انصراف" else "Cancel") } }
+            Text(
+                if (connected) (if (isFa) "اتصال شما امن و خصوصی است" else "Your internet is secure and private")
+                else (if (isFa) "برای اتصال، دکمه را لمس کنید" else "Tap the power button to connect"),
+                color = muted, fontSize = 12.sp
             )
+            if (message.isNotBlank()) Text(message, color = Color(0xFFB65D68), fontSize = 11.sp)
         }
-        if (engine != "V2RAY" && rows.isEmpty()) {
-            Row(Modifier.fillMaxWidth().soft(RoundedCornerShape(18.dp), depth = 5.dp).clickable { showImportPanel = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Add, contentDescription = null, tint = pillColor())
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(if (isFa) "هنوز سروری اضافه نشده" else "No servers added yet", color = clayInk(), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    Text(if (isFa) "برای افزودن سرور، همین‌جا را لمس کن." else "Tap here to add your first server.", color = clayMuted(), fontSize = 11.sp)
+
+        Row(
+            Modifier.fillMaxWidth().soft(RoundedCornerShape(27.dp), clayRaised(), 9.dp)
+                .clickable(onClick = onManage).padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(Modifier.size(58.dp).soft(CircleShape, Color(0xFFE7E0F0), 5.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Public, contentDescription = null, tint = Color(0xFF8F80AD), modifier = Modifier.size(30.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(serverName ?: if (isFa) "انتخاب سرور" else "Select server",
+                    color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(engineLabel, color = muted, fontSize = 12.sp)
+            }
+            Row(Modifier.soft(RoundedCornerShape(50), Color(0xFFF0EAF5), 4.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Dot(Color(0xFF63B98F))
+                Text(if (isFa) "بهترین موقعیت" else "Best Location", color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Icon(Icons.Default.ExpandMore, contentDescription = if (isFa) "انتخاب سرور" else "Choose server", tint = muted)
+        }
+
+        Row(
+            Modifier.fillMaxWidth().soft(RoundedCornerShape(25.dp), clayRaised(), 9.dp).padding(horizontal = 14.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(36.dp).soft(CircleShape, Color(0xFF62B58D), 4.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.ArrowDownward, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                    }
+                    Text(if (isFa) "دانلود" else "Download", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
-                Icon(Icons.Default.ChevronRight, contentDescription = null, tint = pillColor())
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(String.format(java.util.Locale.US, "%.1f", download), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
+                }
+                ClaySparkline(Color(0xFF5AA687))
+            }
+            Box(Modifier.width(1.dp).height(112.dp).background(muted.copy(alpha = 0.18f)))
+            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.size(36.dp).soft(CircleShape, Color(0xFF79A9D9), 4.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = Color.White, modifier = Modifier.size(21.dp))
+                    }
+                    Text(if (isFa) "آپلود" else "Upload", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                }
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(String.format(java.util.Locale.US, "%.1f", upload), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
+                }
+                ClaySparkline(Color(0xFF6D9ACD))
             }
         }
+    }
+}
+
+@Composable
+private fun ClaySparkline(tint: Color) {
+    Canvas(Modifier.fillMaxWidth().height(22.dp)) {
+        val points = listOf(0.82f, 0.67f, 0.73f, 0.48f, 0.62f, 0.35f, 0.48f, 0.28f, 0.40f, 0.20f, 0.31f)
+        val path = Path()
+        points.forEachIndexed { index, value ->
+            val x = size.width * index / (points.size - 1)
+            val y = size.height * value
+            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        drawPath(path, tint, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
 
