@@ -382,7 +382,12 @@ internal fun ClayHome(
                     Text(if (isFa) "دانلود" else "Download", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(String.format(java.util.Locale.US, "%.1f", download), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    val animatedDownload by animateFloatAsState(
+                        targetValue = download.toFloat(),
+                        animationSpec = tween(520, easing = FastOutSlowInEasing),
+                        label = "downloadSpeedValue"
+                    )
+                    Text(String.format(java.util.Locale.US, "%.1f", animatedDownload), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
                 }
                 ClaySparkline(Color(0xFF5AA687), downloadHistory)
@@ -396,7 +401,12 @@ internal fun ClayHome(
                     Text(if (isFa) "آپلود" else "Upload", color = ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(String.format(java.util.Locale.US, "%.1f", upload), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    val animatedUpload by animateFloatAsState(
+                        targetValue = upload.toFloat(),
+                        animationSpec = tween(520, easing = FastOutSlowInEasing),
+                        label = "uploadSpeedValue"
+                    )
+                    Text(String.format(java.util.Locale.US, "%.1f", animatedUpload), color = ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text(" Mbps", color = muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 5.dp))
                 }
                 ClaySparkline(Color(0xFF6D9ACD), uploadHistory)
@@ -408,18 +418,89 @@ internal fun ClayHome(
 
 @Composable
 private fun ClaySparkline(tint: Color, samples: List<Double>) {
-    Canvas(Modifier.fillMaxWidth().height(22.dp)) {
-        if (samples.size < 2) return@Canvas
-        val max = (samples.maxOrNull() ?: 1.0).coerceAtLeast(0.15)
-        val min = samples.minOrNull() ?: 0.0
-        val range = (max - min).coerceAtLeast(0.15)
-        val path = Path()
-        samples.forEachIndexed { index, value ->
-            val x = size.width * index / (samples.size - 1)
-            val y = size.height - (((value - min) / range).toFloat() * size.height * 0.78f + size.height * 0.10f)
-            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    val currentSamples = samples.toList()
+    var fromSamples by remember { mutableStateOf(currentSamples) }
+    var targetSamples by remember { mutableStateOf(currentSamples) }
+    val progress = remember { androidx.compose.animation.core.Animatable(1f) }
+
+    LaunchedEffect(currentSamples) {
+        if (currentSamples != targetSamples) {
+            fromSamples = targetSamples
+            targetSamples = currentSamples
+            progress.snapTo(0f)
+            progress.animateTo(
+                1f,
+                animationSpec = tween(480, easing = FastOutSlowInEasing)
+            )
         }
-        drawPath(path, tint, style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+
+    Canvas(Modifier.fillMaxWidth().height(30.dp)) {
+        if (targetSamples.size < 2) return@Canvas
+
+        fun normalized(values: List<Double>): List<Float> {
+            if (values.size < 2) return emptyList()
+            val max = (values.maxOrNull() ?: 1.0).coerceAtLeast(0.15)
+            val min = values.minOrNull() ?: 0.0
+            val range = (max - min).coerceAtLeast(0.15)
+            return values.map { value ->
+                (size.height - (((value - min) / range).toFloat() * size.height * 0.72f + size.height * 0.14f))
+                    .coerceIn(size.height * 0.10f, size.height * 0.90f)
+            }
+        }
+
+        val toY = normalized(targetSamples)
+        val fromY = normalized(fromSamples)
+        val count = maxOf(toY.size, fromY.size)
+        if (count < 2) return@Canvas
+
+        fun sampleAt(values: List<Float>, index: Int, total: Int): Float {
+            if (values.isEmpty()) return size.height * 0.86f
+            val position = index.toFloat() / (total - 1) * (values.size - 1)
+            val low = position.toInt().coerceIn(0, values.lastIndex)
+            val high = (low + 1).coerceAtMost(values.lastIndex)
+            return androidx.compose.ui.util.lerp(values[low], values[high], position - low)
+        }
+
+        val t = progress.value
+        val points = (0 until count).map { index ->
+            val x = size.width * index / (count - 1)
+            val a = sampleAt(fromY, index, count)
+            val b = sampleAt(toY, index, count)
+            Offset(x, androidx.compose.ui.util.lerp(a, b, t))
+        }
+
+        val line = Path().apply {
+            moveTo(points.first().x, points.first().y)
+            for (i in 1 until points.size) {
+                val previous = points[i - 1]
+                val current = points[i]
+                val midX = (previous.x + current.x) / 2f
+                val midY = (previous.y + current.y) / 2f
+                quadraticTo(previous.x, previous.y, midX, midY)
+            }
+            lineTo(points.last().x, points.last().y)
+        }
+        val fill = Path().apply {
+            addPath(line)
+            lineTo(points.last().x, size.height)
+            lineTo(points.first().x, size.height)
+            close()
+        }
+        drawPath(
+            fill,
+            brush = Brush.verticalGradient(
+                listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.015f)),
+                startY = 0f,
+                endY = size.height
+            )
+        )
+        drawPath(
+            line,
+            tint,
+            style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawCircle(tint, radius = 3.dp.toPx(), center = points.last())
     }
 }
 
