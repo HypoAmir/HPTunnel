@@ -136,6 +136,7 @@ internal fun ClayHome(
     val v2rayStore = remember(context) { V2RayProfileStore(context) }
     var v2rayProfiles by remember(context) { mutableStateOf(runCatching { v2rayStore.loadProfiles() }.getOrDefault(emptyList())) }
     var v2raySubscriptions by remember(context) { mutableStateOf(runCatching { v2rayStore.loadSubscriptions() }.getOrDefault(emptyList())) }
+    var selectedUsageSubscriptionId by remember { mutableStateOf("") }
     var expandedV2RaySubscriptions by remember(context) { mutableStateOf(
         context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
             .getStringSet("expanded_subscription_ids", emptySet()).orEmpty().toSet()
@@ -338,30 +339,43 @@ internal fun ClayHome(
                                         Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"} · ${if (isFa) "اشتراک" else "Subscription"}",
                                             color = muted, fontSize = 11.sp)
                                         val info = subscription.info
-                                        val remainingBytes = info.remainingBytes
-                                        val usageLabel = when {
-                                            info.isUnlimited -> if (isFa) "حجم نامحدود" else "Unlimited data"
-                                            remainingBytes != null -> {
-                                                val gb = remainingBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
-                                                if (isFa) String.format(java.util.Locale.US, "%.1f گیگابایت باقی‌مانده", gb)
-                                                else String.format(java.util.Locale.US, "%.1f GB remaining", gb)
-                                            }
-                                            else -> null
-                                        }
                                         val secondsLeft = info.expireEpochSeconds?.minus(System.currentTimeMillis() / 1000L)
-                                        val timeLabel = secondsLeft?.let { seconds ->
+                                        val daysLabel = secondsLeft?.let { seconds ->
                                             val days = kotlin.math.ceil(seconds.coerceAtLeast(0L) / 86400.0).toLong()
                                             if (isFa) {
                                                 val digits = days.toString().map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
-                                                if (seconds <= 0L) "اشتراک منقضی شده" else "${digits} روز باقی‌مانده"
-                                            } else if (seconds <= 0L) "Expired" else "${days} days remaining"
+                                                if (seconds <= 0L) "منقضی‌شده" else "${digits} روز باقی‌مانده"
+                                            } else if (seconds <= 0L) "Expired" else "${days} days left"
                                         }
-                                        if (usageLabel != null || timeLabel != null) {
-                                            Text(
-                                                listOfNotNull(usageLabel, timeLabel).joinToString(" · "),
-                                                color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                                                maxLines = 2, overflow = TextOverflow.Ellipsis
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(top = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                                        ) {
+                                            SubscriptionWaterBubble(
+                                                usedFraction = info.remainingFraction ?: if (info.isUnlimited) 1f else 0f,
+                                                usedBytes = info.usedBytes,
+                                                totalBytes = info.totalBytes,
+                                                unlimited = info.isUnlimited,
+                                                isFa = isFa,
+                                                showDetails = selectedUsageSubscriptionId == subscription.id,
+                                                onClick = {
+                                                    selectedUsageSubscriptionId =
+                                                        if (selectedUsageSubscriptionId == subscription.id) "" else subscription.id
+                                                },
+                                                diameter = 76.dp
                                             )
+                                            if (daysLabel != null) {
+                                                Column(
+                                                    Modifier.weight(1f).soft(RoundedCornerShape(14.dp), clayRaised(), 3.dp).padding(horizontal = 11.dp, vertical = 10.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Text(if (isFa) "زمان باقی‌مانده" else "TIME LEFT",
+                                                        color = muted, fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                                                    Text(daysLabel, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                }
+                                            }
                                         }
                                     }
                                     Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
