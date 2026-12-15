@@ -60,7 +60,7 @@ class V2RayVpnService : VpnService() {
                     if (tun == null) {
                         stopCoreOnly()
                         stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        stopSelf(startId)
                     }
                 }.apply { name = "HPTunnel-V2Ray-Probe"; isDaemon = true; start() }
             }
@@ -142,9 +142,13 @@ class V2RayVpnService : VpnService() {
                 .put("settings", JSONObject().put("auth", "noauth").put("udp", false).put("userLevel", 0))
         ))
         val outbounds = root.optJSONArray("outbounds") ?: error("No Xray outbound is configured.")
-        val proxyTag = (0 until outbounds.length()).asSequence()
-            .mapNotNull { outbounds.optJSONObject(it)?.optString("tag")?.takeIf(String::isNotBlank) }
-            .firstOrNull() ?: error("No tagged Xray outbound is configured.")
+        val outboundTags = (0 until outbounds.length()).mapNotNull { index ->
+            outbounds.optJSONObject(index)?.optString("tag")?.takeIf { it.isNotBlank() }
+        }
+        val proxyTag = outboundTags.firstOrNull { it == "proxy" }
+            ?: outboundTags.firstOrNull { it != "direct" && it != "block" }
+            ?: outboundTags.firstOrNull()
+            ?: error("No tagged Xray outbound is configured.")
         val routing = root.optJSONObject("routing") ?: JSONObject()
         val rules = routing.optJSONArray("rules") ?: JSONArray()
         rules.put(JSONObject().put("type", "field")
