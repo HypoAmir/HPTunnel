@@ -45,6 +45,25 @@ class V2RayVpnService : VpnService() {
                         }
                 }.start()
             }
+            ACTION_PROBE -> {
+                startForeground(NOTIFICATION_ID, buildNotification())
+                val profileId = commandIntent.getStringExtra(EXTRA_PROFILE_ID).orEmpty()
+                val raw = commandIntent.getStringExtra(EXTRA_CONFIG).orEmpty()
+                Thread {
+                    val result = runCatching {
+                        check(tun == null && !statsPolling) {
+                            "برای پینگ واقعی، ابتدا اتصال فعال V2Ray را قطع کن."
+                        }
+                        probeThroughXray(raw)
+                    }
+                    sendProbeResult(profileId, result.getOrNull(), result.exceptionOrNull()?.message)
+                    if (tun == null) {
+                        stopCoreOnly()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
+                }.apply { name = "HPTunnel-V2Ray-Probe"; isDaemon = true; start() }
+            }
         }
         return START_NOT_STICKY
     }
@@ -103,6 +122,78 @@ class V2RayVpnService : VpnService() {
         check(response.optBoolean("success")) { response.optString("error", "Xray failed to start.") }
         updateNotification("V2Ray connected")
         startStatsPolling()
+    }
+
+    /**
+     * Runs the selected profile through Xray itself (without creating a device VPN).
+     * A local SOCKS inbound is used to make a real HTTPS request through the selected
+     * outbound. This rejects servers that merely accept a TCP connection.
+     */
+    private fun probeThroughXray(raw: String): Long {
+        require(raw.isNotBlank()) { "V2Ray configuration is empty." }
+        val root = JSONObject(buildCoreConfig(raw, -1, 1400, listOf("1.1.1.1")))
+        root.remove("env")
+        root.put("inbounds", JSONArray().put(
+            JSONObject()
+                .put("tag", "hptunnel-ping-in")
+                .put("listen", "127.0.0.1")
+                .put("port", PROBE_SOCKS_PORT)
+                .put("protocol", "socks")
+                .put("settings", JSONObject().put("auth", "noauth").put("udp", false).put("userLevel", 0))
+        ))
+        val outbounds = root.optJSONArray("outbounds") ?: error("No Xray outbound is configured.")
+        val proxyTag = (0 until outbounds.length()).asSequence()
+            .mapNotNull { outbounds.optJSONObject(it)?.optString("tag")?.takeIf(String::isNotBlank) }
+            .firstOrNull() ?: error("No tagged Xray outbound is configured.")
+        val routing = root.optJSONObject("routing") ?: JSONObject()
+        val rules = routing.optJSONArray("rules") ?: JSONArray()
+        rules.put(JSONObject().put("type", "field")
+            .put("inboundTag", JSONArray().put("hptunnel-ping-in"))
+            .put("outboundTag", proxyTag))
+        routing.put("rules", rules)
+        root.put("routing", routing)
+
+        val bridge = loadLibXray()
+        val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", root.toString()))
+        check(response.optBoolean("success")) { response.optString("error", "Xray probe core failed to start.") }
+
+        val started = System.nanoTime()
+        try {
+            var ready = false
+            repeat(30) {
+                if (ready) return@repeat
+                ready = runCatching {
+                    Socket().use { it.connect(InetSocketAddress("127.0.0.1", PROBE_SOCKS_PORT), 150) }
+                    true
+                }.getOrDefault(false)
+                if (!ready) Thread.sleep(100)
+            }
+            check(ready) { "Xray local proxy did not start." }
+            val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", PROBE_SOCKS_PORT))
+            val connection = (URL(PROBE_TEST_URL).openConnection(proxy) as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 7000
+                instanceFollowRedirects = false
+                requestMethod = "GET"
+                setRequestProperty("Cache-Control", "no-cache")
+            }
+            try {
+                val code = connection.responseCode
+                check(code in 200..399) { "Tunnel request returned HTTP $code." }
+            } finally {
+                connection.disconnect()
+            }
+            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+        } finally {
+            stopCoreOnly()
+        }
+    }
+
+    private fun sendProbeResult(profileId: String, latencyMs: Long?, error: String?) {
+        sendBroadcast(Intent(ACTION_PROBE_RESULT).setPackage(packageName)
+            .putExtra(EXTRA_PROFILE_ID, profileId)
+            .putExtra(EXTRA_LATENCY_MS, latencyMs ?: -1L)
+            .putExtra(EXTRA_ERROR, error))
     }
 
     private fun buildCoreConfig(raw: String, fd: Int, mtu: Int, dnsServers: List<String>): String {
@@ -517,6 +608,12 @@ class V2RayVpnService : VpnService() {
         const val ACTION_STOP = "com.hptunnel.vpn.v2ray.STOP"
         const val ACTION_STATUS = "com.hptunnel.vpn.v2ray.STATUS"
         const val ACTION_STATS = "com.hptunnel.vpn.v2ray.STATS"
+        const val ACTION_PROBE = "com.hptunnel.vpn.v2ray.PROBE"
+        const val ACTION_PROBE_RESULT = "com.hptunnel.vpn.v2ray.PROBE_RESULT"
+        const val EXTRA_PROFILE_ID = "profile_id"
+        const val EXTRA_LATENCY_MS = "latency_ms"
+        private const val PROBE_SOCKS_PORT = 10987
+        private const val PROBE_TEST_URL = "https://www.gstatic.com/generate_204"
         const val EXTRA_RX_BYTES = "rx_bytes"
         const val EXTRA_TX_BYTES = "tx_bytes"
         const val EXTRA_CONNECTED = "connected"
