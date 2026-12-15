@@ -836,6 +836,10 @@ fun HPTunnelApp() {
     var openServersOnEngine by remember { mutableStateOf(false) }
     var clayServerPickerRequest by remember { mutableIntStateOf(0) }
     var claySubscriptionRefreshId by remember { mutableStateOf<String?>(null) }
+    var clayPingProfileRequestId by remember { mutableStateOf<String?>(null) }
+    var clayPingAllRequest by remember { mutableIntStateOf(0) }
+    var clayV2RayPingResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var clayV2RayPingingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME; openServersOnEngine = false }
     var connected by remember { mutableStateOf(false) }
     // Decrypting saved profiles touches Android Keystore and must never block the UI thread.
@@ -1441,6 +1445,9 @@ fun HPTunnelApp() {
                                     profiles = profiles, selectedId = selected?.id,
                                     openVpnProfiles = openVpnProfiles, selectedOpenVpnId = selectedOpenVpnId, openVpnPings = openVpnPingResults,
                                     selectedV2RayId = selectedV2RayProfile?.id,
+                                    v2rayPingResults = clayV2RayPingResults, v2rayPingingIds = clayV2RayPingingIds,
+                                    onPingV2RayProfile = { clayPingProfileRequestId = it },
+                                    onPingAllV2Ray = { clayPingAllRequest++ },
                                     onToggle = toggleConnection,
                                     serverPickerRequest = clayServerPickerRequest,
                                     onClear = { selected = null; importedConfig = ""; connectionMessage = "" },
@@ -1544,6 +1551,10 @@ fun HPTunnelApp() {
                                                 onDataChanged = { clayServerPickerRequest++ },
                                                  refreshSubscriptionId = claySubscriptionRefreshId,
                                                  onRefreshHandled = { claySubscriptionRefreshId = null },
+                                                 pingProfileRequestId = clayPingProfileRequestId,
+                                                 onPingProfileHandled = { clayPingProfileRequestId = null },
+                                                 pingAllRequest = clayPingAllRequest,
+                                                 onPingStateChanged = { results, running -> clayV2RayPingResults = results; clayV2RayPingingIds = running },
                                                 onProfileSelected = { profile ->
                                                     selectedV2RayProfile = profile
                                                     if (profile != null) {
