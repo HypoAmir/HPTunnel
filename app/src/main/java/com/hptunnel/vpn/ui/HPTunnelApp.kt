@@ -102,6 +102,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import android.graphics.BitmapFactory
@@ -908,6 +910,32 @@ fun HPTunnelApp() {
     val themePrefs = remember { context.getSharedPreferences("hptunnel_theme", android.content.Context.MODE_PRIVATE) }
     val designMode = true
     var visualTheme by remember { mutableStateOf(themePrefs.getString("visual_theme", "minimal") ?: "minimal") }
+    var appRootWindowOffset by remember { mutableStateOf(Offset.Zero) }
+    var themeWaveVisible by remember { mutableStateOf(false) }
+    var themeWaveCenter by remember { mutableStateOf(Offset.Zero) }
+    var themeWaveColor by remember { mutableStateOf(Color(0xFF07080B)) }
+    val themeWaveProgress = remember { Animatable(0f) }
+    val themeWaveAlpha = remember { Animatable(1f) }
+    val themeTransitionScope = rememberCoroutineScope()
+    fun changeVisualTheme(value: String, windowPoint: Offset = Offset.Zero) {
+        if (value == visualTheme || themeWaveVisible) return
+        themeTransitionScope.launch {
+            themeWaveColor = when (value) {
+                "clay" -> clayColors.surface
+                "dark_glass" -> Color(0xFF0A111D)
+                else -> Color(0xFF07080B)
+            }
+            themeWaveCenter = if (windowPoint == Offset.Zero) Offset.Zero else windowPoint - appRootWindowOffset
+            themeWaveProgress.snapTo(0f)
+            themeWaveAlpha.snapTo(1f)
+            themeWaveVisible = true
+            themeWaveProgress.animateTo(1f, tween(500, easing = FastOutSlowInEasing))
+            visualTheme = value
+            themePrefs.edit().putString("visual_theme", value).apply()
+            themeWaveAlpha.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
+            themeWaveVisible = false
+        }
+    }
     val darkGlassMode = visualTheme == "dark_glass"
     val clayMode = visualTheme == "clay"
     var darkGlassMotionLevel by remember { mutableStateOf(themePrefs.getInt("dark_glass_motion", 82).coerceIn(0, 100) / 100f) }
@@ -1172,15 +1200,6 @@ fun HPTunnelApp() {
         background = clayColors.surface, onBackground = if (clayColors.surface.luminance() > 0.48f) Color(0xFF202B3A) else Color(0xFFFFF8F5),
         outline = clayColors.accent.copy(alpha = 0.65f)
     ) else baseScheme
-    var previousVisualTheme by remember { mutableStateOf(visualTheme) }
-    val themeMorph = remember { Animatable(1f) }
-    LaunchedEffect(visualTheme) {
-        if (previousVisualTheme != visualTheme) {
-            previousVisualTheme = visualTheme
-            themeMorph.snapTo(0.90f)
-            themeMorph.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
-        }
-    }
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
@@ -1194,15 +1213,24 @@ fun HPTunnelApp() {
         LocalDarkGlassMotion provides darkGlassMotionLevel,
         LocalDarkGlassGloss provides darkGlassGloss
     ) {
-        Box(Modifier.fillMaxSize()) {
-        // Main app content. The floating capsule keeps its translucent glass finish.
         Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                alpha = themeMorph.value
-                val scale = 0.992f + themeMorph.value * 0.008f
-                scaleX = scale
-                scaleY = scale
-            }
+            Modifier.fillMaxSize()
+                .onGloballyPositioned { appRootWindowOffset = it.positionInWindow() }
+                .drawWithContent {
+                    drawContent()
+                    if (themeWaveVisible) {
+                        val center = if (themeWaveCenter == Offset.Zero) Offset(size.width / 2f, size.height / 2f) else themeWaveCenter
+                        val farthest = listOf(
+                            Offset(0f, 0f), Offset(size.width, 0f),
+                            Offset(0f, size.height), Offset(size.width, size.height)
+                        ).maxOf { (it - center).getDistance() }
+                        drawCircle(
+                            color = themeWaveColor.copy(alpha = themeWaveAlpha.value.coerceIn(0f, 1f)),
+                            radius = farthest * themeWaveProgress.value,
+                            center = center
+                        )
+                    }
+                }
         ) {
         Scaffold(
             containerColor = Color.Transparent,
@@ -1505,10 +1533,7 @@ fun HPTunnelApp() {
                                     onManage = {},
                                     onSettings = { tab = Tab.SETTINGS },
                                     visualTheme = visualTheme,
-                                    onVisualTheme = { value ->
-                                        visualTheme = value
-                                        themePrefs.edit().putString("visual_theme", value).apply()
-                                    },
+                                    onVisualTheme = { value, point -> changeVisualTheme(value, point) },
                                     managementContent = {
                                         if (settingsEngineKey == "V2RAY") {
                                             V2RayServersPanel(
@@ -1854,7 +1879,7 @@ fun HPTunnelApp() {
                                     designMode = designMode,
                                     onSwitchDesign = { },
                                     visualTheme = visualTheme,
-                                    onVisualTheme = { value -> visualTheme = value; themePrefs.edit().putString("visual_theme", value).apply() },
+                                    onVisualTheme = { value -> changeVisualTheme(value) },
                                     darkGlassMotionLevel = darkGlassMotionLevel,
                                     onDarkGlassMotionLevel = { value -> darkGlassMotionLevel = value.coerceIn(0f, 1f); themePrefs.edit().putInt("dark_glass_motion", (darkGlassMotionLevel * 100).toInt()).apply() },
                                     darkGlassGloss = darkGlassGloss,
