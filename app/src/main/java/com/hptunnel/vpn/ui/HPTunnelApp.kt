@@ -927,18 +927,26 @@ fun HPTunnelApp() {
     val palette = if (themeId == "custom") AppPalette("custom", Color(android.graphics.Color.parseColor(customPrimaryHex)), Color(android.graphics.Color.parseColor(customSecondaryHex)), Color(android.graphics.Color.parseColor(customPrimaryHex)).copy(alpha = 0.88f)) else ThemePresets.firstOrNull { it.id == themeId } ?: ThemePresets.first()
     var claySurfaceHex by remember { mutableStateOf(themePrefs.getString("clay_surface", CLAY_DEFAULT_SURFACE) ?: CLAY_DEFAULT_SURFACE) }
     var clayAccentHex by remember { mutableStateOf(themePrefs.getString("clay_accent", CLAY_DEFAULT_ACCENT) ?: CLAY_DEFAULT_ACCENT) }
+    val targetClaySurface = clayTone(claySurfaceHex)
+    val targetClayAccent = clayTone(clayAccentHex)
+    val animatedClaySurface by animateColorAsState(targetClaySurface, tween(520, easing = FastOutSlowInEasing), label = "themeClaySurface")
+    val animatedClayAccent by animateColorAsState(targetClayAccent, tween(520, easing = FastOutSlowInEasing), label = "themeClayAccent")
     val clayColors = ClayColors(
-        clayTone(claySurfaceHex), clayTone(clayAccentHex), claySurfaceHex, clayAccentHex
+        animatedClaySurface, animatedClayAccent, claySurfaceHex, clayAccentHex
     ) { surface, accent ->
         claySurfaceHex = surface
         clayAccentHex = accent
         themePrefs.edit().putString("clay_surface", surface).putString("clay_accent", accent).apply()
     }
-    val activePalette = if (clayMode) AppPalette(
-        "clay", clayColors.accent,
-        androidx.compose.ui.graphics.lerp(clayColors.accent, Color.White, 0.25f),
-        androidx.compose.ui.graphics.lerp(clayColors.accent, Color.Black, 0.25f)
+    val targetPalette = if (clayMode) AppPalette(
+        "clay", targetClayAccent,
+        androidx.compose.ui.graphics.lerp(targetClayAccent, Color.White, 0.25f),
+        androidx.compose.ui.graphics.lerp(targetClayAccent, Color.Black, 0.25f)
     ) else palette
+    val animatedPaletteAccent by animateColorAsState(targetPalette.accent, tween(520, easing = FastOutSlowInEasing), label = "themePaletteAccent")
+    val animatedPaletteBright by animateColorAsState(targetPalette.accentBright, tween(520, easing = FastOutSlowInEasing), label = "themePaletteBright")
+    val animatedPaletteDeep by animateColorAsState(targetPalette.accentDeep, tween(520, easing = FastOutSlowInEasing), label = "themePaletteDeep")
+    val activePalette = targetPalette.copy(accent = animatedPaletteAccent, accentBright = animatedPaletteBright, accentDeep = animatedPaletteDeep)
     var diagnostics by remember { mutableStateOf<DiagnosticsResult?>(null) }
     var diagnosticsRunning by remember { mutableStateOf(false) }
     var diagnosticsMessage by remember { mutableStateOf("") }
@@ -1164,6 +1172,15 @@ fun HPTunnelApp() {
         background = clayColors.surface, onBackground = if (clayColors.surface.luminance() > 0.48f) Color(0xFF202B3A) else Color(0xFFFFF8F5),
         outline = clayColors.accent.copy(alpha = 0.65f)
     ) else baseScheme
+    var previousVisualTheme by remember { mutableStateOf(visualTheme) }
+    val themeMorph = remember { Animatable(1f) }
+    LaunchedEffect(visualTheme) {
+        if (previousVisualTheme != visualTheme) {
+            previousVisualTheme = visualTheme
+            themeMorph.snapTo(0.90f)
+            themeMorph.animateTo(1f, tween(480, easing = FastOutSlowInEasing))
+        }
+    }
     androidx.compose.material3.MaterialTheme(colorScheme = scheme) {
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
@@ -1179,7 +1196,14 @@ fun HPTunnelApp() {
     ) {
         Box(Modifier.fillMaxSize()) {
         // Main app content. The floating capsule keeps its translucent glass finish.
-        Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = themeMorph.value
+                val scale = 0.992f + themeMorph.value * 0.008f
+                scaleX = scale
+                scaleY = scale
+            }
+        ) {
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = SoftWhite
