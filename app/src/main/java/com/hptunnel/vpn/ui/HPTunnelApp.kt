@@ -1416,6 +1416,8 @@ fun HPTunnelApp() {
                                     },
                                     onSelectV2Ray = { profile ->
                                         selectedV2RayProfile = profile
+                                        context.getSharedPreferences("hptunnel_v2ray_state", android.content.Context.MODE_PRIVATE)
+                                            .edit().putString("selected_profile_id", profile.id).apply()
                                         settingsEngineKey = "V2RAY"
                                         enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
                                     },
