@@ -102,7 +102,7 @@ private data class Row3(val id: String, val title: String, val sub: String, val 
 
 @Composable
 internal fun ClayHome(
-    isFa: Boolean, connected: Boolean, serverName: String?, engineKey: String,
+    isFa: Boolean, connected: Boolean, serverName: String?, selectedV2RaySourceUrl: String? = null, engineKey: String,
     download: Double, upload: Double, message: String,
     profiles: List<StoredProfile>, selectedId: String?,
     openVpnProfiles: List<OpenVpnProfile>, selectedOpenVpnId: String?, openVpnPings: Map<String, Long?>,
@@ -148,6 +148,9 @@ internal fun ClayHome(
                 .getStringSet("expanded_subscription_ids", emptySet()).orEmpty().toSet()
         }
     }
+    val selectedSubscriptionName = v2raySubscriptions.firstOrNull { it.url == selectedV2RaySourceUrl }?.name
+    val selectedServerFlag = serverName?.let { Regex("[\\x{1F1E6}-\\x{1F1FF}]{2}").find(it)?.value }
+    val displayServerName = serverName?.replace(selectedServerFlag ?: "\u0000", "")?.trim().orEmpty()
     val engineLabel = when (engineKey) {
         "V2RAY" -> "V2Ray"
         "OPENVPN" -> "OpenVPN"
@@ -260,12 +263,13 @@ internal fun ClayHome(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(Modifier.size(58.dp).soft(CircleShape, Color(0xFFE7E0F0), 5.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Public, contentDescription = null, tint = Color(0xFF8F80AD), modifier = Modifier.size(30.dp))
+                Text(selectedServerFlag ?: "🌐", fontSize = if (selectedServerFlag == null) 29.sp else 25.sp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(serverName ?: if (isFa) "انتخاب سرور" else "Select server",
-                    color = ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(engineLabel, color = muted, fontSize = 12.sp)
+                Text(displayServerName.ifBlank { if (isFa) "انتخاب سرور" else "Select server" },
+                    color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Clip)
+                Text(selectedSubscriptionName?.takeIf { engineKey == "V2RAY" && it.isNotBlank() } ?: engineLabel,
+                    color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.soft(RoundedCornerShape(50), Color(0xFFF0EAF5), 4.dp).padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
