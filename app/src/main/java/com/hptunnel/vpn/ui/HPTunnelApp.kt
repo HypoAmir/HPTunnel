@@ -2158,53 +2158,71 @@ private fun HomeScreen(
 
         Spacer(Modifier.height(22.dp))
 
-        // Lightning bolt button
+        // Liquid-glass connect core. The layered sphere is enabled only in Dark Glass;
+        // the standard theme keeps its original lightning control.
+        val darkGlass = LocalDarkGlass.current
+        val sphereMotion = rememberInfiniteTransition(label = "dark-glass-connect-sphere")
+        val sphereDrift by sphereMotion.animateFloat(
+            initialValue = -5f, targetValue = 5f,
+            animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+            label = "sphere-drift"
+        )
+        val sphereShine by sphereMotion.animateFloat(
+            initialValue = -0.75f, targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(tween(5600, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+            label = "sphere-shine"
+        )
         Box(
             Modifier
-                .size(220.dp)
+                .size(if (darkGlass) 224.dp else 220.dp)
                 .graphicsLayer { scaleX = pulse; scaleY = pulse }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onToggle() },
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() },
             contentAlignment = Alignment.Center
         ) {
-            // Soft glow ring when connected
-            if (connected) {
+            if (darkGlass) {
+                Box(Modifier.size(216.dp).background(
+                    Brush.radialGradient(listOf(LocalPalette.current.accent.copy(alpha = if (connected) .34f else .23f), Color(0xFF147FC8).copy(alpha = .10f), Color.Transparent)),
+                    CircleShape
+                ))
                 Box(
-                    Modifier
-                        .size(200.dp)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(LocalPalette.current.accent.copy(alpha = 0.18f), Color.Transparent)
-                            ),
-                            shape = CircleShape
-                        )
-                )
-            }
-            Canvas(Modifier.size(width = 104.dp, height = 144.dp)) {
-                val bolt = Path().apply {
-                    moveTo(size.width * .59f, 0f)
-                    lineTo(size.width * .13f, size.height * .56f)
-                    lineTo(size.width * .43f, size.height * .56f)
-                    lineTo(size.width * .31f, size.height)
-                    lineTo(size.width * .88f, size.height * .37f)
-                    lineTo(size.width * .57f, size.height * .37f)
-                    close()
+                    Modifier.size(178.dp).graphicsLayer { rotationZ = sphereDrift }
+                        .shadow(24.dp, CircleShape, ambientColor = LocalPalette.current.accent.copy(alpha = .38f), spotColor = Color.Black.copy(alpha = .7f))
+                        .clip(CircleShape)
+                        .background(Brush.radialGradient(
+                            colors = listOf(Color(0xFFBDEEFF).copy(alpha = .52f), Color(0xFF397EAC).copy(alpha = .34f), Color(0xFF122C4B).copy(alpha = .96f), Color(0xFF071525)),
+                            center = androidx.compose.ui.geometry.Offset(.30f, .22f), radius = 260f
+                        ))
+                        .border(1.4.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .86f), LocalPalette.current.accentBright.copy(alpha = .72f), Color.White.copy(alpha = .16f))), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = .52f), Color.White.copy(alpha = .12f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(.27f + sphereShine * .12f, .16f), radius = 115f
+                    )))
+                    Box(Modifier.align(Alignment.TopStart).offset(x = 28.dp, y = 18.dp).size(48.dp, 20.dp)
+                        .graphicsLayer { rotationZ = -32f }.background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .46f), Color.Transparent)), CircleShape))
+                    BoltGlyph(fill = boltFill, modifier = Modifier.size(76.dp))
                 }
-                drawPath(bolt, color = Color(0xFF03070D))
-                if (boltFill > 0f) {
-                    clipPath(bolt) {
+                Canvas(Modifier.size(202.dp)) {
+                    drawCircle(brush = Brush.sweepGradient(listOf(Color.Transparent, LocalPalette.current.accentBright.copy(alpha = .8f), Color.White.copy(alpha = .7f), Color.Transparent)), style = Stroke(width = 1.4.dp.toPx()), radius = size.minDimension * .48f)
+                }
+            } else {
+                if (connected) {
+                    Box(Modifier.size(200.dp).background(
+                        Brush.radialGradient(listOf(LocalPalette.current.accent.copy(alpha = .18f), Color.Transparent)), CircleShape
+                    ))
+                }
+                Canvas(Modifier.size(width = 104.dp, height = 144.dp)) {
+                    val bolt = Path().apply {
+                        moveTo(size.width * .59f, 0f); lineTo(size.width * .13f, size.height * .56f)
+                        lineTo(size.width * .43f, size.height * .56f); lineTo(size.width * .31f, size.height)
+                        lineTo(size.width * .88f, size.height * .37f); lineTo(size.width * .57f, size.height * .37f); close()
+                    }
+                    drawPath(bolt, color = Color(0xFF03070D))
+                    if (boltFill > 0f) clipPath(bolt) {
                         val fillTop = size.height * (1f - boltFill)
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFF8EDBFF), Color(0xFF168BFF), Color(0xFF0756C9)),
-                                startY = fillTop,
-                                endY = size.height
-                            ),
-                            topLeft = androidx.compose.ui.geometry.Offset(0f, fillTop),
-                            size = androidx.compose.ui.geometry.Size(size.width, size.height * boltFill)
-                        )
+                        drawRect(Brush.verticalGradient(listOf(Color(0xFF8EDBFF), Color(0xFF168BFF), Color(0xFF0756C9)), startY = fillTop, endY = size.height),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, fillTop), size = androidx.compose.ui.geometry.Size(size.width, size.height * boltFill))
                     }
                 }
             }
