@@ -1927,7 +1927,7 @@ fun HPTunnelApp() {
                                 )
                             }
                             }
-                            Spacer(Modifier.height(if (LocalClay.current) 152.dp else 104.dp))
+                            Spacer(Modifier.height(if (LocalClay.current) 152.dp else if (LocalDarkGlass.current) 28.dp else 104.dp))
                         }
                     }
                 }
