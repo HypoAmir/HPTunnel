@@ -3256,19 +3256,30 @@ private fun MinimalEngineSettingsSection(
                     "OPENVPN" to "OpenVPN",
                     "V2RAY" to "V2Ray"
                 ).forEach { (engine, label) ->
-                    FilterChip(
-                        selected = key == engine,
-                        onClick = {
-                            onSettingsEngineChange(engine)
-                            if (engine != "V2RAY") onProtocolChange(TunnelProtocol.valueOf(engine))
-                        },
-                        label = { Text(label, maxLines = 1, fontSize = 10.sp) },
-                        modifier = Modifier.weight(1f),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = LocalPalette.current.accent.copy(alpha = 0.18f),
-                            selectedLabelColor = LocalPalette.current.accent
-                        )
+                    val selectedEngine = key == engine
+                    val engineScale by animateFloatAsState(if (selectedEngine) 1.035f else 1f, tween(220, easing = FastOutSlowInEasing), label = "settings-engine-scale")
+                    val engineSurface by animateColorAsState(
+                        if (selectedEngine) LocalPalette.current.accent.copy(alpha = 0.30f) else Color(0x160FFFFFF),
+                        tween(230), label = "settings-engine-surface"
                     )
+                    val engineBorder by animateColorAsState(
+                        if (selectedEngine) LocalPalette.current.accentBright.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.18f),
+                        tween(230), label = "settings-engine-border"
+                    )
+                    Surface(
+                        modifier = Modifier.weight(1f).graphicsLayer { scaleX = engineScale; scaleY = engineScale }
+                            .clickable {
+                                onSettingsEngineChange(engine)
+                                if (engine != "V2RAY") onProtocolChange(TunnelProtocol.valueOf(engine))
+                            },
+                        color = engineSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, engineBorder)
+                    ) {
+                        Text(label, modifier = Modifier.padding(vertical = 10.dp, horizontal = 2.dp),
+                            color = if (selectedEngine) LocalPalette.current.accentBright else clayAwareMuted(),
+                            maxLines = 1, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
                 }
             }
         }
