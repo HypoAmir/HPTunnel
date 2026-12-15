@@ -131,7 +131,7 @@ private fun v2MutedColor(): Color = if (LocalClay.current) {
 } else V2Muted
 
 @Composable
-fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}, clayHomeMode: Boolean = false, onDataChanged: () -> Unit = {}, refreshSubscriptionId: String? = null, onRefreshHandled: () -> Unit = {}) {
+fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}, clayHomeMode: Boolean = false, onDataChanged: () -> Unit = {}, refreshSubscriptionId: String? = null, onRefreshHandled: () -> Unit = {}, pingProfileRequestId: String? = null, onPingProfileHandled: () -> Unit = {}, pingAllRequest: Int = 0, onPingStateChanged: (Map<String, String>, Set<String>) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val activity = context as? MainActivity
     val store = remember(context) { V2RayProfileStore(context) }
@@ -197,6 +197,29 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             }
             pingResults = pingResults + (profile.id to result)
             return result
+        }
+    }
+    LaunchedEffect(pingProfileRequestId, pingAllRequest) {
+        val requestedId = pingProfileRequestId
+        val targets = if (pingAllRequest > 0) profiles else listOfNotNull(profiles.firstOrNull { it.id == requestedId })
+        if (targets.isEmpty()) { if (requestedId != null) onPingProfileHandled(); return@LaunchedEffect }
+        pingingIds = pingingIds + targets.map { it.id }
+        onPingStateChanged(pingResults, pingingIds)
+        try {
+            for (profile in targets) {
+                val result = requestRealPing(profile)
+                pingResults = pingResults + (profile.id to result)
+                pingingIds = pingingIds - profile.id
+                onPingStateChanged(pingResults, pingingIds)
+            }
+            if (pingAllRequest > 0) {
+                val successful = targets.count { pingResults[it.id]?.endsWith(" ms") == true }
+                Toast.makeText(context, if (isFa) "پینگ تمام شد؛ $successful از ${targets.size} سرور پاسخ دادند" else "Ping complete: $successful of ${targets.size} servers responded", Toast.LENGTH_LONG).show()
+            }
+        } finally {
+            pingingIds = pingingIds - targets.map { it.id }.toSet()
+            onPingStateChanged(pingResults, pingingIds)
+            if (requestedId != null) onPingProfileHandled()
         }
     }
     var expandedSubscriptionIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
