@@ -308,14 +308,14 @@ internal fun ClayHome(
                         if (rows.isEmpty()) Text(if (isFa) "هنوز کانفیگی اضافه نشده؛ از گزینه افزودن استفاده کن." else "No configurations yet. Use Add to import one.", color = muted, fontSize = 12.sp)
                         rows.forEach { profile ->
                             ServerRow(Row3(profile.id, profile.name, profile.endpoint, profile.latencyMs?.let { "$it ms" }, selected = selectedId == profile.id,
-                                { onSelectWg(profile) }, {}, { onDeleteWg(profile) }))
+                                pick = { onSelectWg(profile) }, edit = {}, delete = { onDeleteWg(profile) }))
                         }
                     }
                     "OPENVPN" -> {
                         if (openVpnProfiles.isEmpty()) Text(if (isFa) "هنوز سروری اضافه نشده؛ یک فایل یا کانفیگ وارد کن." else "No servers yet. Import a file or config.", color = muted, fontSize = 12.sp)
                         openVpnProfiles.forEach { profile ->
                             ServerRow(Row3(profile.id, profile.name, "OpenVPN", openVpnPings[profile.id]?.let { "$it ms" }, selected = selectedOpenVpnId == profile.id,
-                                { onSelectOpenVpn(profile) }, {}, { onDeleteOpenVpn(profile) }))
+                                pick = { onSelectOpenVpn(profile) }, edit = {}, delete = { onDeleteOpenVpn(profile) }))
                         }
                     }
                     else -> {
@@ -677,9 +677,9 @@ private fun ServerRow(row: Row3) {
             Text(row.sub, color = clayMuted(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Dot(if (row.selected) Color(0xFF8FE3B8) else pillColor())
-        if (row.onPing !== {}) {
+        if (row.onPing != null) {
             Text(row.ping ?: if (row.pinging) "…" else "Ping", color = if (row.ping?.endsWith("ms") == true) Color(0xFF419A75) else clayMuted(),
-                fontSize = 10.sp, modifier = Modifier.clickable(enabled = !row.pinging) { row.onPing() }.padding(horizontal = 3.dp, vertical = 6.dp))
+                fontSize = 10.sp, modifier = Modifier.clickable(enabled = !row.pinging) { row.onPing?.invoke() }.padding(horizontal = 3.dp, vertical = 6.dp))
         } else Text(row.ping ?: "—", color = clayMuted(), fontSize = 11.sp)
         Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = pillColor(), modifier = Modifier.size(18.dp).clickable(onClick = row.edit).padding(1.dp))
         Spacer(Modifier.width(6.dp))
