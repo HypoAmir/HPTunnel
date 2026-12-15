@@ -32,6 +32,10 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -115,7 +119,7 @@ internal fun ClayHome(
     onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
     onUpdateWg: (StoredProfile, String, String) -> Unit, onUpdateOpenVpn: (OpenVpnProfile, String, String) -> Unit,
     onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
-    visualTheme: String = "clay", onVisualTheme: (String) -> Unit = {},
+    visualTheme: String = "clay", onVisualTheme: (String, Offset) -> Unit = { _, _ -> },
     managementContent: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -496,15 +500,21 @@ internal fun ClayHome(
                         Triple("clay", if (isFa) "کلی" else "Clay", Icons.Default.Dashboard)
                     ).forEach { (id, label, icon) ->
                         val selected = visualTheme == id
+                        var optionWindowPosition by remember(id) { mutableStateOf(Offset.Zero) }
                         Row(
-                            Modifier.fillMaxWidth().soft(
-                                RoundedCornerShape(18.dp),
-                                if (selected) lerp(clayRaised(), LocalClayColors.current.accent, 0.18f) else clayRaised(),
-                                if (selected) 8.dp else 4.dp
-                            ).clickable {
-                                onVisualTheme(id)
-                                showThemeDrawer = false
-                            }.padding(horizontal = 15.dp, vertical = 16.dp),
+                            Modifier.fillMaxWidth()
+                                .onGloballyPositioned { optionWindowPosition = it.positionInWindow() }
+                                .pointerInput(id) {
+                                    detectTapGestures { tap ->
+                                        onVisualTheme(id, optionWindowPosition + tap)
+                                        showThemeDrawer = false
+                                    }
+                                }
+                                .soft(
+                                    RoundedCornerShape(18.dp),
+                                    if (selected) lerp(clayRaised(), LocalClayColors.current.accent, 0.18f) else clayRaised(),
+                                    if (selected) 8.dp else 4.dp
+                                ).padding(horizontal = 15.dp, vertical = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(13.dp)
                         ) {
