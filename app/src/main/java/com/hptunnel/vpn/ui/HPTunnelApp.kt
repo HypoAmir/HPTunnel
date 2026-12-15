@@ -2211,14 +2211,28 @@ private fun HomeScreen(
     onSwitchMinimal: () -> Unit
 ) {
     if (LocalDarkGlass.current) {
+        // The globe rests slightly smaller while disconnected and expands smoothly on connect.
+        val globeScale by animateFloatAsState(
+            targetValue = if (connected) 1.18f else .86f,
+            animationSpec = spring(dampingRatio = .72f, stiffness = Spring.StiffnessLow),
+            label = "dark-glass-connected-globe-scale"
+        )
+        val glowStrength by animateFloatAsState(
+            targetValue = if (connected) 1f else .58f,
+            animationSpec = tween(850, easing = FastOutSlowInEasing),
+            label = "dark-glass-connected-glow"
+        )
         Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(if (connected) formatDuration(connectedSeconds) else "Boost your connection", color = SoftWhite, fontSize = if (connected) 30.sp else 18.sp, fontWeight = FontWeight.Bold)
             Text(if (connected) "Connecting Time" else "Secure • Private • Connected", color = Muted, fontSize = 11.sp)
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(278.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(290.dp).background(Brush.radialGradient(listOf(Color(0xFF1BADEB).copy(alpha = .22f), Color(0xFF203D91).copy(alpha = .12f), Color.Transparent)), CircleShape))
-                LiquidWorldGlobe(Modifier.fillMaxSize())
-                Surface(modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-18).dp).clickable { onToggle() }, color = Color(0xCC111A35), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB5EFFF).copy(alpha = .78f)), shadowElevation = 12.dp) {
+            Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(290.dp).graphicsLayer { scaleX = .88f + .12f * glowStrength; scaleY = .88f + .12f * glowStrength }.background(Brush.radialGradient(listOf(Color(0xFF1BADEB).copy(alpha = .30f * glowStrength), Color(0xFF203D91).copy(alpha = .16f * glowStrength), Color.Transparent)), CircleShape))
+                LiquidWorldGlobe(Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = globeScale
+                    scaleY = globeScale
+                })
+                Surface(modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-8).dp).clickable { onToggle() }, color = Color(0xCC111A35), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB5EFFF).copy(alpha = .78f)), shadowElevation = 12.dp) {
                     Text(if (connected) "Disconnect" else "Connect", modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp), color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
