@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -472,6 +473,10 @@ internal fun ClayHome(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)),
                 contentAlignment = if (isFa) Alignment.CenterStart else Alignment.CenterEnd
             ) {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = slideInHorizontally(initialOffsetX = { if (isFa) -it else it }, animationSpec = tween(360, easing = FastOutSlowInEasing)) + fadeIn(tween(300))
+                ) {
                 Column(
                     Modifier.fillMaxHeight().widthIn(max = 330.dp).fillMaxWidth(0.86f)
                         .soft(RoundedCornerShape(if (isFa) 0.dp else 28.dp, 28.dp, 28.dp, 0.dp), clayRaised(), 14.dp)
@@ -510,6 +515,7 @@ internal fun ClayHome(
                     }
                     Spacer(Modifier.weight(1f))
                     Text(if (isFa) "تغییر تم در تنظیمات هم اعمال می‌شود." else "Your choice is also applied in Settings.", color = clayMuted(), fontSize = 11.sp)
+                }
                 }
             }
         }
