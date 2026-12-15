@@ -1604,6 +1604,7 @@ fun HPTunnelApp() {
                                 ) else HomeScreen(
                                     s = s,
                                     connected = connected,
+                                    connectedSeconds = connectedSeconds,
                                     server = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.let { ServerConfig(it.id, it.name, "🔒", "${it.server}${it.port?.let { port -> ":$port" }.orEmpty()}", "") } else selected,
                                     protocol = protocolChoice,
                                     engineKey = settingsEngineKey,
@@ -1937,6 +1938,11 @@ fun HPTunnelApp() {
                 MinimalNavigation(s = s, tab = tab, connected = connected, onTab = { if (it != tab) { if (it == Tab.SERVERS) openServersOnEngine = false; tab = it } }, onConnect = toggleConnection)
             }
         } else {
+            Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 10.dp, start = 24.dp)) {
+                Surface(color = Color(0x553A5D83), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .20f))) {
+                    Text("⚡ Boost Now", modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = SoftWhite, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 22.dp)) {
                 var menuExpanded by remember { mutableStateOf(false) }
                 Box {
@@ -2168,6 +2174,38 @@ private fun HomeScreen(
     onCheckIp: () -> Unit,
     onSwitchMinimal: () -> Unit
 ) {
+    if (LocalDarkGlass.current) {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(if (connected) formatDuration(connectedSeconds) else "Boost your connection", color = SoftWhite, fontSize = if (connected) 30.sp else 18.sp, fontWeight = FontWeight.Bold)
+            Text(if (connected) "Connecting Time" else "Secure • Private • Connected", color = Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(278.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(290.dp).background(Brush.radialGradient(listOf(Color(0xFF1BADEB).copy(alpha = .22f), Color(0xFF203D91).copy(alpha = .12f), Color.Transparent)), CircleShape))
+                LiquidWorldGlobe(Modifier.fillMaxSize())
+                Surface(modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-18).dp).clickable { onToggle() }, color = Color(0xCC111A35), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB5EFFF).copy(alpha = .78f)), shadowElevation = 12.dp) {
+                    Text(if (connected) "Disconnect" else "Connect", modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp), color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            GlassCard(Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onChooseServer)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF162B49)), contentAlignment = Alignment.Center) { Text(server?.flag ?: "🌐", fontSize = 22.sp) }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(server?.name ?: "No server selected", color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(server?.endpoint ?: "Choose a saved server or import a config", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text("›", color = Color(0xFF9DEBFF), fontSize = 28.sp)
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassCard(Modifier.weight(1f)) { Text("↓ DOWNLOAD", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(5.dp)); Text(String.format(java.util.Locale.US, "%.2f Mbps", download), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                GlassCard(Modifier.weight(1f)) { Text("↑ UPLOAD", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(5.dp)); Text(String.format(java.util.Locale.US, "%.2f Mbps", upload), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            }
+        }
+        return
+    }
     if (LocalMinimalDesign.current) {
         MinimalHomeScreen(
             s = s, connected = connected, server = server, protocol = protocol, engineKey = engineKey, onEngineChange = onEngineChange, onProtocolChange = onProtocolChange, message = message,
