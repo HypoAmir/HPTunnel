@@ -18,6 +18,10 @@ import java.nio.charset.StandardCharsets
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicLong
+import java.net.Socket
+import java.net.InetSocketAddress
+import java.net.URL
+import java.net.HttpURLConnection
 
 /**
  * Runs in :xray so libXray's Go runtime never shares a process with WireGuard/AWG's Go runtime.
