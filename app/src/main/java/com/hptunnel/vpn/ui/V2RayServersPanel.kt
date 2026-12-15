@@ -341,6 +341,42 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 showTextDialog = true
             }
         }
+        if (profiles.isNotEmpty()) {
+            V2ImportAction(
+                if (pingAllRunning) (if (isFa) "در حال پینگ همه کانفیگ‌ها…" else "Pinging all configs…")
+                else (if (isFa) "پینگ همه کانفیگ‌ها" else "Ping all configs"),
+                Icons.Default.NetworkPing,
+                !busy && !pingAllRunning && pingingIds.isEmpty(),
+                Modifier.fillMaxWidth()
+            ) {
+                val targets = profiles
+                val targetIds = targets.map { it.id }.toSet()
+                pingAllRunning = true
+                pingingIds = pingingIds + targetIds
+                scope.launch {
+                    var completed = emptyMap<String, String>()
+                    try {
+                        targets.chunked(4).forEach { batch ->
+                            val batchResults = batch.map { profile ->
+                                async(Dispatchers.IO) { profile.id to probeV2RayProfile(profile, isFa) }
+                            }.awaitAll().toMap()
+                            completed = completed + batchResults
+                            pingResults = pingResults + batchResults
+                        }
+                        val successful = completed.values.count { it.endsWith(" ms") }
+                        Toast.makeText(
+                            context,
+                            if (isFa) "پینگ تمام شد؛ $successful از ${targets.size} کانفیگ پاسخ دادند"
+                            else "Ping complete: $successful of ${targets.size} configs responded",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } finally {
+                        pingingIds = pingingIds - targetIds
+                        pingAllRunning = false
+                    }
+                }
+            }
+        }
 
         if (!clayHomeMode) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -349,51 +385,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 color = LocalPalette.current.accentBright, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.weight(1f)
             )
-            if (profiles.isNotEmpty()) {
-                OutlinedButton(
-                    onClick = {
-                        val targets = profiles
-                        val targetIds = targets.map { it.id }.toSet()
-                        pingAllRunning = true
-                        pingingIds = pingingIds + targetIds
-                        scope.launch {
-                            var completed = emptyMap<String, String>()
-                            try {
-                                targets.chunked(4).forEach { batch ->
-                                    val batchResults = batch.map { profile ->
-                                        async(Dispatchers.IO) { profile.id to probeV2RayProfile(profile, isFa) }
-                                    }.awaitAll().toMap()
-                                    completed = completed + batchResults
-                                    pingResults = pingResults + batchResults
-                                }
-                                val successful = completed.values.count { it.endsWith(" ms") }
-                                Toast.makeText(
-                                    context,
-                                    if (isFa) "پینگ همه سرورها تمام شد؛ $successful از ${targets.size} سرور پاسخ دادند"
-                                    else "Ping complete: $successful of ${targets.size} servers responded",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } finally {
-                                pingingIds = pingingIds - targetIds
-                                pingAllRunning = false
-                            }
-                        }
-                    },
-                    enabled = !busy && !pingAllRunning && pingingIds.isEmpty(),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
-                    shape = RoundedCornerShape(11.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalPalette.current.accentBright)
-                ) {
-                    if (pingAllRunning) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = LocalPalette.current.accentBright)
-                    } else {
-                        Icon(Icons.Default.NetworkPing, contentDescription = null, modifier = Modifier.size(15.dp))
-                    }
-                    Spacer(Modifier.width(5.dp))
-                    Text(if (pingAllRunning) (if (isFa) "در حال پینگ…" else "Pinging…")
-                        else (if (isFa) "پینگ همه" else "Ping all"), fontSize = 10.sp, maxLines = 1)
-                }
-            }
+
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = LocalPalette.current.accent, strokeWidth = 2.dp)
         }
 
