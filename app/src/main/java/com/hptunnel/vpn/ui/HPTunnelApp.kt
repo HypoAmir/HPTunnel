@@ -4055,7 +4055,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                 Modifier.matchParentSize().background(
                     Brush.linearGradient(
                         colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.035f + 0.075f * gloss), accent.copy(alpha = 0.025f), Color.Transparent),
-                        start = Offset(size = 0f, y = 0f),
+                        start = Offset(x = 0f, y = 0f),
                         end = Offset(x = 900f * reflectionX, y = 520f)
                     )
                 )
