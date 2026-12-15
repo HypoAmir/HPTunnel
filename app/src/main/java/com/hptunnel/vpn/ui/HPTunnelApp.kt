@@ -2707,8 +2707,8 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
         )
         Spacer(Modifier.height(12.dp))
         if (engineKey != "OPENVPN") ImportTile(
-            title = s.scanQr,
-            subtitle = s.scanQrHint,
+            title = qrTitle,
+            subtitle = qrHint,
             icon = Icons.Default.QrCodeScanner,
             onClick = {
                 val options = ScanOptions()
@@ -2728,7 +2728,7 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
         )
         if (engineKey != "OPENVPN") Spacer(Modifier.height(12.dp))
         if (engineKey != "OPENVPN") ImportTile(
-            title = s.pasteConfig,
+            title = if (isAmnezia) { if (LocalLayoutDirection.current == LayoutDirection.Rtl) "چسباندن کانفیگ AmneziaWG" else "Paste AmneziaWG config" } else s.pasteConfig,
             subtitle = pasteHint,
             icon = Icons.Default.Storage,
             onClick = { showPaste = true }
