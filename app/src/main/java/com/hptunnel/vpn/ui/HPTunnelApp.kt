@@ -1290,7 +1290,7 @@ fun HPTunnelApp() {
                     // The capsule adds 6dp above/below the content, so the spacers shrink by the same                    // amount (2 + 6 instead of 8 + 12) and everything under the header stays where it was.
                     Spacer(Modifier.height(2.dp))
 
-                    if (!designMode) {
+                    if (!designMode && !LocalDarkGlass.current) {
                     // Main app header — capsule bar styled like the bottom navigation
                     val headerTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                     val headerShape = RoundedCornerShape(50)
@@ -1395,7 +1395,7 @@ fun HPTunnelApp() {
                             connected = connected,
                             connectedSeconds = connectedSeconds
                         )
-                    } else MinimalHeader(
+                    } else if (!LocalDarkGlass.current) MinimalHeader(
                         connected = connected,
                         connectedSeconds = connectedSeconds,
                     )
@@ -2149,6 +2149,7 @@ private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) 
 private fun HomeScreen(
     s: Strings,
     connected: Boolean,
+    connectedSeconds: Long,
     server: ServerConfig?,
     protocol: TunnelProtocol,
     engineKey: String,
