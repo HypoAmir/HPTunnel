@@ -1916,7 +1916,6 @@ fun HPTunnelApp() {
                 }
             }
         }
-        }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
@@ -1956,7 +1955,6 @@ fun HPTunnelApp() {
                 },
                 dismissButton = { TextButton(onClick = { showOpenVpnCredentials = false }) { Text(s.cancel, color = clayAwareMuted()) } }
             )
-        }
         }
     }
     }
