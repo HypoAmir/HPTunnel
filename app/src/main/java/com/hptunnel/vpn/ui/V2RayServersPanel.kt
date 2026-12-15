@@ -249,6 +249,43 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
     }
 
+    suspend fun refreshSubscriptionNow(subscription: V2RaySubscription): Int {
+        val urlText = subscription.url
+        val (body, info, title) = withContext(Dispatchers.IO) {
+            val connection = URL(urlText).openConnection() as HttpURLConnection
+            connection.connectTimeout = 12000
+            connection.readTimeout = 20000
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty("User-Agent", "HPTunnel")
+            try {
+                connection.connect()
+                require(connection.responseCode in 200..299) { "Subscription HTTP ${connection.responseCode}" }
+                val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val info = SubscriptionInfo.parse(connection.getHeaderField("subscription-userinfo"))
+                val titleHeader = connection.getHeaderField("profile-title").orEmpty()
+                val title = decodeSubscriptionTitle(titleHeader).ifBlank {
+                    URLDecoder.decode(urlText.substringAfterLast('/').substringBefore('?'), "UTF-8")
+                        .ifBlank { subscription.name }
+                }
+                Triple(body, info, title)
+            } finally {
+                connection.disconnect()
+            }
+        }
+        val parsed = withContext(Dispatchers.IO) { V2RayImportParser.parse(body) }
+        require(parsed.isNotEmpty()) { if (isFa) "اشتراک هیچ کانفیگ معتبری برنگرداند" else "Subscription returned no valid configs" }
+        val imported = parsed.map { it.copy(id = "${urlText.hashCode()}-${it.id}", sourceUrl = urlText) }
+        val merged = (profiles.filterNot { it.sourceUrl == urlText } + imported).distinctBy { it.id }
+        withContext(Dispatchers.IO) {
+            store.saveProfiles(merged)
+            store.saveSubscriptionRecord(V2RaySubscription(subscription.id, title, urlText, info))
+        }
+        profiles = merged
+        subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
+        onDataChanged()
+        return imported.size
+    }
+
     fun importSubscription(urlText: String) {
         scope.launch {
             busy = true
@@ -447,6 +484,34 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         }
 
         if (subscriptions.isNotEmpty()) {
+            V2ImportAction(
+                if (busy) (if (isFa) "در حال به‌روزرسانی اشتراک‌ها…" else "Updating subscriptions…")
+                else (if (isFa) "به‌روزرسانی همه اشتراک‌ها" else "Update all subscriptions"),
+                Icons.Default.Refresh,
+                !busy && !connected,
+                Modifier.fillMaxWidth()
+            ) {
+                scope.launch {
+                    busy = true
+                    var updatedCount = 0
+                    val failures = mutableListOf<String>()
+                    val targets = subscriptions.toList()
+                    targets.forEach { subscription ->
+                        runCatching { refreshSubscriptionNow(subscription) }
+                            .onSuccess { updatedCount += it }
+                            .onFailure { failures += "${subscription.name}: ${it.message ?: "Error"}" }
+                    }
+                    busy = false
+                    val message = if (isFa) {
+                        "به‌روزرسانی تمام شد؛ $updatedCount کانفیگ دریافت شد" +
+                            if (failures.isNotEmpty()) "؛ ${failures.size} اشتراک ناموفق" else ""
+                    } else {
+                        "Update complete: $updatedCount configs received" +
+                            if (failures.isNotEmpty()) "; ${failures.size} subscription(s) failed" else ""
+                    }
+                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                }
+            }
             if (LocalClay.current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = {
                     expandedSubscriptionIds = emptySet()
