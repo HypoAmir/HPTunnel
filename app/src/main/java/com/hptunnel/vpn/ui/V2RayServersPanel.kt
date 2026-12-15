@@ -803,8 +803,6 @@ internal fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, total
         }
     }
 }
-    }
-}
 
 internal fun decodeQrFromImage(context: Context, uri: Uri): String {
     val resolver = context.contentResolver
