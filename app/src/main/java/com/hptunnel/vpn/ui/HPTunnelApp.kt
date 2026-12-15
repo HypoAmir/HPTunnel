@@ -1383,6 +1383,7 @@ fun HPTunnelApp() {
                                 Tab.HOME -> if (LocalClay.current) ClayHome(
                                     isFa = language == "فارسی", connected = connected,
                                     serverName = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.name else selected?.name,
+                                    selectedV2RaySourceUrl = if (settingsEngineKey == "V2RAY") selectedV2RayProfile?.sourceUrl else null,
                                     engineKey = settingsEngineKey, download = downloadMbps.toDouble(), upload = uploadMbps.toDouble(), message = connectionMessage,
                                     profiles = profiles, selectedId = selected?.id,
                                     openVpnProfiles = openVpnProfiles, selectedOpenVpnId = selectedOpenVpnId, openVpnPings = openVpnPingResults,
