@@ -337,6 +337,32 @@ internal fun ClayHome(
                                             maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Text("${subscriptionProfiles.size} ${if (isFa) "سرور" else "servers"} · ${if (isFa) "اشتراک" else "Subscription"}",
                                             color = muted, fontSize = 11.sp)
+                                        val info = subscription.info
+                                        val remainingBytes = info.remainingBytes
+                                        val usageLabel = when {
+                                            info.isUnlimited -> if (isFa) "حجم نامحدود" else "Unlimited data"
+                                            remainingBytes != null -> {
+                                                val gb = remainingBytes.toDouble() / (1024.0 * 1024.0 * 1024.0)
+                                                if (isFa) String.format(java.util.Locale.US, "%.1f گیگابایت باقی‌مانده", gb)
+                                                else String.format(java.util.Locale.US, "%.1f GB remaining", gb)
+                                            }
+                                            else -> null
+                                        }
+                                        val secondsLeft = info.expireEpochSeconds?.minus(System.currentTimeMillis() / 1000L)
+                                        val timeLabel = secondsLeft?.let { seconds ->
+                                            val days = kotlin.math.ceil(seconds.coerceAtLeast(0L) / 86400.0).toLong()
+                                            if (isFa) {
+                                                val digits = days.toString().map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
+                                                if (seconds <= 0L) "اشتراک منقضی شده" else "${digits} روز باقی‌مانده"
+                                            } else if (seconds <= 0L) "Expired" else "${days} days remaining"
+                                        }
+                                        if (usageLabel != null || timeLabel != null) {
+                                            Text(
+                                                listOfNotNull(usageLabel, timeLabel).joinToString(" · "),
+                                                color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                                                maxLines = 2, overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                     Icon(if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
                                         contentDescription = null, tint = muted)
