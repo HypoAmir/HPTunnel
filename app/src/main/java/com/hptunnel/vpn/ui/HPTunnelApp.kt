@@ -921,7 +921,7 @@ fun HPTunnelApp() {
         if (value == visualTheme || themeWaveVisible) return
         themeTransitionScope.launch {
             themeWaveColor = when (value) {
-                "clay" -> clayColors.surface
+                "clay" -> Color(android.graphics.Color.parseColor(themePrefs.getString("clay_surface", CLAY_DEFAULT_SURFACE) ?: CLAY_DEFAULT_SURFACE))
                 "dark_glass" -> Color(0xFF0A111D)
                 else -> Color(0xFF07080B)
             }
