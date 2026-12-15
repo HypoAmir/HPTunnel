@@ -79,8 +79,6 @@ import com.hptunnel.vpn.v2ray.V2RayProfile
 import com.hptunnel.vpn.v2ray.V2RaySubscription
 import com.hptunnel.vpn.v2ray.V2RayProfileStore
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -88,8 +86,6 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.URLDecoder
 import java.nio.charset.CodingErrorAction
 import kotlin.math.PI
@@ -974,15 +970,4 @@ private fun decodeSubscriptionTitle(header: String): String {
 
     return runCatching { URLDecoder.decode(raw, "UTF-8").trim() }
         .getOrDefault(raw)
-}
-
-
-private fun probeV2RayProfile(profile: V2RayProfile, isFa: Boolean): String {
-    val started = System.nanoTime()
-    return runCatching {
-        Socket().use { socket ->
-            socket.connect(InetSocketAddress(profile.server, profile.port ?: error("Port unavailable")), 3000)
-        }
-        ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L).toString() + " ms"
-    }.getOrElse { if (isFa) "عدم پاسخ" else "Timeout" }
 }
