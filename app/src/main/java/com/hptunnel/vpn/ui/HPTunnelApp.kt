@@ -2557,6 +2557,42 @@ private fun ServersScreen(
 @Composable
 private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String, String?) -> Unit, onConfig: (String, String?) -> Unit) {
     val context = LocalContext.current
+    val isAmnezia = engineKey == "AMNEZIAWG"
+    val isOpenVpn = engineKey == "OPENVPN"
+    val protocolName = if (isAmnezia) "AmneziaWG" else "WireGuard"
+    val importDescription = when {
+        isOpenVpn -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "فایل پیکربندی OpenVPN با پسوند ovpn را وارد کن." else "Import an OpenVPN tunnel profile (.ovpn)."
+        isAmnezia -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "فایل یا متن پیکربندی تونل AmneziaWG را وارد کن." else "Import an AmneziaWG tunnel configuration."
+        else -> s.importDesc
+    }
+    val fileTitle = when {
+        isAmnezia -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "وارد کردن فایل AmneziaWG (.conf)" else "Import AmneziaWG (.conf)"
+        else -> s.importFile
+    }
+    val fileHint = when {
+        isAmnezia -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "انتخاب فایل پیکربندی AmneziaWG" else "Choose an AmneziaWG configuration file"
+        else -> s.importFileHint
+    }
+    val qrTitle = when {
+        isAmnezia -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "اسکن QR امنزیا" else "Scan AmneziaWG QR code"
+        else -> s.scanQr
+    }
+    val qrHint = when {
+        isAmnezia -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "خواندن QR کانفیگ AmneziaWG" else "Read an AmneziaWG configuration QR"
+        else -> s.scanQrHint
+    }
+    val pasteTitle = if (isAmnezia) {
+        if (LocalLayoutDirection.current == LayoutDirection.Rtl) "چسباندن کانفیگ AmneziaWG" else "Paste AmneziaWG config"
+    } else s.pasteTitle
+    val pasteHint = if (isAmnezia) {
+        if (LocalLayoutDirection.current == LayoutDirection.Rtl) "متن [Interface] و [Peer] کانفیگ امنزیا را وارد کن" else "Paste the AmneziaWG [Interface] and [Peer] text"
+    } else s.pasteConfigHint
+    val pastePlaceholder = if (isAmnezia) "[Interface]\\nPrivateKey = …\\n\\n[Peer]\\n…" else s.pastePlaceholder
+    val privacyNote = when {
+        isOpenVpn -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "فایل پروفایل و اطلاعات ورود OpenVPN روی همین دستگاه باقی می‌مانند. فایل‌های خصوصی را با دیگران به اشتراک نگذار." else "Your OpenVPN profile and credentials stay on this device. Never share private profile files or login details."
+        isAmnezia -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "کلید خصوصی AmneziaWG روی همین دستگاه باقی می‌ماند. فایل کانفیگ یا کلید خصوصی را به اشتراک نگذار." else "Your AmneziaWG private key stays on this device. Never share your configuration file or private key."
+        else -> s.privacyNote
+    }
     var showPaste by remember { mutableStateOf(false) }
     var pastedText by remember { mutableStateOf("") }
     var pendingOpenVpnImport by remember { mutableStateOf<Pair<String, String?>?>(null) }
@@ -2654,7 +2690,7 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
 
     Column(Modifier.fillMaxWidth().padding(bottom = 28.dp)) {
         Text(s.addConfig, color = clayAwareText(SoftWhite), fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-        Text(s.importDesc, color = clayAwareMuted(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(importDescription, color = clayAwareMuted(), fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(22.dp))
 
         if (engineKey == "OPENVPN") ImportTile(
@@ -2665,8 +2701,8 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
         )
         Spacer(Modifier.height(12.dp))
         if (engineKey != "OPENVPN") ImportTile(
-            title = s.importFile,
-            subtitle = s.importFileHint,
+            title = fileTitle,
+            subtitle = fileHint,
             icon = Icons.Default.Add,
             onClick = { filePicker.launch(arrayOf("*/*")) }
         )
@@ -2678,7 +2714,7 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
             onClick = {
                 val options = ScanOptions()
                     .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                    .setPrompt(s.scanQr)
+                    .setPrompt(qrTitle)
                     .setBeepEnabled(false)
                     .setOrientationLocked(false)
                 qrScanner.launch(options)
@@ -2694,13 +2730,13 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
         if (engineKey != "OPENVPN") Spacer(Modifier.height(12.dp))
         if (engineKey != "OPENVPN") ImportTile(
             title = s.pasteConfig,
-            subtitle = s.pasteConfigHint,
+            subtitle = pasteHint,
             icon = Icons.Default.Storage,
             onClick = { showPaste = true }
         )
 
         Spacer(Modifier.height(16.dp))
-        Text(s.privacyNote, color = clayAwareMuted(), fontSize = 11.sp, lineHeight = 15.sp)
+        Text(privacyNote, color = clayAwareMuted(), fontSize = 11.sp, lineHeight = 15.sp)
     }
 
     if (showPaste) {
@@ -2710,14 +2746,14 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
             titleContentColor = SoftWhite,
             textContentColor = SoftWhite,
             title = {
-                Text(s.pasteTitle, fontWeight = FontWeight.Bold)
+                Text(pasteTitle, fontWeight = FontWeight.Bold)
             },
             text = {
                 OutlinedTextField(
                     value = pastedText,
                     onValueChange = { pastedText = it },
                     modifier = Modifier.fillMaxWidth().height(220.dp),
-                    placeholder = { Text(s.pastePlaceholder, color = clayAwareMuted()) },
+                    placeholder = { Text(pastePlaceholder, color = clayAwareMuted()) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = LocalPalette.current.accent,
                         unfocusedBorderColor = GlassBorder,
