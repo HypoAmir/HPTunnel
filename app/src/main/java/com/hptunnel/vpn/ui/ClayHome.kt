@@ -267,7 +267,7 @@ internal fun ClayHome(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(displayServerName.ifBlank { if (isFa) "انتخاب سرور" else "Select server" },
-                    color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, softWrap = true, overflow = TextOverflow.Clip)
+                    color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, softWrap = true, overflow = TextOverflow.Clip)
                 Text(selectedSubscriptionName?.takeIf { engineKey == "V2RAY" && it.isNotBlank() } ?: engineLabel,
                     color = muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
