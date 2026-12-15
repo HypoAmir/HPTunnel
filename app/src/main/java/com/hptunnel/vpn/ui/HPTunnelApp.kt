@@ -1478,8 +1478,13 @@ fun HPTunnelApp() {
                                             activity?.pingAllProfiles(engineProfiles) { r -> r.onSuccess { profiles = activity?.loadProfiles().orEmpty() } }
                                         }
                                     },
-                                    onManage = { clayServerPickerRequest++ },
+                                    onManage = {},
                                     onSettings = { tab = Tab.SETTINGS },
+                                    visualTheme = visualTheme,
+                                    onVisualTheme = { value ->
+                                        visualTheme = value
+                                        themePrefs.edit().putString("visual_theme", value).apply()
+                                    },
                                     managementContent = {
                                         if (settingsEngineKey == "V2RAY") {
                                             V2RayServersPanel(
