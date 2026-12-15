@@ -835,6 +835,7 @@ fun HPTunnelApp() {
     var tab by remember { mutableStateOf(Tab.HOME) }
     var openServersOnEngine by remember { mutableStateOf(false) }
     var clayServerPickerRequest by remember { mutableIntStateOf(0) }
+    var claySubscriptionRefreshId by remember { mutableStateOf<String?>(null) }
     BackHandler(enabled = tab != Tab.HOME) { tab = Tab.HOME; openServersOnEngine = false }
     var connected by remember { mutableStateOf(false) }
     // Decrypting saved profiles touches Android Keystore and must never block the UI thread.
@@ -1532,6 +1533,7 @@ fun HPTunnelApp() {
                                     },
                                     onManage = {},
                                     onSettings = { tab = Tab.SETTINGS },
+                                    onUpdateSubscription = { subscriptionId -> claySubscriptionRefreshId = subscriptionId },
                                     visualTheme = visualTheme,
                                     onVisualTheme = { value, point -> changeVisualTheme(value, point) },
                                     managementContent = {
@@ -1540,6 +1542,8 @@ fun HPTunnelApp() {
                                                 language,
                                                 clayHomeMode = true,
                                                 onDataChanged = { clayServerPickerRequest++ },
+                                                 refreshSubscriptionId = claySubscriptionRefreshId,
+                                                 onRefreshHandled = { claySubscriptionRefreshId = null },
                                                 onProfileSelected = { profile ->
                                                     selectedV2RayProfile = profile
                                                     if (profile != null) {
