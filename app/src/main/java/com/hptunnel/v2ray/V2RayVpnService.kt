@@ -191,7 +191,7 @@ class V2RayVpnService : VpnService() {
             } finally {
                 connection.disconnect()
             }
-            ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+            return ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
         } finally {
             stopCoreOnly()
         }
