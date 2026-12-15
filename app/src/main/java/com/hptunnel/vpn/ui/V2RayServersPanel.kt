@@ -131,7 +131,7 @@ private fun v2MutedColor(): Color = if (LocalClay.current) {
 } else V2Muted
 
 @Composable
-fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}, clayHomeMode: Boolean = false, onDataChanged: () -> Unit = {}) {
+fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Unit = {}, clayHomeMode: Boolean = false, onDataChanged: () -> Unit = {}, refreshSubscriptionId: String? = null, onRefreshHandled: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? MainActivity
     val store = remember(context) { V2RayProfileStore(context) }
@@ -284,6 +284,30 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         subscriptions = withContext(Dispatchers.IO) { store.loadSubscriptions() }
         onDataChanged()
         return imported.size
+    }
+
+    LaunchedEffect(refreshSubscriptionId) {
+        val requestedId = refreshSubscriptionId ?: return@LaunchedEffect
+        val target = subscriptions.firstOrNull { it.id == requestedId }
+        if (target == null) {
+            onRefreshHandled()
+            return@LaunchedEffect
+        }
+        busy = true
+        try {
+            val count = refreshSubscriptionNow(target)
+            Toast.makeText(context,
+                if (isFa) "اشتراک به‌روزرسانی شد؛ $count کانفیگ دریافت شد"
+                else "Subscription updated: $count configs received",
+                Toast.LENGTH_LONG).show()
+        } catch (error: Throwable) {
+            Toast.makeText(context,
+                error.message ?: if (isFa) "به‌روزرسانی اشتراک ناموفق بود" else "Subscription update failed",
+                Toast.LENGTH_LONG).show()
+        } finally {
+            busy = false
+            onRefreshHandled()
+        }
     }
 
     fun importSubscription(urlText: String) {
@@ -483,7 +507,7 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
             }
         }
 
-        if (subscriptions.isNotEmpty()) {
+        if (!clayHomeMode && subscriptions.isNotEmpty()) {
             V2ImportAction(
                 if (busy) (if (isFa) "در حال به‌روزرسانی اشتراک‌ها…" else "Updating subscriptions…")
                 else (if (isFa) "به‌روزرسانی همه اشتراک‌ها" else "Update all subscriptions"),
