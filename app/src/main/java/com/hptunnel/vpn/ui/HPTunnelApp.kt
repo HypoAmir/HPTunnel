@@ -2584,7 +2584,9 @@ private fun ServersScreen(
                 } else visibleOpenVpn.forEach { profile ->
                     val active = selectedOpenVpnId == profile.id
                     val key = "OVPN:" + profile.id
-                    GlassCard(Modifier.fillMaxWidth().border(if (active) 1.5.dp else 1.dp, accent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
+                    val cardScale by animateFloatAsState(if (active) 1.012f else 1f, tween(260, easing = FastOutSlowInEasing), label = "openvpn-server-selected-scale")
+                    GlassCard(Modifier.fillMaxWidth().graphicsLayer { scaleX = cardScale; scaleY = cardScale }
+                        .border(if (active) 1.5.dp else 1.dp, accent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onSelectOpenVpn(profile) }) {
                                 Text(profile.name, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -2617,7 +2619,9 @@ private fun ServersScreen(
                     val active = selectedId == profile.id
                     val key = "WG:" + profile.id
                     val profileAccent = if (profile.protocolOverride == "AMNEZIAWG") themed(Color(0xFFB18AFF), LocalPalette.current.accent) else themed(Color(0xFF55B5FF), LocalPalette.current.accent)
-                    GlassCard(Modifier.fillMaxWidth().border(if (active) 1.5.dp else 1.dp, profileAccent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
+                    val cardScale by animateFloatAsState(if (active) 1.012f else 1f, tween(260, easing = FastOutSlowInEasing), label = "wireguard-server-selected-scale")
+                    GlassCard(Modifier.fillMaxWidth().graphicsLayer { scaleX = cardScale; scaleY = cardScale }
+                        .border(if (active) 1.5.dp else 1.dp, profileAccent.copy(alpha = if (active) .8f else .28f), RoundedCornerShape(20.dp))) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f).clickable { onSelect(profile) }) {
                                 Text(profile.name, color = clayAwareText(SoftWhite), fontWeight = FontWeight.Bold, fontSize = 14.sp)
