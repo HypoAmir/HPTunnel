@@ -2559,7 +2559,6 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
     val context = LocalContext.current
     val isAmnezia = engineKey == "AMNEZIAWG"
     val isOpenVpn = engineKey == "OPENVPN"
-    val protocolName = if (isAmnezia) "AmneziaWG" else "WireGuard"
     val importDescription = when {
         isOpenVpn -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "فایل پیکربندی OpenVPN با پسوند ovpn را وارد کن." else "Import an OpenVPN tunnel profile (.ovpn)."
         isAmnezia -> if (LocalLayoutDirection.current == LayoutDirection.Rtl) "فایل یا متن پیکربندی تونل AmneziaWG را وارد کن." else "Import an AmneziaWG tunnel configuration."
