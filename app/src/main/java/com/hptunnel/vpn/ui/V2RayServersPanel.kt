@@ -2,6 +2,12 @@ package com.hptunnel.vpn.ui
 
 import android.content.Intent
 import android.content.Context
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import com.hptunnel.vpn.v2ray.V2RayVpnService
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
@@ -147,6 +153,56 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
     var pingResults by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var pingingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pingAllRunning by remember { mutableStateOf(false) }
+    val pendingProbeRequests = remember { mutableStateMapOf<String, CompletableDeferred<String>>() }
+
+    DisposableEffect(context) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != V2RayVpnService.ACTION_PROBE_RESULT) return
+                val id = intent.getStringExtra(V2RayVpnService.EXTRA_PROFILE_ID).orEmpty()
+                val latency = intent.getLongExtra(V2RayVpnService.EXTRA_LATENCY_MS, -1L)
+                val error = intent.getStringExtra(V2RayVpnService.EXTRA_ERROR)
+                val result = if (latency >= 0L) "$latency ms"
+                    else if (isFa) "ناموفق" else "Failed"
+                pingResults = pingResults + (id to result)
+                pendingProbeRequests.remove(id)?.complete(result)
+            }
+        }
+        ContextCompat.registerReceiver(
+            context, receiver, IntentFilter(V2RayVpnService.ACTION_PROBE_RESULT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+            pendingProbeRequests.values.forEach { it.cancel() }
+            pendingProbeRequests.clear()
+        }
+    }
+
+    suspend fun requestRealPing(profile: V2RayProfile): String {
+        val deferred = CompletableDeferred<String>()
+        pendingProbeRequests[profile.id] = deferred
+        val intent = Intent(context, V2RayVpnService::class.java).apply {
+            action = V2RayVpnService.ACTION_PROBE
+            putExtra(V2RayVpnService.EXTRA_PROFILE_ID, profile.id)
+            putExtra(V2RayVpnService.EXTRA_CONFIG, profile.raw)
+        }
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) context.startForegroundService(intent)
+            else context.startService(intent)
+            return withTimeout(25000L) { deferred.await() }
+        } catch (error: Throwable) {
+            pendingProbeRequests.remove(profile.id)
+            val message = error.message.orEmpty()
+            val result = if (isFa) {
+                if (message.contains("اتصال فعال")) "ابتدا قطع کن" else "ناموفق"
+            } else {
+                if (message.contains("active V2Ray")) "Disconnect first" else "Failed"
+            }
+            pingResults = pingResults + (profile.id to result)
+            return result
+        }
+    }
     var expandedSubscriptionIds by rememberSaveable { mutableStateOf<Set<String>>(emptySet()) }
     var selectedUsageSubscriptionId by rememberSaveable { mutableStateOf("") }
     var deletingSubscription by remember { mutableStateOf<V2RaySubscription?>(null) }
@@ -356,12 +412,11 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                 scope.launch {
                     var completed = emptyMap<String, String>()
                     try {
-                        targets.chunked(4).forEach { batch ->
-                            val batchResults = batch.map { profile ->
-                                async(Dispatchers.IO) { profile.id to probeV2RayProfile(profile, isFa) }
-                            }.awaitAll().toMap()
-                            completed = completed + batchResults
-                            pingResults = pingResults + batchResults
+                        targets.forEach { profile ->
+                            val result = requestRealPing(profile)
+                            completed = completed + (profile.id to result)
+                            pingResults = pingResults + (profile.id to result)
+                            pingingIds = pingingIds - profile.id
                         }
                         val successful = completed.values.count { it.endsWith(" ms") }
                         Toast.makeText(
@@ -477,9 +532,8 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                                 }, {
                                     pingingIds = pingingIds + profile.id
                                     scope.launch {
-                                        val result = withContext(Dispatchers.IO) { probeV2RayProfile(profile, isFa) }
-                                        pingResults = pingResults + (profile.id to result)
-                                        pingingIds = pingingIds - profile.id
+                                        try { requestRealPing(profile) }
+                                        finally { pingingIds = pingingIds - profile.id }
                                     }
                                 }, {
                                     val next = profiles.filterNot { it.id == profile.id }
@@ -519,9 +573,8 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
                     }, {
                         pingingIds = pingingIds + profile.id
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { probeV2RayProfile(profile, isFa) }
-                            pingResults = pingResults + (profile.id to result)
-                            pingingIds = pingingIds - profile.id
+                            try { requestRealPing(profile) }
+                            finally { pingingIds = pingingIds - profile.id }
                         }
                     }, {
                         val next = profiles.filterNot { it.id == profile.id }
