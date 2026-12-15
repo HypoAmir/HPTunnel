@@ -2203,8 +2203,9 @@ private fun HomeScreen(
                         .graphicsLayer { rotationZ = -32f }.background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .46f), Color.Transparent)), CircleShape))
                     BoltGlyph(fill = boltFill, modifier = Modifier.size(76.dp))
                 }
+                val sphereAccentBright = LocalPalette.current.accentBright
                 Canvas(Modifier.size(202.dp)) {
-                    drawCircle(brush = Brush.sweepGradient(listOf(Color.Transparent, LocalPalette.current.accentBright.copy(alpha = .8f), Color.White.copy(alpha = .7f), Color.Transparent)), style = Stroke(width = 1.4.dp.toPx()), radius = size.minDimension * .48f)
+                    drawCircle(brush = Brush.sweepGradient(listOf(Color.Transparent, sphereAccentBright.copy(alpha = .8f), Color.White.copy(alpha = .7f), Color.Transparent)), style = Stroke(width = 1.4.dp.toPx()), radius = size.minDimension * .48f)
                 }
             } else {
                 if (connected) {
