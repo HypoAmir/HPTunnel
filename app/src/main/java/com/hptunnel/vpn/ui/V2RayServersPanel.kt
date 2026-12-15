@@ -626,15 +626,19 @@ fun V2RayServersPanel(language: String, onProfileSelected: (V2RayProfile?) -> Un
         var input by remember { mutableStateOf(pastedText) }
         AlertDialog(
             onDismissRequest = { showTextDialog = false },
-            containerColor = LocalPalette.current.accent.copy(alpha = 0.13f),
+            containerColor = if (LocalClay.current) LocalClayColors.current.surface else LocalPalette.current.accent.copy(alpha = 0.98f),
+            shape = RoundedCornerShape(26.dp),
+            tonalElevation = 12.dp,
             titleContentColor = v2TextColor(),
             textContentColor = v2TextColor(),
-            title = { Text(if (isFa) "افزودن کانفیگ یا اشتراک" else "Import V2Ray config / subscription") },
+            title = { Text(if (isFa) "افزودن کانفیگ یا اشتراک" else "Import V2Ray config / subscription", fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    modifier = Modifier.fillMaxWidth().height(210.dp),
+                    modifier = Modifier.fillMaxWidth().height(190.dp),
+                    minLines = 4,
+                    maxLines = 7,
                     placeholder = { Text("vless://…  /  vmess://…  /  https://subscription…", color = v2MutedColor()) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = LocalPalette.current.accent,
