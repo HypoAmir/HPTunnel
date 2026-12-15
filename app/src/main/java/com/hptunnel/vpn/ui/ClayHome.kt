@@ -118,7 +118,7 @@ internal fun ClayHome(
     onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
     onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
     onUpdateWg: (StoredProfile, String, String) -> Unit, onUpdateOpenVpn: (OpenVpnProfile, String, String) -> Unit,
-    onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
+    onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit, onUpdateSubscription: (String) -> Unit = {},
     visualTheme: String = "clay", onVisualTheme: (String, Offset) -> Unit = { _, _ -> },
     managementContent: @Composable () -> Unit
 ) {
@@ -339,8 +339,14 @@ internal fun ClayHome(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(9.dp)
                                 ) {
-                                    Box(Modifier.size(39.dp).soft(CircleShape, Color(0xFFE7E0F0), 3.dp), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.CloudDownload, contentDescription = null, tint = Color(0xFF8F80AD))
+                                    Box(
+                                        Modifier.size(39.dp).soft(CircleShape, Color(0xFFE7E0F0), 3.dp)
+                                            .clickable { onUpdateSubscription(subscription.id) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.CloudDownload,
+                                            contentDescription = if (isFa) "به‌روزرسانی اشتراک" else "Update subscription",
+                                            tint = Color(0xFF8F80AD))
                                     }
                                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(subscription.name, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
