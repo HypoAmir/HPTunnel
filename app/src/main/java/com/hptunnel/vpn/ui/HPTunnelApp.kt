@@ -2112,41 +2112,77 @@ private fun SplashScreen(title: String, tagline: String, isRtl: Boolean) {
 @Composable
 private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) {
     val transition = rememberInfiniteTransition(label = "liquid-world-globe")
-    val orbit by transition.animateFloat(-7f, 7f, infiniteRepeatable(tween(7200, easing = LinearEasing), repeatMode = RepeatMode.Reverse), label = "globe-orbit")
-    val pulse by transition.animateFloat(.78f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "globe-pulse")
-    Canvas(modifier) {
+    // A continuous, linear 360-degree spin makes the globe itself visibly rotate.
+    val spin by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "globe-spin"
+    )
+    // Network nodes orbit at a different speed from the globe surface.
+    val orbit by transition.animateFloat(
+        initialValue = 0f, targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(12500, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "globe-network-orbit"
+    )
+    val pulse by transition.animateFloat(
+        initialValue = .72f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        label = "globe-pulse"
+    )
+    Canvas(
+        modifier.graphicsLayer {
+            // Perspective makes the rotating globe read as a sphere, not a flat rotating icon.
+            rotationY = spin
+            rotationX = -7f
+            cameraDistance = 11f * density
+        }
+    ) {
         val cx = size.width * .5f
         val cy = size.height * .5f
         val r = size.minDimension * .34f
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF8DEBFF).copy(alpha = .58f), Color(0xFF138DCA).copy(alpha = .30f), Color(0xFF05244D).copy(alpha = .96f), Color(0xFF020B1C)), center = Offset(cx-r*.34f, cy-r*.42f), radius = r*2f), r, Offset(cx,cy))
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color(0xFF8DEBFF).copy(alpha = .58f), Color(0xFF138DCA).copy(alpha = .30f), Color(0xFF05244D).copy(alpha = .96f), Color(0xFF020B1C)),
+                center = Offset(cx-r*.34f, cy-r*.42f), radius = r*2f
+            ), r, Offset(cx,cy)
+        )
         drawCircle(Color(0xFF9DEBFF).copy(alpha = .8f), r, Offset(cx,cy), style = Stroke(1.25.dp.toPx()))
+        // Animated latitude bands shimmer as the sphere rotates.
         for (factor in listOf(.28f,.56f,.80f)) {
-            drawArc(Color(0xFF9CEBFF).copy(alpha = .34f*pulse), 0f, 360f, false, Offset(cx-r,cy-r*factor), Size(r*2f,r*factor*2f), style = Stroke(.8.dp.toPx()))
+            drawArc(
+                Color(0xFF9CEBFF).copy(alpha = (.22f + .18f*pulse)),
+                0f, 360f, false,
+                Offset(cx-r,cy-r*factor), Size(r*2f,r*factor*2f),
+                style = Stroke(.8.dp.toPx())
+            )
         }
-        for (factor in listOf(.32f,.62f,.88f)) {
-            val w = r*factor
+        // Curved meridians give the surface a recognisable globe structure.
+        val meridianShift = kotlin.math.sin(spin * (Math.PI.toFloat()/180f))
+        for (factor in listOf(.30f,.58f,.84f)) {
+            val w = r*factor*(.22f + .78f*kotlin.math.abs(meridianShift))
             val p = Path().apply {
                 moveTo(cx,cy-r)
                 cubicTo(cx+w,cy-r*.55f,cx+w,cy+r*.55f,cx,cy+r)
                 cubicTo(cx-w,cy+r*.55f,cx-w,cy-r*.55f,cx,cy-r)
             }
-            drawPath(p,Color(0xFFB5F2FF).copy(alpha=.48f),style=Stroke(.9.dp.toPx()))
+            drawPath(p,Color(0xFFB5F2FF).copy(alpha=.36f+.16f*pulse),style=Stroke(.9.dp.toPx()))
         }
+        // Animated communication links and moving data points.
         val a0 = (motion+orbit)*(Math.PI.toFloat()/180f)
         for(i in 0..8) {
             val a=i*(Math.PI.toFloat()*2f/9f)+a0
             val x=cx+kotlin.math.cos(a)*r*1.18f
             val y=cy+kotlin.math.sin(a)*r*.62f
-            drawLine(Color(0xFF9DEBFF).copy(alpha=.24f),Offset(cx,cy),Offset(x,y),.65.dp.toPx())
-            drawCircle(Color(0xFFD8FAFF).copy(alpha=.8f),1.7.dp.toPx(),Offset(x,y))
+            drawLine(Color(0xFF9DEBFF).copy(alpha=.18f+.15f*pulse),Offset(cx,cy),Offset(x,y),.65.dp.toPx())
+            drawCircle(Color(0xFFD8FAFF).copy(alpha=.55f+.4f*pulse),1.7.dp.toPx(),Offset(x,y))
         }
         for(i in 0..4) {
             val a=i*1.2566f+a0*.55f
             val x=cx+kotlin.math.cos(a)*r*1.28f
             val y=cy+kotlin.math.sin(a)*r*.76f
-            drawCircle(Color(0xFF8BE8FF).copy(alpha=.22f),5.dp.toPx(),Offset(x,y),style=Stroke(.8.dp.toPx()))
+            drawCircle(Color(0xFF8BE8FF).copy(alpha=.18f+.12f*pulse),5.dp.toPx(),Offset(x,y),style=Stroke(.8.dp.toPx()))
         }
-        drawCircle(Color.White.copy(alpha=.28f*pulse),r*.18f,Offset(cx-r*.38f,cy-r*.48f))
+        drawCircle(Color.White.copy(alpha=.24f*pulse),r*.18f,Offset(cx-r*.38f,cy-r*.48f))
     }
 }
 
