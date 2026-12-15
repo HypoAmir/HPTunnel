@@ -4082,22 +4082,14 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                 Box(Modifier.fillMaxWidth(0.72f).height((10f + 18f * gloss).dp)
                     .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.025f + 0.11f * gloss), Color.Transparent))))
             }
-            val glassMotion = rememberInfiniteTransition(label = "glass-card-reflection")
-            val reflectionX by glassMotion.animateFloat(
-                initialValue = -0.85f,
-                targetValue = 1.85f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = (5200 / LocalDarkGlassMotion.current.coerceAtLeast(0.25f)).toInt(), easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "glass-reflection-position"
-            )
+            // Static specular sheen keeps large server lists GPU-light; the animated
+            // hero sphere carries the continuous reflection motion for this theme.
             Box(
                 Modifier.matchParentSize().background(
                     Brush.linearGradient(
-                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.035f + 0.075f * gloss), accent.copy(alpha = 0.025f), Color.Transparent),
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.025f + 0.055f * gloss), accent.copy(alpha = 0.02f), Color.Transparent),
                         start = Offset(x = 0f, y = 0f),
-                        end = Offset(x = 900f * reflectionX, y = 520f)
+                        end = Offset(x = 720f, y = 460f)
                     )
                 )
             )
