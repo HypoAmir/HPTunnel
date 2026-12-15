@@ -748,19 +748,61 @@ internal fun SubscriptionWaterBubble(usedFraction: Float, usedBytes: Long, total
             }
             drawCircle(accentBright, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (!showDetails) (if (isFa) "حجم" else "DATA") else formatV2Bytes(usedBytes),
-                color = if (animatedFraction > 0.42f) Color.White else Color(0xFF163A59),
-                fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-            Text(if (!showDetails) (if (isFa) "برای نمایش" else "TAP") else if (unlimited) {
-                if (isFa) "مصرف‌شده • نامحدود" else "USED • UNLIMITED"
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (showDetails) {
+                Text(
+                    formatV2Bytes(usedBytes),
+                    color = if (animatedFraction > 0.42f) Color.White else Color(0xFF163A59),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Text(
+                    if (unlimited) {
+                        if (isFa) "مصرف‌شده • نامحدود" else "USED • UNLIMITED"
+                    } else {
+                        if (isFa) "مصرف‌شده" else "USED"
+                    },
+                    color = if (animatedFraction > 0.42f) Color.White.copy(alpha = 0.92f) else Color(0xFF315D80),
+                    fontSize = 7.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (!unlimited && totalBytes != null) {
+                    Text(
+                        if (isFa) "${formatV2Bytes(remainingBytes)} باقی‌مانده" else "${formatV2Bytes(remainingBytes)} LEFT",
+                        color = if (animatedFraction > 0.42f) Color.White.copy(alpha = 0.88f) else Color(0xFF315D80),
+                        fontSize = 6.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             } else {
-                val percent = totalBytes?.takeIf { it > 0L }?.let { (usedBytes.toDouble() * 100.0 / it).toInt() }
-                val remaining = formatV2Bytes(remainingBytes)
-                if (isFa) "$percent٪ • $remaining مانده" else "$percent% • $remaining left"
-            }, color = if (animatedFraction > 0.42f) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
-                fontSize = 8.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    if (isFa) "حجم" else "DATA",
+                    color = if (animatedFraction > 0.42f) Color.White else Color(0xFF163A59),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1
+                )
+                Text(
+                    if (isFa) "برای نمایش" else "TAP",
+                    color = if (animatedFraction > 0.42f) Color.White.copy(alpha = 0.9f) else Color(0xFF315D80),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+            }
         }
+    }
+}
     }
 }
 
