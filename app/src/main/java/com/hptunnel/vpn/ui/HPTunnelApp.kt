@@ -2190,14 +2190,14 @@ private fun HomeScreen(
                         .clip(CircleShape)
                         .background(Brush.radialGradient(
                             colors = listOf(Color(0xFFBDEEFF).copy(alpha = .52f), Color(0xFF397EAC).copy(alpha = .34f), Color(0xFF122C4B).copy(alpha = .96f), Color(0xFF071525)),
-                            center = androidx.compose.ui.geometry.Offset(.30f, .22f), radius = 260f
+                            center = androidx.compose.ui.geometry.Offset(54f, 42f), radius = 260f
                         ))
                         .border(1.4.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = .86f), LocalPalette.current.accentBright.copy(alpha = .72f), Color.White.copy(alpha = .16f))), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(Modifier.fillMaxSize().background(Brush.radialGradient(
                         colors = listOf(Color.White.copy(alpha = .52f), Color.White.copy(alpha = .12f), Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(.27f + sphereShine * .12f, .16f), radius = 115f
+                        center = androidx.compose.ui.geometry.Offset(48f + sphereShine * 18f, 30f), radius = 115f
                     )))
                     Box(Modifier.align(Alignment.TopStart).offset(x = 28.dp, y = 18.dp).size(48.dp, 20.dp)
                         .graphicsLayer { rotationZ = -32f }.background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = .46f), Color.Transparent)), CircleShape))
