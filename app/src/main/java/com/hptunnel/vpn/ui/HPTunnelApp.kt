@@ -4005,7 +4005,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
         return
     }
     Box(
-        modifier.clip(shape).then(
+        modifier.then(if (darkGlass) Modifier.shadow(18.dp, shape, clip = false, ambientColor = accent.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.55f)) else Modifier).clip(shape).then(
             when {
                 darkGlass -> {
                     val gloss = LocalDarkGlassGloss.current.coerceIn(0f, 1f)
@@ -4041,6 +4041,25 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                 Box(Modifier.fillMaxWidth(0.72f).height((10f + 18f * gloss).dp)
                     .background(Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.025f + 0.11f * gloss), Color.Transparent))))
             }
+            val glassMotion = rememberInfiniteTransition(label = "glass-card-reflection")
+            val reflectionX by glassMotion.animateFloat(
+                initialValue = -0.85f,
+                targetValue = 1.85f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = (5200 / LocalDarkGlassMotion.current.coerceAtLeast(0.25f)).toInt(), easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "glass-reflection-position"
+            )
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.035f + 0.075f * gloss), accent.copy(alpha = 0.025f), Color.Transparent),
+                        start = Offset(size = 0f, y = 0f),
+                        end = Offset(x = 900f * reflectionX, y = 520f)
+                    )
+                )
+            )
         }
         if (!minimal) {
             if (style == GlassStyle.GLASSY) {
