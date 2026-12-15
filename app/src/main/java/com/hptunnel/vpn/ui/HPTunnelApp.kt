@@ -2309,22 +2309,30 @@ private fun HomeScreen(
                     TunnelProtocol.OPENVPN to "OpenVPN"
                 ).forEach { (value, label) ->
                     val active = engineKey == value.name
+                    val chipScale by animateFloatAsState(if (active) 1.025f else 1f, tween(220, easing = FastOutSlowInEasing), label = "engine-chip-scale")
+                    val chipColor by animateColorAsState(if (active) LocalPalette.current.accent.copy(alpha = 0.30f) else Color(0x160FFFFFF), tween(240), label = "engine-chip-color")
+                    val chipBorder by animateColorAsState(if (active) LocalPalette.current.accentBright else Color.White.copy(alpha = 0.18f), tween(240), label = "engine-chip-border")
                     Surface(
-                        modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange(value.name); onProtocolChange(value) },
-                        color = if (active) LocalPalette.current.accent.copy(alpha = 0.24f) else Color.Transparent,
+                        modifier = Modifier.weight(1f).graphicsLayer { scaleX = chipScale; scaleY = chipScale }
+                            .clickable(enabled = !connected) { onEngineChange(value.name); onProtocolChange(value) },
+                        color = chipColor,
                         shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) LocalPalette.current.accent else GlassBorder)
+                        border = androidx.compose.foundation.BorderStroke(1.dp, chipBorder)
                     ) {
-                        Text(label, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (active) clayReadableAccent(LocalPalette.current.accent) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                        Text(label, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (active) LocalPalette.current.accentBright else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                     }
                 }
+                val v2Active = engineKey == "V2RAY"
+                val v2Scale by animateFloatAsState(if (v2Active) 1.025f else 1f, tween(220), label = "v2-chip-scale")
+                val v2Color by animateColorAsState(if (v2Active) LocalPalette.current.accent.copy(alpha = 0.30f) else Color(0x160FFFFFF), tween(240), label = "v2-chip-color")
                 Surface(
-                    modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange("V2RAY") },
-                    color = if (engineKey == "V2RAY") LocalPalette.current.accent.copy(alpha = 0.24f) else Color.Transparent,
+                    modifier = Modifier.weight(1f).graphicsLayer { scaleX = v2Scale; scaleY = v2Scale }
+                        .clickable(enabled = !connected) { onEngineChange("V2RAY") },
+                    color = v2Color,
                     shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") LocalPalette.current.accent else GlassBorder)
+                    border = androidx.compose.foundation.BorderStroke(1.dp, if (v2Active) LocalPalette.current.accentBright else Color.White.copy(alpha = 0.18f))
                 ) {
-                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") clayReadableAccent(LocalPalette.current.accent) else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (v2Active) LocalPalette.current.accentBright else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(6.dp))
