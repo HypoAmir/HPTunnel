@@ -1959,6 +1959,7 @@ fun HPTunnelApp() {
     }
     }
 }
+}
 
 // ─── Splash / loading screen ───────────────────────────────────────────────
 private const val SPLASH_DURATION_MS = 1800L
