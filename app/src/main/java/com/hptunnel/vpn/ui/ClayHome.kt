@@ -105,7 +105,7 @@ private fun pillColor(): Color = LocalClayColors.current.accent
 @Composable
 private fun clayReadableHomeAccent(color: Color): Color = if (LocalClayColors.current.surface.luminance() > 0.48f) Color(0xFF29354B) else Color(0xFFFFFBF7)
 
-private data class Row3(val id: String, val title: String, val sub: String, val ping: Long?, val selected: Boolean, val pick: () -> Unit, val edit: () -> Unit, val delete: () -> Unit)
+private data class Row3(val id: String, val title: String, val sub: String, val ping: String?, val pinging: Boolean = false, val onPing: () -> Unit = {}, val selected: Boolean, val pick: () -> Unit, val edit: () -> Unit, val delete: () -> Unit)
 
 @Composable
 internal fun ClayHome(
@@ -113,7 +113,8 @@ internal fun ClayHome(
     download: Double, upload: Double, message: String,
     profiles: List<StoredProfile>, selectedId: String?,
     openVpnProfiles: List<OpenVpnProfile>, selectedOpenVpnId: String?, openVpnPings: Map<String, Long?>,
-    selectedV2RayId: String?,
+    selectedV2RayId: String?, v2rayPingResults: Map<String, String> = emptyMap(), v2rayPingingIds: Set<String> = emptySet(),
+    onPingV2RayProfile: (String) -> Unit = {}, onPingAllV2Ray: () -> Unit = {},
     onToggle: () -> Unit, onClear: () -> Unit, onEngine: (String) -> Unit, serverPickerRequest: Int = 0,
     onSelectWg: (StoredProfile) -> Unit, onSelectOpenVpn: (OpenVpnProfile) -> Unit, onSelectV2Ray: (V2RayProfile) -> Unit,
     onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
@@ -306,14 +307,14 @@ internal fun ClayHome(
                         val rows = profiles.filter { if (engineKey == "AMNEZIAWG") it.protocolOverride == "AMNEZIAWG" else it.protocolOverride != "AMNEZIAWG" }
                         if (rows.isEmpty()) Text(if (isFa) "هنوز کانفیگی اضافه نشده؛ از گزینه افزودن استفاده کن." else "No configurations yet. Use Add to import one.", color = muted, fontSize = 12.sp)
                         rows.forEach { profile ->
-                            ServerRow(Row3(profile.id, profile.name, profile.endpoint, profile.latencyMs, selectedId == profile.id,
+                            ServerRow(Row3(profile.id, profile.name, profile.endpoint, profile.latencyMs?.let { "$it ms" }, selected = selectedId == profile.id,
                                 { onSelectWg(profile) }, {}, { onDeleteWg(profile) }))
                         }
                     }
                     "OPENVPN" -> {
                         if (openVpnProfiles.isEmpty()) Text(if (isFa) "هنوز سروری اضافه نشده؛ یک فایل یا کانفیگ وارد کن." else "No servers yet. Import a file or config.", color = muted, fontSize = 12.sp)
                         openVpnProfiles.forEach { profile ->
-                            ServerRow(Row3(profile.id, profile.name, "OpenVPN", openVpnPings[profile.id], selectedOpenVpnId == profile.id,
+                            ServerRow(Row3(profile.id, profile.name, "OpenVPN", openVpnPings[profile.id]?.let { "$it ms" }, selected = selectedOpenVpnId == profile.id,
                                 { onSelectOpenVpn(profile) }, {}, { onDeleteOpenVpn(profile) }))
                         }
                     }
@@ -322,7 +323,17 @@ internal fun ClayHome(
                             Text(if (isFa) "هنوز کانفیگ یا اشتراکی اضافه نشده." else "No configs or subscriptions yet.", color = muted, fontSize = 12.sp)
                         }
                         // Subscription cards always lead the V2Ray list; each expands only its own servers.
-                        v2raySubscriptions.forEach { subscription ->
+                        if (v2rayProfiles.isNotEmpty()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (isFa) "آزمایش اتصال سرورها" else "CONNECTION TEST",
+                            color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(if (v2rayPingingIds.isNotEmpty()) (if (isFa) "در حال پینگ…" else "Pinging…")
+                            else (if (isFa) "پینگ همه" else "Ping All"),
+                            color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable(enabled = v2rayPingingIds.isEmpty()) { onPingAllV2Ray() }.padding(7.dp))
+                    }
+                }
+                v2raySubscriptions.forEach { subscription ->
                             val subscriptionProfiles = v2rayProfiles.filter { it.sourceUrl == subscription.url }
                             val expanded = subscription.id in expandedV2RaySubscriptions
                             Column(
@@ -407,7 +418,7 @@ internal fun ClayHome(
                                             Text(if (isFa) "این اشتراک هنوز سروری ندارد." else "This subscription has no servers yet.",
                                                 color = muted, fontSize = 11.sp)
                                         } else subscriptionProfiles.forEach { profile ->
-                                            ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
+                                            ServerRow(Row3(profile.id, profile.name, profile.server, v2rayPingResults[profile.id], profile.id in v2rayPingingIds, { onPingV2RayProfile(profile.id) }, selectedV2RayId == profile.id,
                                                 { onSelectV2Ray(profile) }, {}, {}))
                                         }
                                     }
@@ -419,7 +430,7 @@ internal fun ClayHome(
                             Text(if (isFa) "کانفیگ‌های عادی" else "MANUAL CONFIGS",
                                 color = accent, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                             manualV2RayProfiles.forEach { profile ->
-                                ServerRow(Row3(profile.id, profile.name, profile.server, null, selectedV2RayId == profile.id,
+                                ServerRow(Row3(profile.id, profile.name, profile.server, v2rayPingResults[profile.id], profile.id in v2rayPingingIds, { onPingV2RayProfile(profile.id) }, selectedV2RayId == profile.id,
                                     { onSelectV2Ray(profile) }, {}, {}))
                             }
                         }
@@ -666,7 +677,10 @@ private fun ServerRow(row: Row3) {
             Text(row.sub, color = clayMuted(), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Dot(if (row.selected) Color(0xFF8FE3B8) else pillColor())
-        Text(row.ping?.let { "  $it ms" } ?: "  —", color = clayMuted(), fontSize = 13.sp)
+        if (row.onPing !== {}) {
+            Text(row.ping ?: if (row.pinging) "…" else "Ping", color = if (row.ping?.endsWith("ms") == true) Color(0xFF419A75) else clayMuted(),
+                fontSize = 10.sp, modifier = Modifier.clickable(enabled = !row.pinging) { row.onPing() }.padding(horizontal = 3.dp, vertical = 6.dp))
+        } else Text(row.ping ?: "—", color = clayMuted(), fontSize = 11.sp)
         Icon(Icons.Default.Edit, contentDescription = "Edit profile", tint = pillColor(), modifier = Modifier.size(18.dp).clickable(onClick = row.edit).padding(1.dp))
         Spacer(Modifier.width(6.dp))
         Icon(Icons.Default.Delete, contentDescription = "Delete profile", tint = Color(0xFFE36F78), modifier = Modifier.size(19.dp).clickable(onClick = row.delete).padding(1.dp))
