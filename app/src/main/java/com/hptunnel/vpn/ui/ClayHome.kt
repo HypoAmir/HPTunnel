@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +114,7 @@ internal fun ClayHome(
     onDeleteWg: (StoredProfile) -> Unit, onDeleteOpenVpn: (OpenVpnProfile) -> Unit,
     onUpdateWg: (StoredProfile, String, String) -> Unit, onUpdateOpenVpn: (OpenVpnProfile, String, String) -> Unit,
     onPing: () -> Unit, onManage: () -> Unit, onSettings: () -> Unit,
+    visualTheme: String = "clay", onVisualTheme: (String) -> Unit = {},
     managementContent: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -130,6 +133,7 @@ internal fun ClayHome(
         while (uploadHistory.size > 28) uploadHistory.removeAt(0)
     }
     var showProfiles by remember { mutableStateOf(false) }
+    var showThemeDrawer by remember { mutableStateOf(false) }
     LaunchedEffect(serverPickerRequest) {
         if (serverPickerRequest > 0) showProfiles = true
     }
@@ -164,7 +168,7 @@ internal fun ClayHome(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton(Icons.Default.Menu, ink, onManage)
+            RoundButton(Icons.Default.Menu, ink) { showThemeDrawer = true }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text("HPTunnel", color = ink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -458,6 +462,59 @@ internal fun ClayHome(
         }
 
     }
+
+    if (showThemeDrawer) {
+        Dialog(
+            onDismissRequest = { showThemeDrawer = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.30f)),
+                contentAlignment = if (isFa) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                Column(
+                    Modifier.fillMaxHeight().widthIn(max = 330.dp).fillMaxWidth(0.86f)
+                        .soft(RoundedCornerShape(if (isFa) 0.dp else 28.dp, 28.dp, 28.dp, 0.dp), clayRaised(), 14.dp)
+                        .padding(horizontal = 22.dp, vertical = 26.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(if (isFa) "ظاهر برنامه" else "App appearance", color = clayInk(), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                            Text(if (isFa) "انتخاب تم رابط کاربری" else "Choose interface theme", color = clayMuted(), fontSize = 12.sp)
+                        }
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = clayMuted(), modifier = Modifier.size(24.dp).clickable { showThemeDrawer = false })
+                    }
+                    listOf(
+                        Triple("minimal", if (isFa) "مینیمال" else "Minimal", Icons.Default.Layers),
+                        Triple("dark_glass", if (isFa) "دارک گلس" else "Dark Glass", Icons.Default.WaterDrop),
+                        Triple("clay", if (isFa) "کلی" else "Clay", Icons.Default.Dashboard)
+                    ).forEach { (id, label, icon) ->
+                        val selected = visualTheme == id
+                        Row(
+                            Modifier.fillMaxWidth().soft(
+                                RoundedCornerShape(18.dp),
+                                if (selected) lerp(clayRaised(), LocalClayColors.current.accent, 0.18f) else clayRaised(),
+                                if (selected) 8.dp else 4.dp
+                            ).clickable {
+                                onVisualTheme(id)
+                                showThemeDrawer = false
+                            }.padding(horizontal = 15.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(13.dp)
+                        ) {
+                            Icon(icon, contentDescription = null, tint = if (selected) LocalClayColors.current.accent else clayMuted())
+                            Text(label, Modifier.weight(1f), color = clayInk(), fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = LocalClayColors.current.accent)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(if (isFa) "تغییر تم در تنظیمات هم اعمال می‌شود." else "Your choice is also applied in Settings.", color = clayMuted(), fontSize = 11.sp)
+                }
+            }
+        }
+    }
+
 }
 
 @Composable
