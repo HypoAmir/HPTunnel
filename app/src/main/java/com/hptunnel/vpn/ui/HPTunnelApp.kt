@@ -1229,7 +1229,6 @@ fun HPTunnelApp() {
     ) {
         Box(
             Modifier.fillMaxSize()
-                .then(if (darkGlassMode) Modifier.hazeSource(hazeState, zIndex = -1f) else Modifier)
                 .onGloballyPositioned { appRootWindowOffset = it.positionInWindow() }
                 .drawWithContent {
                     drawContent()
@@ -1272,7 +1271,10 @@ fun HPTunnelApp() {
                     .padding(innerPadding)
             ) {
                 if (LocalDarkGlass.current) {
-                    DarkGlassAtmosphere(Modifier.fillMaxSize(), LocalDarkGlassMotion.current)
+                    DarkGlassAtmosphere(
+                        Modifier.fillMaxSize().hazeSource(hazeState, zIndex = 0f),
+                        LocalDarkGlassMotion.current
+                    )
                 }
                 // Soft ambient glow (much subtler on Clay so neumorphic depth stays clean)
                 Box(
