@@ -2489,8 +2489,9 @@ private fun HomeScreen(
     serverPickerContent: @Composable () -> Unit = {}
 ) {
     if (LocalDarkGlass.current) {
+        // Keep the compact hero state as the default. The user opens the
+        // lower server sheet explicitly, matching the two reference states.
         var serverPickerExpanded by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(connected) { serverPickerExpanded = connected }
         val globeScale by animateFloatAsState(
             targetValue = if (connected) 1.30f else .78f,
             animationSpec = spring(dampingRatio = .72f, stiffness = Spring.StiffnessLow),
@@ -4672,15 +4673,17 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                 darkGlass -> {
                     val gloss = LocalDarkGlassGloss.current.coerceIn(0f, 1f)
                     Modifier
+                        // Lower opacity lets the atmospheric layers show through;
+                        // the card reads as glass instead of a glowing opaque tile.
                         .background(Brush.linearGradient(listOf(
-                            Color(0xFF1B3048).copy(alpha = 0.72f + 0.20f * gloss),
-                            Color(0xFF091424).copy(alpha = 0.84f + 0.12f * gloss),
-                            Color(0xFF162940).copy(alpha = 0.72f + 0.20f * gloss)
+                            Color(0xFF7898BC).copy(alpha = 0.13f + 0.10f * gloss),
+                            Color(0xFF10243D).copy(alpha = 0.43f + 0.10f * gloss),
+                            Color(0xFF49698C).copy(alpha = 0.18f + 0.10f * gloss)
                         )))
                         .border((0.8f + 0.8f * gloss).dp, Brush.linearGradient(listOf(
-                            Color.White.copy(alpha = 0.18f + 0.62f * gloss),
-                            accent.copy(alpha = 0.16f + 0.34f * gloss),
-                            Color.White.copy(alpha = 0.10f + 0.42f * gloss)
+                            Color.White.copy(alpha = 0.30f + 0.45f * gloss),
+                            accent.copy(alpha = 0.12f + 0.22f * gloss),
+                            Color.White.copy(alpha = 0.16f + 0.36f * gloss)
                         )), shape)
                 }
                 minimal -> Modifier.background(Color(0xFF1A1A1B)).border(1.dp, Color(0xFF2E2E32), shape)
@@ -4691,11 +4694,30 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
         if (darkGlass) {
             val gloss = LocalDarkGlassGloss.current.coerceIn(0f, 1f)
             Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(
-                Color.White.copy(alpha = 0.025f + 0.19f * gloss),
-                Color.White.copy(alpha = 0.008f + 0.035f * gloss),
+                Color.White.copy(alpha = 0.045f + 0.22f * gloss),
+                Color.White.copy(alpha = 0.012f + 0.045f * gloss),
                 Color.Transparent,
-                accent.copy(alpha = 0.025f + 0.075f * gloss)
+                accent.copy(alpha = 0.035f + 0.09f * gloss)
             ))))
+            // Broad, soft specular reflection and a cool refracted edge tint.
+            Box(Modifier.matchParentSize().background(Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.10f + 0.10f * gloss),
+                    0.48f to Color(0xFFBDEBFF).copy(alpha = 0.045f + 0.045f * gloss),
+                    1.0f to Color.Transparent
+                ),
+                center = Offset(0.12f, 0.02f),
+                radius = 620f
+            )))
+            Box(Modifier.matchParentSize().border(
+                1.dp,
+                Brush.verticalGradient(listOf(
+                    Color.White.copy(alpha = 0.20f + 0.18f * gloss),
+                    Color.Transparent,
+                    Color(0xFF7BCFFF).copy(alpha = 0.10f + 0.12f * gloss)
+                )),
+                shape
+            ))
             Box(Modifier.fillMaxWidth().height((0.5f + 1.2f * gloss).dp).background(Brush.horizontalGradient(listOf(
                 Color.Transparent, Color.White.copy(alpha = 0.10f + 0.58f * gloss), Color.Transparent
             ))))
