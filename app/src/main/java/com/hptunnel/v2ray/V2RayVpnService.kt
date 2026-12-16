@@ -165,8 +165,9 @@ class V2RayVpnService : VpnService() {
         val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", root.toString()))
         check(response.optBoolean("success")) { response.optString("error", "Xray probe core failed to start.") }
 
-        val started = System.nanoTime()
         try {
+            // Wait for the local SOCKS listener before starting the latency clock.
+            // This keeps local proxy readiness out of the measured network request.
             var ready = false
             repeat(30) {
                 if (ready) return@repeat
@@ -185,13 +186,14 @@ class V2RayVpnService : VpnService() {
                 requestMethod = "GET"
                 setRequestProperty("Cache-Control", "no-cache")
             }
+            val started = System.nanoTime()
             try {
                 val code = connection.responseCode
                 check(code in 200..399) { "Tunnel request returned HTTP $code." }
+                return ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
             } finally {
                 connection.disconnect()
             }
-            return ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
         } finally {
             stopCoreOnly()
         }
