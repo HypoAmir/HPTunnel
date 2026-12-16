@@ -4699,8 +4699,8 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
         modifier.then(
             if (darkGlass) Modifier
                 .hazeEffect(state = LocalHazeState.current) {
-                    // True backdrop sampling on Android 12+; Haze supplies a
-                    // translucent material fallback on older Android releases.
+                    // Haze 1.x background blur API; translucent tint follows
+                    // the active user palette while preserving the source colors.
                     blurRadius = 18.dp
                     tints = listOf(HazeTint(accent.copy(alpha = 0.13f)))
                     noiseFactor = 0.035f
