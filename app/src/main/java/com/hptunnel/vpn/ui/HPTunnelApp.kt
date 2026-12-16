@@ -2271,47 +2271,117 @@ private fun HomeScreen(
     onSwitchMinimal: () -> Unit
 ) {
     if (LocalDarkGlass.current) {
-        // The globe rests slightly smaller while disconnected and expands smoothly on connect.
         val globeScale by animateFloatAsState(
-            targetValue = if (connected) 1.18f else .86f,
-            animationSpec = spring(dampingRatio = .72f, stiffness = Spring.StiffnessLow),
+            targetValue = if (connected) 1.12f else .94f,
+            animationSpec = spring(dampingRatio = .68f, stiffness = Spring.StiffnessLow),
             label = "dark-glass-connected-globe-scale"
         )
         val glowStrength by animateFloatAsState(
             targetValue = if (connected) 1f else .58f,
-            animationSpec = tween(850, easing = FastOutSlowInEasing),
+            animationSpec = tween(900, easing = FastOutSlowInEasing),
             label = "dark-glass-connected-glow"
         )
-        Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (connected) formatDuration(connectedSeconds) else "Boost your connection", color = SoftWhite, fontSize = if (connected) 30.sp else 18.sp, fontWeight = FontWeight.Bold)
-            Text(if (connected) "Connecting Time" else "Secure • Private • Connected", color = Muted, fontSize = 11.sp)
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(290.dp).graphicsLayer { scaleX = .88f + .12f * glowStrength; scaleY = .88f + .12f * glowStrength }.background(Brush.radialGradient(listOf(Color(0xFF1BADEB).copy(alpha = .30f * glowStrength), Color(0xFF203D91).copy(alpha = .16f * glowStrength), Color.Transparent)), CircleShape))
-                LiquidWorldGlobe(Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = globeScale
-                    scaleY = globeScale
-                })
-                Surface(modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-8).dp).clickable { onToggle() }, color = Color(0xCC111A35), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFB5EFFF).copy(alpha = .78f)), shadowElevation = 12.dp) {
-                    Text(if (connected) "Disconnect" else "Connect", modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp), color = SoftWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            GlassCard(Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onChooseServer)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Color(0xFF162B49)), contentAlignment = Alignment.Center) { Text(server?.flag ?: "🌐", fontSize = 22.sp) }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(server?.name ?: "No server selected", color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(server?.endpoint ?: "Choose a saved server or import a config", color = Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val pulse = rememberInfiniteTransition(label = "dark-glass-home-pulse")
+        val haloPulse by pulse.animateFloat(
+            initialValue = .88f, targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+            label = "dark-glass-home-halo"
+        )
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                if (connected) formatDuration(connectedSeconds) else "Boost your connection",
+                color = SoftWhite, fontSize = if (connected) 28.sp else 20.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = .3.sp
+            )
+            Text(
+                if (connected) "CONNECTING TIME" else "SECURE  •  PRIVATE  •  FAST",
+                color = Color(0xFF9BBBD5), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.7.sp
+            )
+            Spacer(Modifier.height(2.dp))
+            Box(Modifier.fillMaxWidth().height(344.dp), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(326.dp).graphicsLayer {
+                        scaleX = haloPulse * (.92f + .08f * glowStrength)
+                        scaleY = haloPulse * (.92f + .08f * glowStrength)
+                    }.background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF45D9FF).copy(alpha = .32f * glowStrength), Color(0xFF176FC4).copy(alpha = .17f * glowStrength), Color.Transparent)
+                        ), CircleShape
+                    )
+                )
+                Box(Modifier.size(314.dp).background(
+                    Brush.radialGradient(listOf(Color(0xFF1D9FEA).copy(alpha = .13f * glowStrength), Color.Transparent)),
+                    CircleShape
+                ))
+                LiquidWorldGlobe(
+                    Modifier.fillMaxSize().graphicsLayer { scaleX = globeScale; scaleY = globeScale }
+                )
+                // Floating glass connection control sits on the globe, not below it.
+                Box(
+                    Modifier.align(Alignment.Center).clip(RoundedCornerShape(50))
+                        .background(Brush.verticalGradient(listOf(Color(0xE82C5678), Color(0xD9081B35))))
+                        .border(1.dp, Color(0xFFB7F0FF).copy(alpha = .88f), RoundedCornerShape(50))
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }
+                        .padding(horizontal = 29.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFFFF8292) else Color(0xFF69F3D0)))
+                        Text(
+                            if (connected) "Disconnect" else "Connect",
+                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = .35.sp
+                        )
                     }
-                    Text("›", color = Color(0xFF9DEBFF), fontSize = 28.sp)
                 }
             }
-            Spacer(Modifier.height(14.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassCard(Modifier.weight(1f)) { Text("↓ DOWNLOAD", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(5.dp)); Text(String.format(java.util.Locale.US, "%.2f Mbps", download), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-                GlassCard(Modifier.weight(1f)) { Text("↑ UPLOAD", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(5.dp)); Text(String.format(java.util.Locale.US, "%.2f Mbps", upload), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            Spacer(Modifier.height(2.dp))
+            GlassCard(
+                Modifier.fillMaxWidth().clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null, onClick = onChooseServer
+                )
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(46.dp).clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(Color(0xFF2D7FAE), Color(0xFF10243E))))
+                            .border(1.dp, Color(0xFF9DEBFF).copy(alpha = .48f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) { Text(server?.flag ?: "🌐", fontSize = 23.sp) }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(if (language == "فارسی") "سرور انتخاب‌شده" else "ACTIVE SERVER", color = Color(0xFF8DAFCB), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                        Text(server?.name ?: "No server selected", color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(server?.endpoint ?: "Choose a saved server or import a config", color = Color(0xFF9BBBD5), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFF58F0C0) else Color(0xFF8194AA)))
+                        Text(if (connected) "ACTIVE" else "READY", color = Color(0xFF9DEBFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text("›", color = Color(0xFF9DEBFF), fontSize = 27.sp)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                GlassCard(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("↓", color = Color(0xFF67DFFF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("DOWNLOAD", color = Color(0xFF91ABC3), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(String.format(java.util.Locale.US, "%.2f Mbps", download), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                GlassCard(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("↑", color = Color(0xFFB28BFF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("UPLOAD", color = Color(0xFF91ABC3), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Text(String.format(java.util.Locale.US, "%.2f Mbps", upload), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         return
