@@ -2176,7 +2176,7 @@ private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) 
             // front hemisphere and shifted to simulate the globe's surface rotation.
             val continents = listOf(
                 listOf(-168f to 62f, -140f to 70f, -116f to 58f, -104f to 48f, -122f to  30f, -132f to 32f, -117f to 22f, -97f to 18f, -82f to 8f, -78f to 25f, -96f to 34f, -110f to 48f, -130f to 53f),
-                listOf(-82f to 12f, -70f to 8f, - -50f to -4f, -48f to -18f, - -60f to -35f, -70f to -55f, -78f to -30f, -80f to -8f),
+                listOf(-82f to 12f, -70f to 8f, -50f to -4f, -48f to -18f, -60f to -35f, -70f to -55f, -78f to -30f, -80f to -8f),
                 listOf(-12f to 72f, 20f to 70f, 42f to 58f, 35f to 42f, 50f to 30f, 34f to 10f, 20f to -5f, 8f to -35f, -5f to -25f, -17f to 2f, -5f to 28f, -18f to 42f, -8f to 55f),
                 listOf(35f to 72f, 75f to 78f, 112f to 65f, 145f to 58f, 155f to 42f, 132f to 32f, 120f to 18f, 105f to 8f, 88f to 22f, 72f to 8f, 55f to 25f, 42f to 38f),
                 listOf(112f to -10f, 136f to -12f, 153f to -25f, 145f to -40f, 126f to -44f, 113f to -28f),
