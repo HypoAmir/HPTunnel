@@ -103,7 +103,7 @@ dependencies {
 
     implementation("androidx.compose.ui:ui")
     // Backdrop blur for real Frosted Glass surfaces (kept scoped to Dark Glass UI).
-    implementation("dev.chrisbanes.haze:haze:1.0.0")
+    implementation("dev.chrisbanes.haze:haze:1.7.3")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
