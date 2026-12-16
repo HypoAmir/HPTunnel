@@ -1644,7 +1644,129 @@ fun HPTunnelApp() {
                                                 .onFailure { publicIp = s.checkFailed }
                                         }
                                     },
-                                    onSwitchMinimal = { }
+                                    onSwitchMinimal = { },
+                                    language = language,
+                                    profiles = profiles,
+                                    selectedId = selected?.id,
+                                    openVpnProfiles = openVpnProfiles,
+                                    selectedOpenVpnId = selectedOpenVpnId,
+                                    onSelectWg = { profile ->
+                                        activity?.setActiveProfile(profile.id)
+                                        selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
+                                        importedConfig = profile.config
+                                        protocolChoice = runCatching { TunnelProtocol.valueOf(profile.protocolOverride) }.getOrDefault(TunnelProtocol.WIREGUARD)
+                                        settingsEngineKey = protocolChoice.name
+                                        enginePrefs.edit().putString("settings_engine_key", protocolChoice.name).apply()
+                                    },
+                                    onSelectOpenVpn = { profile ->
+                                        activity?.setActiveOpenVpnProfile(profile.id)
+                                        selectedOpenVpnId = profile.id
+                                        selected = ServerConfig(profile.id, profile.name, "🔐", "OpenVPN profile", profile.config)
+                                        importedConfig = profile.config
+                                        protocolChoice = TunnelProtocol.OPENVPN
+                                        settingsEngineKey = "OPENVPN"
+                                        enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
+                                    },
+                                    onDeleteWg = { profile ->
+                                        if (connected && selected?.id == profile.id) toggleConnection()
+                                        activity?.deleteProfile(profile.id)
+                                        profiles = activity?.loadProfiles().orEmpty()
+                                        if (selected?.id == profile.id) {
+                                            selected = null
+                                            importedConfig = ""
+                                            activity?.setActiveProfile("")
+                                        }
+                                    },
+                                    onDeleteOpenVpn = { profile ->
+                                        if (connected && selectedOpenVpnId == profile.id) toggleConnection()
+                                        activity?.deleteOpenVpnProfile(profile.id)
+                                        openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                        if (selectedOpenVpnId == profile.id) {
+                                            selectedOpenVpnId = null
+                                            activity?.setActiveOpenVpnProfile(null)
+                                            selected = null
+                                            importedConfig = ""
+                                        }
+                                    },
+                                    onPingAllServers = {
+                                        if (settingsEngineKey == "OPENVPN") {
+                                            activity?.pingAllOpenVpnProfiles(openVpnProfiles) { result ->
+                                                result.onSuccess { openVpnPingResults = it }
+                                            }
+                                        } else {
+                                            val engineProfiles = if (settingsEngineKey == "AMNEZIAWG")
+                                                profiles.filter { it.protocolOverride == "AMNEZIAWG" }
+                                            else profiles.filter { it.protocolOverride != "AMNEZIAWG" }
+                                            activity?.pingAllProfiles(engineProfiles) { result ->
+                                                result.onSuccess { profiles = activity?.loadProfiles().orEmpty() }
+                                            }
+                                        }
+                                    },
+                                    serverPickerContent = {
+                                        if (settingsEngineKey == "V2RAY") {
+                                            V2RayServersPanel(
+                                                language,
+                                                clayHomeMode = true,
+                                                onDataChanged = { clayServerPickerRequest++ },
+                                                refreshSubscriptionId = claySubscriptionRefreshId,
+                                                onRefreshHandled = { claySubscriptionRefreshId = null },
+                                                pingProfileRequestId = clayPingProfileRequestId,
+                                                onPingProfileHandled = { clayPingProfileRequestId = null },
+                                                pingAllRequest = clayPingAllRequest,
+                                                onPingStateChanged = { results, running ->
+                                                    clayV2RayPingResults = results
+                                                    clayV2RayPingingIds = running
+                                                },
+                                                onProfileSelected = { profile ->
+                                                    selectedV2RayProfile = profile
+                                                    if (profile != null) {
+                                                        settingsEngineKey = "V2RAY"
+                                                        enginePrefs.edit().putString("settings_engine_key", "V2RAY").apply()
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            ImportScreen(
+                                                s = s,
+                                                engineKey = settingsEngineKey,
+                                                onOpenVpnConfig = { config, fileName ->
+                                                    val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+                                                    activity?.saveOpenVpnProfile(id, config, fileName)
+                                                    activity?.setActiveOpenVpnProfile(id)
+                                                    openVpnProfiles = activity?.loadOpenVpnProfiles().orEmpty()
+                                                    selectedOpenVpnId = id
+                                                    selected = ServerConfig(id, fileName ?: "OpenVPN server", "🔐", "OpenVPN profile", config)
+                                                    importedConfig = config
+                                                    protocolChoice = TunnelProtocol.OPENVPN
+                                                    settingsEngineKey = "OPENVPN"
+                                                    serverCategory = "openvpn"
+                                                    enginePrefs.edit().putString("settings_engine_key", "OPENVPN").apply()
+                                                    connectionMessage = if (language == "فارسی") "پروفایل OpenVPN وارد شد." else "OpenVPN profile imported."
+                                                },
+                                                onConfig = { config, fileName ->
+                                                    val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+                                                    activity?.saveProfile(id, config, fileName)
+                                                    val targetProtocol = when (AmneziaConfig.detect(config).family) {
+                                                        AmneziaConfig.Family.AMNEZIAWG -> TunnelProtocol.AMNEZIAWG
+                                                        AmneziaConfig.Family.WIREGUARD -> TunnelProtocol.WIREGUARD
+                                                    }
+                                                    activity?.setProfileProtocol(id, targetProtocol)
+                                                    activity?.setActiveProfile(id)
+                                                    profiles = activity?.loadProfiles().orEmpty()
+                                                    val profile = profiles.firstOrNull { it.id == id }
+                                                    selected = profile?.let { ServerConfig(it.id, it.name, "🔒", it.endpoint, it.config) }
+                                                    importedConfig = config
+                                                    protocolChoice = targetProtocol
+                                                    settingsEngineKey = targetProtocol.name
+                                                    serverCategory = "wireguard"
+                                                    enginePrefs.edit().putString("settings_engine_key", targetProtocol.name).apply()
+                                                    connectionMessage = if (targetProtocol == TunnelProtocol.AMNEZIAWG) {
+                                                        if (language == "فارسی") "کانفیگ AmneziaWG شناسایی و وارد شد." else "AmneziaWG configuration detected and imported."
+                                                    } else s.importSuccess
+                                                }
+                                            )
+                                        }
+                                    }
                                 )
 
                                 Tab.SERVERS -> ServersScreen(
@@ -2268,9 +2390,21 @@ private fun HomeScreen(
     handshake: String,
     publicIp: String,
     onCheckIp: () -> Unit,
-    onSwitchMinimal: () -> Unit
+    onSwitchMinimal: () -> Unit,
+    language: String = "English",
+    profiles: List<StoredProfile> = emptyList(),
+    selectedId: String? = null,
+    openVpnProfiles: List<OpenVpnProfile> = emptyList(),
+    selectedOpenVpnId: String? = null,
+    onSelectWg: (StoredProfile) -> Unit = {},
+    onSelectOpenVpn: (OpenVpnProfile) -> Unit = {},
+    onDeleteWg: (StoredProfile) -> Unit = {},
+    onDeleteOpenVpn: (OpenVpnProfile) -> Unit = {},
+    onPingAllServers: () -> Unit = {},
+    serverPickerContent: @Composable () -> Unit = {}
 ) {
     if (LocalDarkGlass.current) {
+        var serverPickerExpanded by rememberSaveable { mutableStateOf(false) }
         val globeScale by animateFloatAsState(
             targetValue = if (connected) 1.12f else .94f,
             animationSpec = spring(dampingRatio = .68f, stiffness = Spring.StiffnessLow),
@@ -2340,7 +2474,7 @@ private fun HomeScreen(
             GlassCard(
                 Modifier.fillMaxWidth().clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = null, onClick = onChooseServer
+                    indication = null, onClick = { serverPickerExpanded = !serverPickerExpanded }
                 )
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2361,7 +2495,74 @@ private fun HomeScreen(
                         Text(if (connected) "ACTIVE" else "READY", color = Color(0xFF9DEBFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(4.dp))
-                    Text("›", color = Color(0xFF9DEBFF), fontSize = 27.sp)
+                    Text(if (serverPickerExpanded) "⌃" else "⌄", color = Color(0xFF9DEBFF), fontSize = 23.sp)
+                }
+            }
+            AnimatedVisibility(
+                visible = serverPickerExpanded,
+                enter = fadeIn(tween(160)) + expandVertically(tween(220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(tween(110)) + shrinkVertically(tween(150))
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    if (engineKey == "WIREGUARD" || engineKey == "AMNEZIAWG" || engineKey == "OPENVPN") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (language == "فارسی") "لیست سرورها" else "SERVER LIST",
+                                color = Color(0xFF9DEBFF), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.2.sp, modifier = Modifier.weight(1f))
+                            Text(if (language == "فارسی") "پینگ همه" else "PING ALL",
+                                color = Color(0xFF75DFFF), fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.clickable { onPingAllServers() }.padding(7.dp))
+                        }
+                        val rows = if (engineKey == "OPENVPN") emptyList() else profiles.filter {
+                            if (engineKey == "AMNEZIAWG") it.protocolOverride == "AMNEZIAWG"
+                            else it.protocolOverride != "AMNEZIAWG"
+                        }
+                        if (engineKey == "OPENVPN") {
+                            if (openVpnProfiles.isEmpty()) Text(if (language == "فارسی") "هنوز سروری اضافه نشده است." else "No OpenVPN profiles yet.",
+                                color = Color(0xFF9BBBD5), fontSize = 12.sp)
+                            openVpnProfiles.forEach { profile ->
+                                GlassCard(Modifier.fillMaxWidth().clickable { onSelectOpenVpn(profile) }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(38.dp).clip(CircleShape)
+                                            .background(Brush.radialGradient(listOf(Color(0xFF2D7FAE), Color(0xFF10243E))))
+                                            .border(1.dp, Color(0xFF9DEBFF).copy(alpha = .45f), CircleShape),
+                                            contentAlignment = Alignment.Center) { Text("🔐", fontSize = 18.sp) }
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(profile.name, color = SoftWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("OpenVPN", color = Color(0xFF9BBBD5), fontSize = 10.sp)
+                                        }
+                                        if (selectedOpenVpnId == profile.id) Text("✓", color = Color(0xFF69F3D0), fontSize = 18.sp)
+                                        Text("×", color = Color(0xFFFF8292), fontSize = 20.sp,
+                                            modifier = Modifier.clickable { onDeleteOpenVpn(profile) }.padding(start = 9.dp))
+                                    }
+                                }
+                            }
+                        } else {
+                            if (rows.isEmpty()) Text(if (language == "فارسی") "هنوز کانفیگی اضافه نشده است." else "No configurations yet.",
+                                color = Color(0xFF9BBBD5), fontSize = 12.sp)
+                            rows.forEach { profile ->
+                                GlassCard(Modifier.fillMaxWidth().clickable { onSelectWg(profile) }) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(38.dp).clip(CircleShape)
+                                            .background(Brush.radialGradient(listOf(Color(0xFF2D7FAE), Color(0xFF10243E))))
+                                            .border(1.dp, Color(0xFF9DEBFF).copy(alpha = .45f), CircleShape),
+                                            contentAlignment = Alignment.Center) { Text("🌐", fontSize = 18.sp) }
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(profile.name, color = SoftWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(profile.endpoint, color = Color(0xFF9BBBD5), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        profile.latencyMs?.let { Text("$it ms", color = Color(0xFF75DFFF), fontSize = 10.sp) }
+                                        if (selectedId == profile.id) Text("✓", color = Color(0xFF69F3D0), fontSize = 18.sp)
+                                        Text("×", color = Color(0xFFFF8292), fontSize = 20.sp,
+                                            modifier = Modifier.clickable { onDeleteWg(profile) }.padding(start = 9.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    serverPickerContent()
                 }
             }
             Spacer(Modifier.height(12.dp))
