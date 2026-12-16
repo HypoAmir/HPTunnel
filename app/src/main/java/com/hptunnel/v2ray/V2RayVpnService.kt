@@ -235,27 +235,16 @@ class V2RayVpnService : VpnService() {
         }
         val outbounds = root.optJSONArray("outbounds") ?: JSONArray()
         require(outbounds.length() > 0) { "No valid Xray outbound was found." }
-        // Packet sniffing is useful for domain-based Xray routing, but adds work
-        // to every new flow. Keep it off for ordinary imported share links and
-        // enable it only when the profile actually contains domain/protocol rules.
-        val routingRules = root.optJSONObject("routing")?.optJSONArray("rules")
-        val sniffingRequired = routingRules?.let { rules ->
-            (0 until rules.length()).any { index ->
-                val rule = rules.optJSONObject(index) ?: return@any false
-                (rule.optJSONArray("domain")?.length() ?: 0) > 0 ||
-                    (rule.optJSONArray("protocol")?.length() ?: 0) > 0
-            }
-        } ?: false
+        // Keep the same sniffing behavior as the proven reference engine branch.
+        // This preserves domain/protocol detection for imported profiles while we
+        // validate the performance difference on the current branch.
         val tunInbound = JSONObject()
             .put("tag", "hptunnel-tun-in")
             .put("port", 0)
             .put("protocol", "tun")
             .put("settings", JSONObject().put("name", "hptunnel0").put("mtu", mtu))
-        val sniffing = JSONObject().put("enabled", sniffingRequired)
-        if (sniffingRequired) {
-            sniffing.put("destOverride", JSONArray().put("http").put("tls").put("quic"))
-        }
-        tunInbound.put("sniffing", sniffing)
+            .put("sniffing", JSONObject().put("enabled", true)
+                .put("destOverride", JSONArray().put("http").put("tls").put("quic")))
         root.put("inbounds", JSONArray().put(tunInbound))
         root.put("dns", JSONObject().put("servers", JSONArray().apply { dnsServers.forEach { put(it) } }))
         root.put("env", (root.optJSONObject("env") ?: JSONObject()).put("xray.tun.fd", fd.toString()))
