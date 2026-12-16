@@ -2260,7 +2260,15 @@ private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) 
         val phase = (longitude + motion) * (Math.PI.toFloat() / 180f)
         val globe = Path().apply { addOval(androidx.compose.ui.geometry.Rect(cx-r, cy-r, cx+r, cy+r)) }
 
-        // Deep ocean, luminous rim and a soft atmospheric halo.
+        // Deep ocean, luminous rim, volumetric glow and a subtle lens flare.
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color(0xFFB7F5FF).copy(alpha = .13f * pulse),
+                .28f to Color(0xFF36BDF2).copy(alpha = .10f * pulse),
+                1f to Color.Transparent,
+                center = Offset(cx-r*.55f, cy-r*.62f), radius = r*1.95f
+            ), r*1.95f, Offset(cx-r*.55f, cy-r*.62f)
+        )
         drawCircle(
             Brush.radialGradient(
                 listOf(Color(0xFF67DFFF).copy(alpha = .34f * pulse), Color(0xFF087ACB).copy(alpha = .16f), Color.Transparent),
@@ -2342,9 +2350,13 @@ private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) 
             // Specular reflection and a darker terminator on the right edge.
             drawCircle(
                 Brush.radialGradient(
-                    listOf(Color.White.copy(alpha = .22f*pulse), Color(0xFF8BE8FF).copy(alpha = .08f), Color.Transparent),
-                    center = Offset(cx-r*.42f, cy-r*.52f), radius = r*.72f
-                ), r*.72f, Offset(cx-r*.42f, cy-r*.52f)
+                    listOf(Color.White.copy(alpha = .30f*pulse), Color(0xFF8BE8FF).copy(alpha = .12f), Color.Transparent),
+                    center = Offset(cx-r*.42f, cy-r*.52f), radius = r*.82f
+                ), r*.82f, Offset(cx-r*.42f, cy-r*.52f)
+            )
+            drawOval(
+                Brush.linearGradient(listOf(Color.White.copy(alpha = .18f), Color.Transparent, Color(0xFF67DFFF).copy(alpha = .10f))),
+                Offset(cx-r*.78f, cy-r*.88f), Size(r*1.12f, r*.28f)
             )
             drawRect(
                 Brush.horizontalGradient(
@@ -2505,12 +2517,29 @@ private fun HomeScreen(
             animationSpec = infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
             label = "dark-glass-home-halo"
         )
+        val connectionBloom by animateFloatAsState(
+            targetValue = if (connected) 1f else 0f,
+            animationSpec = tween(1100, easing = FastOutSlowInEasing),
+            label = "dark-glass-connection-cinematic-bloom"
+        )
+        val connectButtonScale by animateFloatAsState(
+            targetValue = if (connected) 1.06f else 1f,
+            animationSpec = spring(dampingRatio = .58f, stiffness = Spring.StiffnessMediumLow),
+            label = "dark-glass-connect-button-morph"
+        )
         Column(
             Modifier.fillMaxWidth()
                 .background(Brush.radialGradient(
-                    colors = listOf(Color(0xFF15517B).copy(alpha = .30f), Color(0xFF102B49).copy(alpha = .12f), Color.Transparent),
+                    colors = listOf(Color(0xFF15517B).copy(alpha = .36f), Color(0xFF102B49).copy(alpha = .16f), Color.Transparent),
                     radius = 760f
                 ))
+                .drawBehind {
+                    drawCircle(
+                        Brush.radialGradient(listOf(Color(0xFF1F8CCB).copy(alpha = .13f), Color.Transparent)),
+                        radius = size.width * .78f, center = Offset(size.width * .5f, size.height * .23f)
+                    )
+                    drawRect(Brush.verticalGradient(listOf(Color(0xFF061426).copy(alpha = .08f), Color.Transparent, Color(0xFF010916).copy(alpha = .20f))))
+                }
                 .padding(top = 4.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -2541,14 +2570,29 @@ private fun HomeScreen(
                     Brush.radialGradient(listOf(Color(0xFF1D9FEA).copy(alpha = .19f * glowStrength), Color(0xFF0A4D8A).copy(alpha = .07f), Color.Transparent)),
                     CircleShape
                 ))
+                // Cinematic concentric energy rings expand as the tunnel connects.
+                Box(Modifier.size(haloSize * (.72f + .20f * connectionBloom))
+                    .graphicsLayer { alpha = .20f + .34f * connectionBloom; rotationZ = -18f }
+                    .border((.8f + 1.1f * connectionBloom).dp,
+                        Brush.sweepGradient(listOf(Color.Transparent, Color(0xFF8CEBFF), Color(0xFF398DFF), Color.Transparent)),
+                        CircleShape))
+                Box(Modifier.size(haloSize * (.58f + .16f * connectionBloom))
+                    .graphicsLayer { alpha = .12f + .28f * connectionBloom; rotationZ = 22f }
+                    .border(1.dp, Color(0xFFB8F4FF).copy(alpha = .62f), CircleShape))
                 LiquidWorldGlobe(
-                    Modifier.fillMaxSize().graphicsLayer { scaleX = globeScale; scaleY = globeScale }
+                    Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = globeScale; scaleY = globeScale
+                        rotationZ = if (connected) 1.2f else 0f
+                    }
                 )
                 // Floating glass connection control sits on the globe, not below it.
                 Box(
-                    Modifier.align(Alignment.Center).clip(RoundedCornerShape(50))
-                        .background(Brush.verticalGradient(listOf(Color(0xE82C5678), Color(0xD9081B35))))
-                        .border(1.dp, Color(0xFFB7F0FF).copy(alpha = .88f), RoundedCornerShape(50))
+                    Modifier.align(Alignment.Center).graphicsLayer {
+                        scaleX = connectButtonScale; scaleY = connectButtonScale
+                        shadowElevation = (10f + 16f * connectionBloom).dp.toPx()
+                    }.clip(RoundedCornerShape(50))
+                        .background(Brush.verticalGradient(listOf(Color(0xF0357198), Color(0xE8071A32))))
+                        .border(1.dp, Color(0xFFC9F5FF).copy(alpha = .78f + .20f * connectionBloom), RoundedCornerShape(50))
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }
                         .padding(horizontal = 29.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
