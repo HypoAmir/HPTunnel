@@ -2392,6 +2392,54 @@ private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) 
     }
 }
 
+@Composable
+private fun DarkGlassTrafficCard(label: String, value: Double, tint: Color, downloadSide: Boolean) {
+    val motion = rememberInfiniteTransition(label = "dark-glass-traffic-card")
+    val phase by motion.animateFloat(
+        initialValue = 0f, targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "traffic-wave-phase"
+    )
+    val level = (kotlin.math.ln(1.0 + value.coerceAtLeast(0.0)) / 5.0).toFloat().coerceIn(.12f, .82f)
+    GlassCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 1.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (downloadSide) "↓" else "↑", color = tint, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.width(7.dp))
+                Text(label, color = Color(0xFF9BBBD5), fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.0.sp)
+                Spacer(Modifier.weight(1f))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(tint.copy(alpha = .8f)))
+            }
+            Text(String.format(java.util.Locale.US, "%.2f Mbps", value), color = SoftWhite,
+                fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Canvas(Modifier.fillMaxWidth().height(35.dp)) {
+                val mid = size.height * .58f
+                val amplitude = size.height * (.10f + level * .31f)
+                val path = Path()
+                val points = 42
+                for (i in 0..points) {
+                    val x = size.width * i / points
+                    val normalized = i.toFloat() / points
+                    val wave = kotlin.math.sin(normalized * 11.5f + phase).toFloat()
+                    val secondary = kotlin.math.sin(normalized * 23f - phase * .62f).toFloat() * .24f
+                    val y = mid - (wave + secondary) * amplitude
+                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                val fill = Path().apply {
+                    addPath(path)
+                    lineTo(size.width, size.height)
+                    lineTo(0f, size.height)
+                    close()
+                }
+                drawPath(fill, Brush.verticalGradient(listOf(tint.copy(alpha = .25f), tint.copy(alpha = .015f))))
+                drawPath(path, tint.copy(alpha = .82f), style = Stroke(width = 1.6.dp.toPx()))
+                drawLine(tint.copy(alpha = .13f), Offset(0f, mid), Offset(size.width, mid), .6.dp.toPx())
+            }
+        }
+    }
+}
+
 // ─── Home ──────────────────────────────────────────────────────────────────
 @Composable
 private fun HomeScreen(
@@ -2514,25 +2562,34 @@ private fun HomeScreen(
                     indication = null, onClick = { serverPickerExpanded = !serverPickerExpanded }
                 )
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(46.dp).clip(CircleShape)
-                            .background(Brush.radialGradient(listOf(Color(0xFF2D7FAE), Color(0xFF10243E))))
-                            .border(1.dp, Color(0xFF9DEBFF).copy(alpha = .48f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) { Text(server?.flag ?: "🌐", fontSize = 23.sp) }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(if (language == "فارسی") "سرور انتخاب‌شده" else "ACTIVE SERVER", color = Color(0xFF8DAFCB), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                        Text(server?.name ?: "No server selected", color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(server?.endpoint ?: "Choose a saved server or import a config", color = Color(0xFF9BBBD5), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("ACTIVE SERVER", color = Color(0xFF8DAFCB), fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.weight(1f))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(if (connected) Color(0xFF58F0C0) else Color(0xFF8194AA)))
+                            Text(if (connected) "ACTIVE" else "READY", color = Color(0xFF9DEBFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                            Text(if (serverPickerExpanded) "⌃" else "⌄", color = Color(0xFF9DEBFF), fontSize = 19.sp)
+                        }
                     }
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFF58F0C0) else Color(0xFF8194AA)))
-                        Text(if (connected) "ACTIVE" else "READY", color = Color(0xFF9DEBFF), fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(48.dp).clip(CircleShape)
+                            .background(Brush.radialGradient(listOf(Color(0xFF43BFEA).copy(alpha = .38f), Color(0xFF10243E))))
+                            .border(1.dp, Color(0xFF9DEBFF).copy(alpha = .62f), CircleShape),
+                            contentAlignment = Alignment.Center) { Text(server?.flag ?: "🌐", fontSize = 24.sp) }
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(server?.name ?: "No server selected", color = SoftWhite, fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(server?.endpoint ?: "Choose a saved server or import a config",
+                                color = Color(0xFF9BBBD5), fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text("›", color = Color(0xFF9DEBFF), fontSize = 27.sp, fontWeight = FontWeight.Light)
                     }
-                    Spacer(Modifier.width(4.dp))
-                    Text(if (serverPickerExpanded) "⌃" else "⌄", color = Color(0xFF9DEBFF), fontSize = 23.sp)
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF8DEBFF).copy(alpha = .32f), Color.Transparent))))
+                    Text("TAP TO BROWSE SAVED SERVERS", color = Color(0xFF83B8D5),
+                        fontSize = 8.sp, letterSpacing = 1.0.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             AnimatedVisibility(
@@ -2605,22 +2662,8 @@ private fun HomeScreen(
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-                GlassCard(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("↓", color = Color(0xFF67DFFF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("DOWNLOAD", color = Color(0xFF91ABC3), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    Text(String.format(java.util.Locale.US, "%.2f Mbps", download), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-                GlassCard(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("↑", color = Color(0xFFB28BFF), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text("UPLOAD", color = Color(0xFF91ABC3), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = .8.sp)
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    Text(String.format(java.util.Locale.US, "%.2f Mbps", upload), color = SoftWhite, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
+                Box(Modifier.weight(1f)) { DarkGlassTrafficCard("DOWNLOAD", download, Color(0xFF67DFFF), true) }
+                Box(Modifier.weight(1f)) { DarkGlassTrafficCard("UPLOAD", upload, Color(0xFFB28BFF), false) }
             }
         }
         return
