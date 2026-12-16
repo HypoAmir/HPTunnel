@@ -2354,10 +2354,33 @@ private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) 
             )
         }
 
-        // Fine outer atmospheric rim and offset orbital tracks.
+        // Fine atmospheric rim with several orbital planes, like the reference artwork.
         drawCircle(Color(0xFF9DEBFF).copy(alpha = .64f + .18f*pulse), r, Offset(cx,cy), style = Stroke(1.15.dp.toPx()))
-        drawOval(Color(0xFF67DFFF).copy(alpha = .24f), Offset(cx-r*1.20f, cy-r*.34f), Size(r*2.40f, r*.68f), style = Stroke(.8.dp.toPx()))
+        drawOval(Color(0xFF67DFFF).copy(alpha = .28f), Offset(cx-r*1.20f, cy-r*.34f), Size(r*2.40f, r*.68f), style = Stroke(.9.dp.toPx()))
+        drawOval(Color(0xFFB5F3FF).copy(alpha = .20f), Offset(cx-r*1.12f, cy-r*.70f), Size(r*2.24f, r*1.40f), style = Stroke(.8.dp.toPx()))
+        drawOval(Color(0xFF55CFFF).copy(alpha = .18f), Offset(cx-r*.82f, cy-r*.98f), Size(r*1.64f, r*1.96f), style = Stroke(.8.dp.toPx()))
+        drawOval(Color(0xFFB5F3FF).copy(alpha = .14f), Offset(cx-r*1.28f, cy-r*.18f), Size(r*2.56f, r*.36f), style = Stroke(.65.dp.toPx()))
         val orbitAngle = Math.toRadians((orbit + motion).toDouble())
+        // Long, fine network arcs crossing in front of and behind the planet.
+        val networkArc = Path().apply {
+            moveTo(cx-r*1.22f, cy+r*.10f)
+            cubicTo(cx-r*.46f, cy-r*1.48f, cx+r*.52f, cy-r*1.42f, cx+r*1.18f, cy-r*.02f)
+            moveTo(cx-r*1.08f, cy-r*.38f)
+            cubicTo(cx-r*.22f, cy+r*1.28f, cx+r*.56f, cy+r*1.26f, cx+r*1.16f, cy+r*.34f)
+            moveTo(cx-r*.88f, cy+r*.72f)
+            cubicTo(cx-r*.18f, cy-r*.88f, cx+r*.42f, cy-r*.96f, cx+r*.94f, cy-r*.58f)
+        }
+        drawPath(networkArc, Color(0xFFB5F3FF).copy(alpha = .34f), style = Stroke(.75.dp.toPx()))
+        val orbitNodes = listOf(
+            Offset(cx-r*1.18f, cy+r*.08f), Offset(cx-r*.76f, cy-r*.82f),
+            Offset(cx+r*.35f, cy-r*1.08f), Offset(cx+r*1.16f, cy-r*.02f),
+            Offset(cx+r*.72f, cy+r*.76f), Offset(cx-r*.18f, cy+r*1.12f)
+        )
+        orbitNodes.forEachIndexed { index, point ->
+            val shimmer = .55f + .35f * pulse
+            drawCircle(Color(0xFFDDFBFF).copy(alpha = shimmer), (1.7f + (index % 2) * .5f).dp.toPx(), point)
+            drawCircle(Color(0xFF6DDFFF).copy(alpha = .25f), 5.dp.toPx(), point, style = Stroke(.8.dp.toPx()))
+        }
         for (i in 0..6) {
             val a = orbitAngle + i * (Math.PI * 2.0 / 7.0)
             val x = cx + kotlin.math.cos(a).toFloat() * r * 1.20f
