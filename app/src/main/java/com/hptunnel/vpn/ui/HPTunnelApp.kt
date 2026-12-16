@@ -2544,14 +2544,14 @@ private fun HomeScreen(
                 .padding(top = 4.dp, bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            if (connected) {
+            if (connected && serverPickerExpanded) {
                 Text(formatDuration(connectedSeconds), color = SoftWhite, fontSize = 27.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
                 Text("CONNECTING TIME", color = Color(0xFF9BBBD5), fontSize = 9.sp,
                     fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
             } else {
-                Text("Boost your connection", color = SoftWhite, fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold, letterSpacing = .25.sp)
+                Text(if (connected) "Secure connection" else "Boost your connection",
+                    color = SoftWhite, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = .25.sp)
                 Text("SECURE  •  PRIVATE  •  FAST", color = Color(0xFF9BBBD5),
                     fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.7.sp)
             }
@@ -2586,25 +2586,25 @@ private fun HomeScreen(
                         rotationZ = if (connected) 1.2f else 0f
                     }
                 )
-                // Floating glass connection control sits on the globe, not below it.
-                Box(
-                    Modifier.align(Alignment.Center).graphicsLayer {
-                        scaleX = connectButtonScale; scaleY = connectButtonScale
-                        shadowElevation = (10f + 16f * connectionBloom).dp.toPx()
-                    }.clip(RoundedCornerShape(50))
-                        .background(Brush.verticalGradient(listOf(Color(0xF0357198), Color(0xE8071A32))))
-                        .border(1.dp, Color(0xFFC9F5FF).copy(alpha = .78f + .20f * connectionBloom), RoundedCornerShape(50))
-                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }
-                        .padding(horizontal = 29.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFFFF8292) else Color(0xFF69F3D0)))
-                        Text(
-                            if (connected) "Disconnect" else "Connect",
-                            color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = .35.sp
-                        )
+                // In expanded mode the control floats on the globe. In compact
+                // mode it sits below the timer, matching the first reference.
+                if (serverPickerExpanded || !connected) {
+                    Box(
+                        Modifier.align(Alignment.Center).graphicsLayer {
+                            scaleX = connectButtonScale; scaleY = connectButtonScale
+                            shadowElevation = (10f + 16f * connectionBloom).dp.toPx()
+                        }.clip(RoundedCornerShape(50))
+                            .background(Brush.verticalGradient(listOf(Color(0xF0357198), Color(0xE8071A32))))
+                            .border(1.dp, Color(0xFFC9F5FF).copy(alpha = .78f + .20f * connectionBloom), RoundedCornerShape(50))
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onToggle() }
+                            .padding(horizontal = 29.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Color(0xFFFF8292) else Color(0xFF69F3D0)))
+                            Text(if (connected) "Disconnect" else "Connect",
+                                color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .35.sp)
+                        }
                     }
                 }
             }
@@ -2643,6 +2643,24 @@ private fun HomeScreen(
                         Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF8DEBFF).copy(alpha = .32f), Color.Transparent))))
                     Text("TAP TO BROWSE SAVED SERVERS", color = Color(0xFF83B8D5),
                         fontSize = 8.sp, letterSpacing = 1.0.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (connected && !serverPickerExpanded) {
+                Spacer(Modifier.height(15.dp))
+                Text(formatDuration(connectedSeconds), color = SoftWhite, fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("CONNECTING TIME", color = Color(0xFF9BBBD5), fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(Brush.verticalGradient(listOf(Color(0xF0357198), Color(0xE8071A32))))
+                        .border(1.dp, Color(0xFFC9F5FF).copy(alpha = .82f), RoundedCornerShape(50))
+                        .clickable { onToggle() }
+                        .padding(horizontal = 42.dp, vertical = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("Disconnect", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
             AnimatedVisibility(
