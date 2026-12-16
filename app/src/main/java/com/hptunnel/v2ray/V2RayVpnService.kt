@@ -191,7 +191,7 @@ class V2RayVpnService : VpnService() {
                 val socket = Socket(proxy)
                 try {
                     val started = System.nanoTime()
-                    socket.connect(InetSocketAddress(PROBE_TEST_HOST, PROBE_TEST_PORT), 7000)
+                    socket.connect(InetSocketAddress.createUnresolved(PROBE_TEST_HOST, PROBE_TEST_PORT), 7000)
                     val elapsed = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
                     // First connection warms up the proxy path; use the median of the
                     // following three fresh TCP connections to reduce one-off variance.
