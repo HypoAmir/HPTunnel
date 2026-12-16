@@ -1272,7 +1272,7 @@ fun HPTunnelApp() {
             ) {
                 if (LocalDarkGlass.current) {
                     DarkGlassAtmosphere(
-                        Modifier.fillMaxSize().hazeSource(hazeState, zIndex = 0f),
+                        Modifier.fillMaxSize().hazeSource(hazeState, zIndex = -1f),
                         LocalDarkGlassMotion.current
                     )
                 }
