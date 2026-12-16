@@ -4694,9 +4694,9 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                         // Lower opacity lets the atmospheric layers show through;
                         // the card reads as glass instead of a glowing opaque tile.
                         .background(Brush.linearGradient(listOf(
-                            Color(0xFF7898BC).copy(alpha = 0.13f + 0.10f * gloss),
+                            Color.White.copy(alpha = 0.10f + 0.06f * gloss),
                             Color(0xFF10243D).copy(alpha = 0.43f + 0.10f * gloss),
-                            Color(0xFF49698C).copy(alpha = 0.18f + 0.10f * gloss)
+                            accent.copy(alpha = 0.12f + 0.12f * gloss)
                         )))
                         .border((0.8f + 0.8f * gloss).dp, Brush.linearGradient(listOf(
                             Color.White.copy(alpha = 0.30f + 0.45f * gloss),
@@ -4721,7 +4721,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
             Box(Modifier.matchParentSize().background(Brush.radialGradient(
                 colorStops = arrayOf(
                     0.0f to Color.White.copy(alpha = 0.10f + 0.10f * gloss),
-                    0.48f to Color(0xFFBDEBFF).copy(alpha = 0.045f + 0.045f * gloss),
+                    0.48f to LocalPalette.current.accentBright.copy(alpha = 0.045f + 0.045f * gloss),
                     1.0f to Color.Transparent
                 ),
                 center = Offset(0.12f, 0.02f),
@@ -4732,7 +4732,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                 Brush.verticalGradient(listOf(
                     Color.White.copy(alpha = 0.20f + 0.18f * gloss),
                     Color.Transparent,
-                    Color(0xFF7BCFFF).copy(alpha = 0.10f + 0.12f * gloss)
+                    accent.copy(alpha = 0.10f + 0.12f * gloss)
                 )),
                 shape
             ))
