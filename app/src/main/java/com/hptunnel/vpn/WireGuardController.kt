@@ -93,7 +93,7 @@ class WireGuardController(context: Context) {
                     AmneziaConfig.Family.WIREGUARD -> {
                         try {
                             val config = com.wireguard.config.Config.parse(
-                                ByteArrayInputStream(configText.toByteArray(Charsets.UTF_8))
+                                ByteArrayInputStream(effectiveConfig.toByteArray(Charsets.UTF_8))
                             )
                             wgBackend.setState(
                                 wgTunnel,
