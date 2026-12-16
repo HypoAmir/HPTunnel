@@ -2771,6 +2771,9 @@ private fun ServersScreen(
                     if (LocalClay.current) Modifier
                         .claySurface(RoundedCornerShape(23.dp), color = clayRaisedColor(), depth = 9.dp)
                         .border(if (selected) 2.dp else 1.dp, if (selected) LocalClayColors.current.accent else card.accent.copy(alpha = 0.30f), RoundedCornerShape(23.dp))
+                    else if (LocalDarkGlass.current) Modifier.clip(RoundedCornerShape(25.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xCC274A70), Color(0xE810203A), Color(0xDD071426))))
+                        .border(if (selected) 1.8.dp else 1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = if (selected) .62f else .28f), card.accent.copy(alpha = if (selected) .92f else .42f), Color.White.copy(alpha = .10f))), RoundedCornerShape(25.dp))
                     else Modifier.clip(RoundedCornerShape(25.dp))
                         .background(Brush.linearGradient(listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
                         .border(if (selected) 1.8.dp else 1.dp, card.accent.copy(alpha = if (selected) .9f else .38f), RoundedCornerShape(25.dp))
@@ -2778,6 +2781,10 @@ private fun ServersScreen(
                 .clickable { chooseEngine(card.key) }) {
                 if (!LocalClay.current) Canvas(Modifier.matchParentSize()) {
                     for (i in 0..5) drawCircle(card.accent.copy(alpha = .04f + i * .008f), radius = size.height * (.28f + i * .12f), center = Offset(size.width * .9f, size.height * .5f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                    if (LocalDarkGlass.current) {
+                        drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .105f), Color.Transparent, Color.Black.copy(alpha = .12f))), cornerRadius = CornerRadius(25.dp.toPx()))
+                        drawLine(Color.White.copy(alpha = .20f), Offset(22.dp.toPx(), 1.dp.toPx()), Offset(size.width - 22.dp.toPx(), 1.dp.toPx()), 1.dp.toPx())
+                    }
                 }
                 Row(Modifier.fillMaxSize().padding(horizontal = 17.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(68.dp).clip(CircleShape).background(Brush.radialGradient(listOf(card.accent.copy(alpha = .85f), card.accent.copy(alpha = .22f)))).border(1.dp, card.accent.copy(alpha = .7f), CircleShape), contentAlignment = Alignment.Center) {
