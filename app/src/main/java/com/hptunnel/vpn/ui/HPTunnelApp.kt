@@ -94,6 +94,10 @@ import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -172,6 +176,7 @@ private val ThemePresets = listOf(
 )
 
 val LocalPalette = staticCompositionLocalOf { ThemePresets.first() }
+private val LocalHazeState = staticCompositionLocalOf { HazeState() }
 
 enum class GlassStyle { MATTE, GLASSY }
 
@@ -944,6 +949,7 @@ fun HPTunnelApp() {
         }
     }
     val darkGlassMode = visualTheme == "dark_glass"
+    val hazeState = remember { HazeState() }
     val clayMode = visualTheme == "clay"
     var darkGlassMotionLevel by remember { mutableStateOf(themePrefs.getInt("dark_glass_motion", 82).coerceIn(0, 100) / 100f) }
     var darkGlassGloss by remember { mutableStateOf(themePrefs.getInt("dark_glass_gloss", 68).coerceIn(0, 100) / 100f) }
@@ -1211,6 +1217,7 @@ fun HPTunnelApp() {
     CompositionLocalProvider(
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
         LocalPalette provides activePalette,
+        LocalHazeState provides hazeState,
         LocalClayColors provides clayColors,
         LocalGlassStyle provides if (designMode) GlassStyle.MATTE else glassStyle,
         LocalGlassIntensity provides if (designMode) 0.12f else glassIntensity,
@@ -1222,6 +1229,7 @@ fun HPTunnelApp() {
     ) {
         Box(
             Modifier.fillMaxSize()
+                .then(if (darkGlassMode) Modifier.hazeSource(hazeState, zIndex = -1f) else Modifier)
                 .onGloballyPositioned { appRootWindowOffset = it.positionInWindow() }
                 .drawWithContent {
                     drawContent()
@@ -4686,7 +4694,18 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
         return
     }
     Box(
-        modifier.then(if (darkGlass) Modifier.shadow(18.dp, shape, clip = false, ambientColor = accent.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.55f)) else Modifier).clip(shape).then(
+        modifier.then(
+            if (darkGlass) Modifier
+                .hazeEffect(state = LocalHazeState.current) {
+                    // True backdrop sampling on Android 12+; Haze supplies a
+                    // translucent material fallback on older Android releases.
+                    blurRadius = 18.dp
+                    tints = listOf(HazeTint(accent.copy(alpha = 0.13f)))
+                    noiseFactor = 0.035f
+                }
+                .shadow(18.dp, shape, clip = false, ambientColor = accent.copy(alpha = 0.18f), spotColor = Color.Black.copy(alpha = 0.55f))
+            else Modifier
+        ).clip(shape).then(
             when {
                 darkGlass -> {
                     val gloss = LocalDarkGlassGloss.current.coerceIn(0f, 1f)
@@ -4694,9 +4713,9 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                         // Lower opacity lets the atmospheric layers show through;
                         // the card reads as glass instead of a glowing opaque tile.
                         .background(Brush.linearGradient(listOf(
-                            Color.White.copy(alpha = 0.10f + 0.06f * gloss),
-                            Color(0xFF10243D).copy(alpha = 0.43f + 0.10f * gloss),
-                            accent.copy(alpha = 0.12f + 0.12f * gloss)
+                            Color.White.copy(alpha = 0.08f + 0.05f * gloss),
+                            Color(0xFF10243D).copy(alpha = 0.22f + 0.10f * gloss),
+                            accent.copy(alpha = 0.08f + 0.10f * gloss)
                         )))
                         .border((0.8f + 0.8f * gloss).dp, Brush.linearGradient(listOf(
                             Color.White.copy(alpha = 0.30f + 0.45f * gloss),
