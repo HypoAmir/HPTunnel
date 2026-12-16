@@ -2113,77 +2113,136 @@ private fun SplashScreen(title: String, tagline: String, isRtl: Boolean) {
 @Composable
 private fun LiquidWorldGlobe(modifier: Modifier = Modifier, motion: Float = 0f) {
     val transition = rememberInfiniteTransition(label = "liquid-world-globe")
-    // A continuous, linear 360-degree spin makes the globe itself visibly rotate.
-    val spin by transition.animateFloat(
-        initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
-        label = "globe-spin"
+    // Rotate the map inside a fixed spherical viewport. The sphere itself never
+    // turns edge-on, so it remains a convincing circle throughout the animation.
+    val longitude by transition.animateFloat(
+        initialValue = -180f, targetValue = 180f,
+        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "globe-longitude"
     )
-    // Network nodes orbit at a different speed from the globe surface.
     val orbit by transition.animateFloat(
         initialValue = 0f, targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(12500, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(14500, easing = LinearEasing), repeatMode = RepeatMode.Restart),
         label = "globe-network-orbit"
     )
     val pulse by transition.animateFloat(
         initialValue = .72f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
         label = "globe-pulse"
     )
-    Canvas(
-        modifier.graphicsLayer {
-            // Perspective makes the rotating globe read as a sphere, not a flat rotating icon.
-            rotationY = spin
-            rotationX = -7f
-            cameraDistance = 11f * density
-        }
-    ) {
+    Canvas(modifier) {
         val cx = size.width * .5f
-        val cy = size.height * .5f
-        val r = size.minDimension * .34f
+        val cy = size.height * .49f
+        val r = size.minDimension * .365f
+        val phase = (longitude + motion) * (Math.PI.toFloat() / 180f)
+        val globe = Path().apply { addOval(androidx.compose.ui.geometry.Rect(cx-r, cy-r, cx+r, cy+r)) }
+
+        // Deep ocean, luminous rim and a soft atmospheric halo.
         drawCircle(
             Brush.radialGradient(
-                listOf(Color(0xFF8DEBFF).copy(alpha = .58f), Color(0xFF138DCA).copy(alpha = .30f), Color(0xFF05244D).copy(alpha = .96f), Color(0xFF020B1C)),
-                center = Offset(cx-r*.34f, cy-r*.42f), radius = r*2f
-            ), r, Offset(cx,cy)
+                listOf(Color(0xFF67DFFF).copy(alpha = .34f * pulse), Color(0xFF087ACB).copy(alpha = .16f), Color.Transparent),
+                center = Offset(cx, cy), radius = r * 1.48f
+            ), r * 1.48f, Offset(cx, cy)
         )
-        drawCircle(Color(0xFF9DEBFF).copy(alpha = .8f), r, Offset(cx,cy), style = Stroke(1.25.dp.toPx()))
-        // Animated latitude bands shimmer as the sphere rotates.
-        for (factor in listOf(.28f,.56f,.80f)) {
-            drawArc(
-                Color(0xFF9CEBFF).copy(alpha = (.22f + .18f*pulse)),
-                0f, 360f, false,
-                Offset(cx-r,cy-r*factor), Size(r*2f,r*factor*2f),
-                style = Stroke(.8.dp.toPx())
+        drawCircle(
+            Brush.radialGradient(
+                0f to Color(0xFF164E83), .38f to Color(0xFF0A2E59),
+                .76f to Color(0xFF04172F), 1f to Color(0xFF010916),
+                center = Offset(cx-r*.34f, cy-r*.43f), radius = r*1.72f
+            ), r, Offset(cx, cy)
+        )
+        clipPath(globe) {
+            // Subtle blue ocean illumination from the upper-left.
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(Color(0xFF73E9FF).copy(alpha = .30f), Color(0xFF1A83C5).copy(alpha = .10f), Color.Transparent),
+                    center = Offset(cx-r*.42f, cy-r*.48f), radius = r*1.22f
+                ), r, Offset(cx, cy)
+            )
+
+            // Latitude curves.
+            for (lat in listOf(-60f, -30f, 0f, 30f, 60f)) {
+                val y = cy - r * kotlin.math.sin(Math.toRadians(lat.toDouble())).toFloat()
+                val rx = r * kotlin.math.cos(Math.toRadians(lat.toDouble())).toFloat()
+                drawOval(
+                    Color(0xFF7BDFFF).copy(alpha = if (lat == 0f) .19f else .105f),
+                    topLeft = Offset(cx-rx, y-r*.12f),
+                    size = Size(rx*2f, r*.24f),
+                    style = Stroke(if (lat == 0f) 1.0.dp.toPx() else .65.dp.toPx())
+                )
+            }
+
+            // Recognisable simplified continent silhouettes, projected onto the
+            // front hemisphere and shifted to simulate the globe's surface rotation.
+            val continents = listOf(
+                listOf(-168f to 62f, -140f to 70f, -116f to 58f, -104f to 48f, -122f to  30f, -132f to 32f, -117f to 22f, -97f to 18f, -82f to 8f, -78f to 25f, -96f to 34f, -110f to 48f, -130f to 53f),
+                listOf(-82f to 12f, -70f to 8f, - -50f to -4f, -48f to -18f, - -60f to -35f, -70f to -55f, -78f to -30f, -80f to -8f),
+                listOf(-12f to 72f, 20f to 70f, 42f to 58f, 35f to 42f, 50f to 30f, 34f to 10f, 20f to -5f, 8f to -35f, -5f to -25f, -17f to 2f, -5f to 28f, -18f to 42f, -8f to 55f),
+                listOf(35f to 72f, 75f to 78f, 112f to 65f, 145f to 58f, 155f to 42f, 132f to 32f, 120f to 18f, 105f to 8f, 88f to 22f, 72f to 8f, 55f to 25f, 42f to 38f),
+                listOf(112f to -10f, 136f to -12f, 153f to -25f, 145f to -40f, 126f to -44f, 113f to -28f),
+                listOf(-48f to 82f, -22f to 78f, -28f to 60f, -45f to 58f, -58f to 70f)
+            )
+            for (polygon in continents) {
+                val points = polygon.mapNotNull { (lon, lat) ->
+                    val a = Math.toRadians((lon + longitude + motion).toDouble())
+                    val b = Math.toRadians(lat.toDouble())
+                    val depth = kotlin.math.cos(b) * kotlin.math.cos(a)
+                    if (depth < -.10) null else Offset(
+                        cx + r * kotlin.math.cos(b).toFloat() * kotlin.math.sin(a).toFloat(),
+                        cy - r * kotlin.math.sin(b).toFloat()
+                    )
+                }
+                if (points.size >= 3) {
+                    val land = Path().apply {
+                        moveTo(points.first().x, points.first().y)
+                        points.drop(1).forEach { lineTo(it.x, it.y) }
+                        close()
+                    }
+                    drawPath(land, Color(0xFF36B9E8).copy(alpha = .34f))
+                    drawPath(land, Color(0xFF9CEEFF).copy(alpha = .36f), style = Stroke(.7.dp.toPx()))
+                }
+            }
+
+            // Moving meridians make the surface visibly rotate without distorting
+            // the silhouette of the sphere.
+            for (offset in listOf(-120f, -60f, 0f, 60f, 120f)) {
+                val angle = Math.toRadians((offset + longitude + motion).toDouble())
+                val width = r * kotlin.math.abs(kotlin.math.sin(angle)).toFloat()
+                val p = Path().apply {
+                    moveTo(cx, cy-r)
+                    cubicTo(cx+width, cy-r*.55f, cx+width, cy+r*.55f, cx, cy+r)
+                    cubicTo(cx-width, cy+r*.55f, cx-width, cy-r*.55f, cx, cy-r)
+                }
+                drawPath(p, Color(0xFF8BE7FF).copy(alpha = .10f + .07f*pulse), style = Stroke(.65.dp.toPx()))
+            }
+
+            // Specular reflection and a darker terminator on the right edge.
+            drawCircle(
+                Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = .22f*pulse), Color(0xFF8BE8FF).copy(alpha = .08f), Color.Transparent),
+                    center = Offset(cx-r*.42f, cy-r*.52f), radius = r*.72f
+                ), r*.72f, Offset(cx-r*.42f, cy-r*.52f)
+            )
+            drawRect(
+                Brush.horizontalGradient(
+                    0f to Color.Transparent, .55f to Color.Transparent,
+                    1f to Color(0xFF010817).copy(alpha = .58f)
+                )
             )
         }
-        // Curved meridians give the surface a recognisable globe structure.
-        val meridianShift = kotlin.math.sin(spin * (Math.PI.toFloat()/180f))
-        for (factor in listOf(.30f,.58f,.84f)) {
-            val w = r*factor*(.22f + .78f*kotlin.math.abs(meridianShift))
-            val p = Path().apply {
-                moveTo(cx,cy-r)
-                cubicTo(cx+w,cy-r*.55f,cx+w,cy+r*.55f,cx,cy+r)
-                cubicTo(cx-w,cy+r*.55f,cx-w,cy-r*.55f,cx,cy-r)
-            }
-            drawPath(p,Color(0xFFB5F2FF).copy(alpha=.36f+.16f*pulse),style=Stroke(.9.dp.toPx()))
+
+        // Fine outer atmospheric rim and offset orbital tracks.
+        drawCircle(Color(0xFF9DEBFF).copy(alpha = .64f + .18f*pulse), r, Offset(cx,cy), style = Stroke(1.15.dp.toPx()))
+        drawOval(Color(0xFF67DFFF).copy(alpha = .24f), Offset(cx-r*1.20f, cy-r*.34f), Size(r*2.40f, r*.68f), style = Stroke(.8.dp.toPx()))
+        val orbitAngle = Math.toRadians((orbit + motion).toDouble())
+        for (i in 0..6) {
+            val a = orbitAngle + i * (Math.PI * 2.0 / 7.0)
+            val x = cx + kotlin.math.cos(a).toFloat() * r * 1.20f
+            val y = cy + kotlin.math.sin(a).toFloat() * r * .34f
+            drawLine(Color(0xFF8BE8FF).copy(alpha = .18f), Offset(cx,cy), Offset(x,y), .6.dp.toPx())
+            drawCircle(Color(0xFFD8FAFF).copy(alpha = .68f + .28f*pulse), (1.5f + .45f*pulse).dp.toPx(), Offset(x,y))
+            drawCircle(Color(0xFF6DDFFF).copy(alpha = .16f), 5.dp.toPx(), Offset(x,y), style = Stroke(.8.dp.toPx()))
         }
-        // Animated communication links and moving data points.
-        val a0 = (motion+orbit)*(Math.PI.toFloat()/180f)
-        for(i in 0..8) {
-            val a=i*(Math.PI.toFloat()*2f/9f)+a0
-            val x=cx+kotlin.math.cos(a)*r*1.18f
-            val y=cy+kotlin.math.sin(a)*r*.62f
-            drawLine(Color(0xFF9DEBFF).copy(alpha=.18f+.15f*pulse),Offset(cx,cy),Offset(x,y),.65.dp.toPx())
-            drawCircle(Color(0xFFD8FAFF).copy(alpha=.55f+.4f*pulse),1.7.dp.toPx(),Offset(x,y))
-        }
-        for(i in 0..4) {
-            val a=i*1.2566f+a0*.55f
-            val x=cx+kotlin.math.cos(a)*r*1.28f
-            val y=cy+kotlin.math.sin(a)*r*.76f
-            drawCircle(Color(0xFF8BE8FF).copy(alpha=.18f+.12f*pulse),5.dp.toPx(),Offset(x,y),style=Stroke(.8.dp.toPx()))
-        }
-        drawCircle(Color.White.copy(alpha=.24f*pulse),r*.18f,Offset(cx-r*.38f,cy-r*.48f))
     }
 }
 
