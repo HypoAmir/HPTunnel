@@ -2407,10 +2407,21 @@ private fun HomeScreen(
 ) {
     if (LocalDarkGlass.current) {
         var serverPickerExpanded by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(connected) { serverPickerExpanded = connected }
         val globeScale by animateFloatAsState(
-            targetValue = if (connected) 1.12f else .94f,
-            animationSpec = spring(dampingRatio = .68f, stiffness = Spring.StiffnessLow),
+            targetValue = if (connected) 1.30f else .78f,
+            animationSpec = spring(dampingRatio = .72f, stiffness = Spring.StiffnessLow),
             label = "dark-glass-connected-globe-scale"
+        )
+        val globeStageHeight by animateDpAsState(
+            targetValue = if (connected) 390.dp else 286.dp,
+            animationSpec = spring(dampingRatio = .82f, stiffness = Spring.StiffnessLow),
+            label = "dark-glass-globe-stage-height"
+        )
+        val haloSize by animateDpAsState(
+            targetValue = if (connected) 390.dp else 258.dp,
+            animationSpec = spring(dampingRatio = .78f, stiffness = Spring.StiffnessLow),
+            label = "dark-glass-globe-halo-size"
         )
         val glowStrength by animateFloatAsState(
             targetValue = if (connected) 1f else .58f,
@@ -2424,20 +2435,21 @@ private fun HomeScreen(
             label = "dark-glass-home-halo"
         )
         Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                if (connected) formatDuration(connectedSeconds) else "Boost your connection",
-                color = SoftWhite, fontSize = if (connected) 28.sp else 20.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = .3.sp
-            )
-            Text(
-                if (connected) "CONNECTING TIME" else "SECURE  •  PRIVATE  •  FAST",
-                color = Color(0xFF9BBBD5), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.7.sp
-            )
+            if (connected) {
+                Text(formatDuration(connectedSeconds), color = SoftWhite, fontSize = 27.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
+                Text("CONNECTING TIME", color = Color(0xFF9BBBD5), fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 1.5.sp)
+            } else {
+                Text("Boost your connection", color = SoftWhite, fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = .25.sp)
+                Text("SECURE  •  PRIVATE  •  FAST", color = Color(0xFF9BBBD5),
+                    fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.7.sp)
+            }
             Spacer(Modifier.height(2.dp))
-            Box(Modifier.fillMaxWidth().height(344.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().height(globeStageHeight), contentAlignment = Alignment.Center) {
                 Box(
-                    Modifier.size(326.dp).graphicsLayer {
+                    Modifier.size(haloSize).graphicsLayer {
                         scaleX = haloPulse * (.92f + .08f * glowStrength)
                         scaleY = haloPulse * (.92f + .08f * glowStrength)
                     }.background(
@@ -2446,8 +2458,8 @@ private fun HomeScreen(
                         ), CircleShape
                     )
                 )
-                Box(Modifier.size(314.dp).background(
-                    Brush.radialGradient(listOf(Color(0xFF1D9FEA).copy(alpha = .13f * glowStrength), Color.Transparent)),
+                Box(Modifier.size(haloSize * .96f).background(
+                    Brush.radialGradient(listOf(Color(0xFF1D9FEA).copy(alpha = .19f * glowStrength), Color(0xFF0A4D8A).copy(alpha = .07f), Color.Transparent)),
                     CircleShape
                 ))
                 LiquidWorldGlobe(
