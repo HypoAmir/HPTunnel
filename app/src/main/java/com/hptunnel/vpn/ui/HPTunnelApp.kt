@@ -2505,7 +2505,15 @@ private fun HomeScreen(
             animationSpec = infiniteRepeatable(tween(2300, easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse),
             label = "dark-glass-home-halo"
         )
-        Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.radialGradient(
+                    colors = listOf(Color(0xFF15517B).copy(alpha = .30f), Color(0xFF102B49).copy(alpha = .12f), Color.Transparent),
+                    radius = 760f
+                ))
+                .padding(top = 4.dp, bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             if (connected) {
                 Text(formatDuration(connectedSeconds), color = SoftWhite, fontSize = 27.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.1.sp)
