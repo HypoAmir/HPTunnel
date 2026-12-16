@@ -463,23 +463,47 @@ class V2RayVpnService : VpnService() {
     }
 
 
+    /**
+     * Resolve the VPN interface once per session. Enumerating all Android network
+     * interfaces on every stats tick is unnecessary work and can create avoidable
+     * system-call/allocations while the tunnel is carrying traffic.
+     */
+    private fun findTunInterfaceName(): String? {
+        val interfaces = runCatching {
+            java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
+        }.getOrDefault(emptyList())
+
+        val addressMatch = interfaces.firstOrNull { networkInterface ->
+            runCatching {
+                java.util.Collections.list(networkInterface.inetAddresses).any { address ->
+                    address.hostAddress?.substringBefore('%') == "10.77.0.1"
+                }
+            }.getOrDefault(false)
+        }
+        return (addressMatch ?: interfaces.firstOrNull { iface ->
+            val name = iface.name.lowercase()
+            name == "hptunnel0" || name.startsWith("tun") ||
+                name.startsWith("vpn") || name.startsWith("xray")
+        })?.name
+    }
+
     private fun startStatsPolling() {
         statsPolling = true
         val generation = statsPollGeneration.incrementAndGet()
         val uid = android.os.Process.myUid()
         val uidRxAtStart = TrafficStats.getUidRxBytes(uid)
         val uidTxAtStart = TrafficStats.getUidTxBytes(uid)
-        // TUN interface counters are cumulative counters, not session counters.
-        // Snapshot them when this V2Ray session starts so "Total" starts at zero.
-        val (tunRxAtStart, tunTxAtStart) = readTunCounters()
+        // Interface discovery and the baseline snapshot happen once, not on every tick.
+        val interfaceName = findTunInterfaceName()
+        val (tunRxAtStart, tunTxAtStart) = readTunCounters(interfaceName)
 
         Thread {
             while (statsPolling && generation == statsPollGeneration.get()) {
-                val (interfaceRx, interfaceTx) = readTunCounters()
-                // Prefer this VPN's TUN counters, measured relative to the session baseline.
-                // If Android hides them, fall back to this app UID's session delta.
-                val uidRx = TrafficStats.getUidRxBytes(uid)
-                val uidTx = TrafficStats.getUidTxBytes(uid)
+                val (interfaceRx, interfaceTx) = readTunCounters(interfaceName)
+                // Prefer this VPN's own TUN counters. UID counters are only a fallback
+                // for Android ROMs that hide per-interface statistics.
+                val uidRx = if (interfaceRx <= 0L) TrafficStats.getUidRxBytes(uid) else -1L
+                val uidTx = if (interfaceTx <= 0L) TrafficStats.getUidTxBytes(uid) else -1L
                 val rx = if (interfaceRx > 0L && tunRxAtStart >= 0L && interfaceRx >= tunRxAtStart) {
                     interfaceRx - tunRxAtStart
                 } else if (interfaceRx > 0L) {
@@ -511,61 +535,33 @@ class V2RayVpnService : VpnService() {
         }
     }
 
-    private fun readTunCounters(): Pair<Long, Long> {
-        val allInterfaces = runCatching {
-            java.util.Collections.list(java.net.NetworkInterface.getNetworkInterfaces())
-        }.getOrDefault(emptyList())
+    /**
+     * Read counters for the already-resolved TUN interface. This performs no network
+     * request: it only reads kernel byte counters. If TrafficStats is unavailable,
+     * use the interface's sysfs/procfs counters.
+     */
+    private fun readTunCounters(interfaceName: String?): Pair<Long, Long> {
+        if (interfaceName.isNullOrBlank()) return 0L to 0L
 
-        // Prefer the exact interface created by this VpnService address. Some Android
-        // ROMs expose it under tun0, tun1, vpn0, or a vendor-specific interface name.
-        val addressMatches = allInterfaces.filter { networkInterface ->
-            runCatching {
-                java.util.Collections.list(networkInterface.inetAddresses).any { address ->
-                    address.hostAddress?.substringBefore('%') == "10.77.0.1"
-                }
-            }.getOrDefault(false)
-        }
-        val tunnelNameMatches = allInterfaces.filter { iface ->
-            val name = iface.name.lowercase()
-            name == "hptunnel0" || name.startsWith("tun") ||
-                name.startsWith("vpn") || name.startsWith("xray")
-        }
-        // If the VPN address is visible, never mix in counters from other TUN/VPN
-        // interfaces. Name-based matching is only a fallback for ROMs hiding addresses.
-        val candidates = (if (addressMatches.isNotEmpty()) addressMatches else tunnelNameMatches)
-            .distinctBy { it.name }
-        if (candidates.isEmpty()) return 0L to 0L
+        val rx = runCatching { TrafficStats.getRxBytes(interfaceName) }.getOrDefault(-1L)
+        val tx = runCatching { TrafficStats.getTxBytes(interfaceName) }.getOrDefault(-1L)
+        if (rx >= 0L || tx >= 0L) return rx.coerceAtLeast(0L) to tx.coerceAtLeast(0L)
 
-        // Android's TrafficStats API is preferable to parsing procfs when available.
-        candidates.forEach { iface ->
-            val rx = runCatching { TrafficStats.getRxBytes(iface.name) }.getOrDefault(-1L)
-            val tx = runCatching { TrafficStats.getTxBytes(iface.name) }.getOrDefault(-1L)
-            if (rx > 0L || tx > 0L) return rx.coerceAtLeast(0L) to tx.coerceAtLeast(0L)
+        val statsDir = java.io.File("/sys/class/net/$interfaceName/statistics")
+        val sysfsRx = runCatching { java.io.File(statsDir, "rx_bytes").readText().trim().toLong() }.getOrDefault(-1L)
+        val sysfsTx = runCatching { java.io.File(statsDir, "tx_bytes").readText().trim().toLong() }.getOrDefault(-1L)
+        if (sysfsRx >= 0L || sysfsTx >= 0L) {
+            return sysfsRx.coerceAtLeast(0L) to sysfsTx.coerceAtLeast(0L)
         }
 
-        // Sysfs counters are available on most Android kernels, even when procfs is restricted.
-        val sysfs = candidates.fold(0L to 0L) { total, iface ->
-            val base = java.io.File("/sys/class/net/${iface.name}/statistics")
-            val rx = runCatching { java.io.File(base, "rx_bytes").readText().trim().toLong() }.getOrDefault(0L)
-            val tx = runCatching { java.io.File(base, "tx_bytes").readText().trim().toLong() }.getOrDefault(0L)
-            (total.first + rx) to (total.second + tx)
-        }
-        if (sysfs.first > 0L || sysfs.second > 0L) return sysfs
-
-        // Last interface-specific fallback. Parse after ':' because interface names and
-        // whitespace vary across Android kernel versions.
         return runCatching {
-            val names = candidates.map { it.name }.toSet()
-            java.io.File("/proc/net/dev").readLines().drop(2).mapNotNull { line ->
-                val name = line.substringBefore(':').trim()
-                if (name !in names) return@mapNotNull null
+            java.io.File("/proc/net/dev").readLines().drop(2).firstNotNullOfOrNull { line ->
+                if (line.substringBefore(':').trim() != interfaceName) return@firstNotNullOfOrNull null
                 val values = line.substringAfter(':', "").trim()
                     .split(Regex("\\s+"))
                     .mapNotNull { it.toLongOrNull() }
                 if (values.size < 9) null else values[0] to values[8]
-            }.fold(0L to 0L) { total, value ->
-                (total.first + value.first) to (total.second + value.second)
-            }
+            } ?: (0L to 0L)
         }.getOrDefault(0L to 0L)
     }
 
