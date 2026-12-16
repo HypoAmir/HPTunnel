@@ -2970,6 +2970,7 @@ private fun ServersScreen(
                 "WIREGUARD" -> "سرورهای WireGuard و AmneziaWG"
                 "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای V2Ray"
             } else card.title + " servers"
+            val isDarkGlassCard = LocalDarkGlass.current
             Box(Modifier.fillMaxWidth().heightIn(min = 132.dp)
                 .then(
                     if (LocalClay.current) Modifier
@@ -2985,7 +2986,7 @@ private fun ServersScreen(
                 .clickable { chooseEngine(card.key) }) {
                 if (!LocalClay.current) Canvas(Modifier.matchParentSize()) {
                     for (i in 0..5) drawCircle(card.accent.copy(alpha = .04f + i * .008f), radius = size.height * (.28f + i * .12f), center = Offset(size.width * .9f, size.height * .5f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
-                    if (LocalDarkGlass.current) {
+                    if (isDarkGlassCard) {
                         drawRoundRect(Brush.verticalGradient(listOf(Color.White.copy(alpha = .105f), Color.Transparent, Color.Black.copy(alpha = .12f))), cornerRadius = CornerRadius(25.dp.toPx()))
                         drawLine(Color.White.copy(alpha = .20f), Offset(22.dp.toPx(), 1.dp.toPx()), Offset(size.width - 22.dp.toPx(), 1.dp.toPx()), 1.dp.toPx())
                     }
