@@ -1650,6 +1650,7 @@ fun HPTunnelApp() {
                                     selectedId = selected?.id,
                                     openVpnProfiles = openVpnProfiles,
                                     selectedOpenVpnId = selectedOpenVpnId,
+                                    openVpnPings = openVpnPingResults,
                                     onSelectWg = { profile ->
                                         activity?.setActiveProfile(profile.id)
                                         selected = ServerConfig(profile.id, profile.name, "🔒", profile.endpoint, profile.config)
@@ -2396,6 +2397,7 @@ private fun HomeScreen(
     selectedId: String? = null,
     openVpnProfiles: List<OpenVpnProfile> = emptyList(),
     selectedOpenVpnId: String? = null,
+    openVpnPings: Map<String, Long?> = emptyMap(),
     onSelectWg: (StoredProfile) -> Unit = {},
     onSelectOpenVpn: (OpenVpnProfile) -> Unit = {},
     onDeleteWg: (StoredProfile) -> Unit = {},
@@ -2532,6 +2534,7 @@ private fun HomeScreen(
                                             Text(profile.name, color = SoftWhite, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             Text("OpenVPN", color = Color(0xFF9BBBD5), fontSize = 10.sp)
                                         }
+                                        openVpnPings[profile.id]?.let { Text("$it ms", color = Color(0xFF75DFFF), fontSize = 10.sp) }
                                         if (selectedOpenVpnId == profile.id) Text("✓", color = Color(0xFF69F3D0), fontSize = 18.sp)
                                         Text("×", color = Color(0xFFFF8292), fontSize = 20.sp,
                                             modifier = Modifier.clickable { onDeleteOpenVpn(profile) }.padding(start = 9.dp))
