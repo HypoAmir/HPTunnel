@@ -20,8 +20,6 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicLong
 import java.net.Socket
 import java.net.InetSocketAddress
-import java.net.URL
-import java.net.HttpURLConnection
 
 /**
  * Runs in :xray so libXray's Go runtime never shares a process with WireGuard/AWG's Go runtime.
@@ -154,11 +152,18 @@ class V2RayVpnService : VpnService() {
             ?: outboundTags.firstOrNull()
             ?: error("No tagged Xray outbound is configured.")
         val routing = root.optJSONObject("routing") ?: JSONObject()
-        val rules = routing.optJSONArray("rules") ?: JSONArray()
-        rules.put(JSONObject().put("type", "field")
-            .put("inboundTag", JSONArray().put("hptunnel-ping-in"))
-            .put("outboundTag", proxyTag))
-        routing.put("rules", rules)
+        val existingRules = routing.optJSONArray("rules") ?: JSONArray()
+        // Put the probe route first so profile-wide routing rules cannot divert
+        // the latency test to a different outbound.
+        val probeRules = JSONArray().put(
+            JSONObject().put("type", "field")
+                .put("inboundTag", JSONArray().put("hptunnel-ping-in"))
+                .put("outboundTag", proxyTag)
+        )
+        for (index in 0 until existingRules.length()) {
+            probeRules.put(existingRules.opt(index))
+        }
+        routing.put("rules", probeRules)
         root.put("routing", routing)
 
         val bridge = loadLibXray()
@@ -179,21 +184,25 @@ class V2RayVpnService : VpnService() {
             }
             check(ready) { "Xray local proxy did not start." }
             val proxy = java.net.Proxy(java.net.Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", PROBE_SOCKS_PORT))
-            val connection = (URL(PROBE_TEST_URL).openConnection(proxy) as HttpURLConnection).apply {
-                connectTimeout = 7000
-                readTimeout = 7000
-                instanceFollowRedirects = false
-                requestMethod = "GET"
-                setRequestProperty("Cache-Control", "no-cache")
+            // Measure TCP connection establishment through the selected Xray outbound.
+            // Do not include TLS negotiation or an HTTP response in the displayed latency.
+            val samples = mutableListOf<Long>()
+            repeat(4) { attempt ->
+                val socket = Socket(proxy)
+                try {
+                    val started = System.nanoTime()
+                    socket.connect(InetSocketAddress(PROBE_TEST_HOST, PROBE_TEST_PORT), 7000)
+                    val elapsed = ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
+                    // First connection warms up the proxy path; use the median of the
+                    // following three fresh TCP connections to reduce one-off variance.
+                    if (attempt > 0) samples += elapsed
+                } finally {
+                    runCatching { socket.close() }
+                }
+                if (attempt < 3) Thread.sleep(120)
             }
-            val started = System.nanoTime()
-            try {
-                val code = connection.responseCode
-                check(code in 200..399) { "Tunnel request returned HTTP $code." }
-                return ((System.nanoTime() - started) / 1_000_000L).coerceAtLeast(1L)
-            } finally {
-                connection.disconnect()
-            }
+            check(samples.size == 3) { "Not enough successful latency samples." }
+            return samples.sorted()[1]
         } finally {
             stopCoreOnly()
         }
@@ -637,7 +646,8 @@ class V2RayVpnService : VpnService() {
         const val EXTRA_PROFILE_ID = "profile_id"
         const val EXTRA_LATENCY_MS = "latency_ms"
         private const val PROBE_SOCKS_PORT = 10987
-        private const val PROBE_TEST_URL = "https://www.gstatic.com/generate_204"
+        private const val PROBE_TEST_HOST = "www.gstatic.com"
+        private const val PROBE_TEST_PORT = 443
         const val EXTRA_RX_BYTES = "rx_bytes"
         const val EXTRA_TX_BYTES = "tx_bytes"
         const val EXTRA_CONNECTED = "connected"
