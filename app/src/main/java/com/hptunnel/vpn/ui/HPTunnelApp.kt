@@ -1232,7 +1232,7 @@ fun HPTunnelApp() {
         LiquidGlassRoot(
             enabled = !clayMode,
             state = liquidGlassState,
-            profile = if (darkGlassMode) LiquidGlassProfile.Dark else LiquidGlassProfile.Minimal,
+            profile = if (darkGlassMode) LiquidGlassProfile.Dark.copy(gloss = darkGlassGloss) else LiquidGlassProfile.Minimal,
             modifier = Modifier.fillMaxSize()
                 .onGloballyPositioned { appRootWindowOffset = it.positionInWindow() }
                 .drawWithContent {
@@ -3104,6 +3104,8 @@ private fun ServersScreen(
                 "OPENVPN" -> "سرورهای OpenVPN"; else -> "سرورهای V2Ray"
             } else card.title + " servers"
             val isDarkGlassCard = LocalDarkGlass.current
+            val liquidGlassState = LocalLiquidGlassState.current
+            val engineGlassId = remember(card.key) { Any() }
             Box(Modifier.fillMaxWidth().heightIn(min = 132.dp)
                 .then(
                     if (LocalClay.current) Modifier
@@ -3116,6 +3118,7 @@ private fun ServersScreen(
                         .background(Brush.linearGradient(listOf(card.accent.copy(alpha = .24f), Color(0xFF111C35).copy(alpha = .97f), card.accent.copy(alpha = .12f))))
                         .border(if (selected) 1.8.dp else 1.dp, card.accent.copy(alpha = if (selected) .9f else .38f), RoundedCornerShape(25.dp))
                 )
+                .then(if (!LocalClay.current && liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, engineGlassId, radius = 25.dp, raise = 5.dp) else Modifier)
                 .clickable { chooseEngine(card.key) }) {
                 if (!LocalClay.current) Canvas(Modifier.matchParentSize()) {
                     for (i in 0..5) drawCircle(card.accent.copy(alpha = .04f + i * .008f), radius = size.height * (.28f + i * .12f), center = Offset(size.width * .9f, size.height * .5f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
@@ -3591,8 +3594,11 @@ private fun SettingsScreen(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 listOf("minimal" to (if (language == "فارسی") "Minimal" else "Minimal"), "dark_glass" to "Dark Glass", "clay" to "Clay UI").forEach { (id, label) ->
                     val active = visualTheme == id
+                    val liquidGlassState = LocalLiquidGlassState.current
+                    val themeGlassId = remember(id) { Any() }
                     Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                         .then(if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(16.dp), color = if (active) androidx.compose.ui.graphics.lerp(clayRaisedColor(), LocalClayColors.current.accent, 0.16f) else clayRaisedColor(), depth = if (active) 7.dp else 4.dp) else Modifier.background(if (active) LocalPalette.current.accent.copy(alpha = 0.16f) else Color(0x221A2636)).border(if (active) 1.5.dp else 1.dp, if (active) LocalPalette.current.accent else GlassBorder, RoundedCornerShape(16.dp)))
+                        .then(if (!LocalClay.current && liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, themeGlassId, radius = 16.dp, selected = active, raise = 3.dp) else Modifier)
                         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onVisualTheme(id) }
                         .padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp))
