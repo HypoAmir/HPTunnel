@@ -1,6 +1,8 @@
 package com.hptunnel.vpn
 
 import android.content.ComponentName
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
@@ -53,6 +55,14 @@ class WireGuardController(context: Context) {
     @Volatile private var sessionToken: String? = null
     private var controlBound = false
     private var controlReady = CountDownLatch(1)
+    private var revocationReceiverRegistered = false
+
+    private val revocationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val revokedToken = intent?.getStringExtra(UnifiedVpnService.EXTRA_SESSION_TOKEN) ?: return
+            if (revokedToken == sessionToken) scope.launch { disconnectInternal() }
+        }
+    }
 
     private val unifiedConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -72,6 +82,7 @@ class WireGuardController(context: Context) {
     @Volatile private var activeHandle: Int = -1
 
     private fun control(): IUnifiedVpnControl {
+        registerRevocationReceiver()
         val ready = synchronized(controlLock) {
             unifiedControl?.let { return it }
             if (!controlBound) {
@@ -89,8 +100,25 @@ class WireGuardController(context: Context) {
         return unifiedControl ?: error("HPTunnel's central VPN control connection was lost.")
     }
 
+    private fun registerRevocationReceiver() {
+        synchronized(controlLock) {
+            if (revocationReceiverRegistered) return
+            val filter = IntentFilter(UnifiedVpnService.ACTION_SESSION_REVOKED)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                appContext.registerReceiver(revocationReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                appContext.registerReceiver(revocationReceiver, filter)
+            }
+            revocationReceiverRegistered = true
+        }
+    }
+
     private fun releaseControl() {
         synchronized(controlLock) {
+            if (revocationReceiverRegistered) {
+                runCatching { appContext.unregisterReceiver(revocationReceiver) }
+                revocationReceiverRegistered = false
+            }
             if (controlBound) runCatching { appContext.unbindService(unifiedConnection) }
             controlBound = false
             unifiedControl = null
