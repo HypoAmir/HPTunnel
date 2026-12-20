@@ -2118,9 +2118,7 @@ fun HPTunnelApp() {
         if (showOpenVpnCredentials) {
             AlertDialog(
                 onDismissRequest = { showOpenVpnCredentials = false },
-                containerColor = if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
-                shape = RoundedCornerShape(28.dp),
-                tonalElevation = 12.dp,
+                containerColor = if (LocalClay.current) themed(BackgroundMid) else if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
                 titleContentColor = SoftWhite,
                 textContentColor = SoftWhite,
                 title = { Text(if (language == "فارسی") "اطلاعات ورود OpenVPN" else "OpenVPN credentials") },
@@ -3467,9 +3465,7 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
     if (showPaste) {
         AlertDialog(
             onDismissRequest = { showPaste = false },
-            containerColor = if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
-            shape = RoundedCornerShape(28.dp),
-            tonalElevation = 12.dp,
+            containerColor = if (LocalClay.current) themed(BackgroundMid) else if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
             titleContentColor = SoftWhite,
             textContentColor = SoftWhite,
             title = {
