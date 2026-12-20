@@ -2107,11 +2107,10 @@ fun HPTunnelApp() {
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
-                        shape = RoundedCornerShape(18.dp),
-                        containerColor = Color(0xE8172B42),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 18.dp,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xE8172B42))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
                     ) {
                         DropdownMenuItem(text = { Text(if (language == "فارسی") "خانه" else "Home") }, onClick = { tab = Tab.HOME; menuExpanded = false })
                         DropdownMenuItem(text = { Text(if (language == "فارسی") "سرورها" else "Servers") }, onClick = { openServersOnEngine = false; tab = Tab.SERVERS; menuExpanded = false })
