@@ -49,7 +49,7 @@ class UnifiedVpnService : VpnService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !options.getBoolean(KEY_METERED, true)) builder.setMetered(false)
             setUnderlyingNetworks(null)
             try {
-                require(sessionProtocol in setOf("WIREGUARD", "AMNEZIAWG", "V2RAY", "OPENVPN")) {
+                require(sessionProtocol != null && sessionProtocol in setOf("WIREGUARD", "AMNEZIAWG", "V2RAY", "OPENVPN")) {
                     "A supported HPTunnel protocol identity is required for every TUN session."
                 }
                 require(appMode in setOf(APP_MODE_ALL, APP_MODE_INCLUDE, APP_MODE_EXCLUDE)) {
