@@ -115,17 +115,17 @@ class WireGuardController(context: Context) {
                         val config = com.wireguard.config.Config.parse(
                             ByteArrayInputStream(effectiveConfig.toByteArray(Charsets.UTF_8))
                         )
-                        awaitWireGuardEndpoints(config.peers)
+                        awaitWireGuardEndpoints(config.getPeers())
                         NativeTunnelProfile(
                             userspaceConfig = config.toWgUserspaceString(),
-                            addresses = config.getInterface().addresses.map { it.address.hostAddress to it.mask },
-                            dnsServers = config.getInterface().dnsServers.map { it.hostAddress },
-                            searchDomains = config.getInterface().dnsSearchDomains.toList(),
-                            mtu = config.getInterface().mtu.orElse(1280),
-                            allowedRoutes = config.peers.flatMap { peer -> peer.allowedIps.map { it.address.hostAddress to it.mask } },
-                            hasDefaultRoute = config.peers.any { peer -> peer.allowedIps.any { it.mask == 0 } },
-                            includedApplications = config.getInterface().includedApplications.toSet(),
-                            excludedApplications = config.getInterface().excludedApplications.toSet()
+                            addresses = config.getInterface().getAddresses().map { it.getAddress().hostAddress to it.getMask() },
+                            dnsServers = config.getInterface().getDnsServers().map { it.hostAddress },
+                            searchDomains = config.getInterface().getDnsSearchDomains().toList(),
+                            mtu = config.getInterface().getMtu().orElse(1280),
+                            allowedRoutes = config.getPeers().flatMap { peer -> peer.getAllowedIps().map { it.getAddress().hostAddress to it.getMask() } },
+                            hasDefaultRoute = config.getPeers().any { peer -> peer.getAllowedIps().any { it.getMask() == 0 } },
+                            includedApplications = config.getInterface().getIncludedApplications().toSet(),
+                            excludedApplications = config.getInterface().getExcludedApplications().toSet()
                         )
                     }
                     AmneziaConfig.Family.AMNEZIAWG -> {
@@ -137,17 +137,17 @@ class WireGuardController(context: Context) {
                         } catch (error: org.amnezia.awg.config.BadConfigException) {
                             throw IllegalArgumentException(describeAwgConfigError(error), error)
                         }
-                        awaitAmneziaEndpoints(config.peers)
+                        awaitAmneziaEndpoints(config.getPeers())
                         NativeTunnelProfile(
                             userspaceConfig = config.toAwgUserspaceString(),
-                            addresses = config.getInterface().addresses.map { it.address.hostAddress to it.mask },
-                            dnsServers = config.getInterface().dnsServers.map { it.hostAddress },
-                            searchDomains = config.getInterface().dnsSearchDomains.toList(),
-                            mtu = config.getInterface().mtu.orElse(1280),
-                            allowedRoutes = config.peers.flatMap { peer -> peer.allowedIps.map { it.address.hostAddress to it.mask } },
-                            hasDefaultRoute = config.peers.any { peer -> peer.allowedIps.any { it.mask == 0 } },
-                            includedApplications = config.getInterface().includedApplications.toSet(),
-                            excludedApplications = config.getInterface().excludedApplications.toSet()
+                            addresses = config.getInterface().getAddresses().map { it.getAddress().hostAddress to it.getMask() },
+                            dnsServers = config.getInterface().getDnsServers().map { it.hostAddress },
+                            searchDomains = config.getInterface().getDnsSearchDomains().toList(),
+                            mtu = config.getInterface().getMtu().orElse(1280),
+                            allowedRoutes = config.getPeers().flatMap { peer -> peer.getAllowedIps().map { it.getAddress().hostAddress to it.getMask() } },
+                            hasDefaultRoute = config.getPeers().any { peer -> peer.getAllowedIps().any { it.getMask() == 0 } },
+                            includedApplications = config.getInterface().getIncludedApplications().toSet(),
+                            excludedApplications = config.getInterface().getExcludedApplications().toSet()
                         )
                     }
                 }
@@ -225,11 +225,11 @@ class WireGuardController(context: Context) {
 
     private fun awaitWireGuardEndpoints(peers: Iterable<com.wireguard.config.Peer>) {
         repeat(10) { attempt ->
-            val unresolved = peers.mapNotNull { it.endpoint.orElse(null) }
-                .firstOrNull { it.resolved.orElse(null) == null }
+            val unresolved = peers.mapNotNull { it.getEndpoint().orElse(null) }
+                .firstOrNull { it.getResolved().orElse(null) == null }
             if (unresolved == null) return
             if (attempt == 9) throw IllegalStateException(
-                "Could not resolve VPN endpoint: ${unresolved.host}"
+                "Could not resolve VPN endpoint: ${unresolved.getHost()}"
             )
             Thread.sleep(1000)
         }
@@ -237,11 +237,11 @@ class WireGuardController(context: Context) {
 
     private fun awaitAmneziaEndpoints(peers: Iterable<org.amnezia.awg.config.Peer>) {
         repeat(10) { attempt ->
-            val unresolved = peers.mapNotNull { it.endpoint.orElse(null) }
-                .firstOrNull { it.resolved.orElse(null) == null }
+            val unresolved = peers.mapNotNull { it.getEndpoint().orElse(null) }
+                .firstOrNull { it.getResolved().orElse(null) == null }
             if (unresolved == null) return
             if (attempt == 9) throw IllegalStateException(
-                "Could not resolve VPN endpoint: ${unresolved.host}"
+                "Could not resolve VPN endpoint: ${unresolved.getHost()}"
             )
             Thread.sleep(1000)
         }
