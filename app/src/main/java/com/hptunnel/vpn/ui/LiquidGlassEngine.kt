@@ -76,11 +76,11 @@ data class LiquidGlassProfile(
     }
 }
 
-internal class GlassItem(val rect: Rect, val radius: Float, val lift: Float)
+internal data class GlassItem(val rect: Rect, val radius: Float, val lift: Float)
 
 class GlassState {
     internal val items = mutableStateMapOf<Any, GlassItem>()
-    internal var host: LayoutCoordinates? = null
+    internal var host by mutableStateOf<LayoutCoordinates?>(null)
 }
 
 val LocalLiquidGlassState = staticCompositionLocalOf<GlassState?> { null }
@@ -215,8 +215,17 @@ private fun GlassHost(
     modifier: Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    // Shader creation/compilation is guarded so unsupported drivers fall back to the
+    // normal Compose surface instead of crashing the entire UI.
     val shader = remember {
-        if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LIQUID_GLASS_AGSL) else null
+        if (Build.VERSION.SDK_INT >= 33) runCatching { RuntimeShader(LIQUID_GLASS_AGSL) }.getOrNull() else null
+    }
+    val glassEffect = remember(shader) {
+        shader?.let { runtimeShader ->
+            runCatching {
+                RenderEffect.createRuntimeShaderEffect(runtimeShader, "content").asComposeRenderEffect()
+            }.getOrNull()
+        }
     }
     val localDensity = LocalDensity.current
 
@@ -224,7 +233,10 @@ private fun GlassHost(
         modifier
             .onGloballyPositioned { state.host = it }
             .graphicsLayer {
-                if (Build.VERSION.SDK_INT < 33 || shader == null) return@graphicsLayer
+                if (Build.VERSION.SDK_INT < 33 || shader == null || glassEffect == null) {
+                    renderEffect = null
+                    return@graphicsLayer
+                }
                 val visibleItems = state.items.values.take(MAX_GLASS_SURFACES)
                 val rects = FloatArray(MAX_GLASS_SURFACES * 4)
                 val radii = FloatArray(MAX_GLASS_SURFACES)
@@ -250,9 +262,7 @@ private fun GlassHost(
                 shader.setFloatUniform("ior", profile.ior)
                 shader.setFloatUniform("frost", profile.frost)
                 shader.setFloatUniform("rimStrength", profile.rimStrength)
-                renderEffect = if (visibleItems.isEmpty()) null else {
-                    RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
-                }
+                renderEffect = if (visibleItems.isEmpty()) null else glassEffect
             },
         content = content
     )
@@ -290,7 +300,9 @@ fun Modifier.liquidGlass(
             val width = rect.width * scale
             val height = rect.height * scale
             val center = rect.center + Offset(0f, translationYpx)
-            state.items[id] = GlassItem(
+            // GlassItem is a data class, and equal geometry is not re-published.
+            // This prevents SideEffect -> snapshot write -> recomposition loops.
+            val nextItem = GlassItem(
                 rect = Rect(
                     center.x - width / 2f,
                     center.y - height / 2f,
@@ -300,6 +312,7 @@ fun Modifier.liquidGlass(
                 radius = minOf(radiusPx * scale, width / 2f, height / 2f),
                 lift = lift.coerceIn(0f, 1f)
             )
+            if (state.items[id] != nextItem) state.items[id] = nextItem
         }
     }
 
