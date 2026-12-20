@@ -779,23 +779,48 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    fun readTunnelStats(callback: (Result<TunnelStats>) -> Unit) = wireGuard.readStats(callback)
-    fun readV2RayStats(callback: (Result<TunnelStats>) -> Unit) {
-        val prefs = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
-        callback(Result.success(TunnelStats(
-            prefs.getLong("v2ray_rx_bytes", 0L),
-            prefs.getLong("v2ray_tx_bytes", 0L),
-            null
-        )))
+    private fun readUnifiedStats(
+        expected: Set<NetworkProtocol>,
+        fallback: () -> Unit,
+        callback: (Result<TunnelStats>) -> Unit
+    ) {
+        val status = unifiedNetworkCore.status()
+        if (status.state != CoreConnectionState.CONNECTED || status.protocol !in expected) {
+            fallback()
+            return
+        }
+        coreScope.launch {
+            val result = runCatching {
+                unifiedNetworkCore.readStats().let {
+                    TunnelStats(it.receivedBytes, it.transmittedBytes, it.latencyMillis)
+                }
+            }
+            callback(result)
+        }
     }
-    fun readOpenVpnStats(callback: (Result<TunnelStats>) -> Unit) {
-        val prefs = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
-        callback(Result.success(TunnelStats(
-            prefs.getLong("openvpn_rx_bytes", 0L),
-            prefs.getLong("openvpn_tx_bytes", 0L),
-            null
-        )))
-    }
+
+    fun readTunnelStats(callback: (Result<TunnelStats>) -> Unit) =
+        readUnifiedStats(setOf(NetworkProtocol.WIREGUARD, NetworkProtocol.AMNEZIAWG), { wireGuard.readStats(callback) }, callback)
+
+    fun readV2RayStats(callback: (Result<TunnelStats>) -> Unit) =
+        readUnifiedStats(setOf(NetworkProtocol.V2RAY), {
+            val prefs = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
+            callback(Result.success(TunnelStats(
+                prefs.getLong("v2ray_rx_bytes", 0L),
+                prefs.getLong("v2ray_tx_bytes", 0L),
+                null
+            )))
+        }, callback)
+
+    fun readOpenVpnStats(callback: (Result<TunnelStats>) -> Unit) =
+        readUnifiedStats(setOf(NetworkProtocol.OPENVPN), {
+            val prefs = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+            callback(Result.success(TunnelStats(
+                prefs.getLong("openvpn_rx_bytes", 0L),
+                prefs.getLong("openvpn_tx_bytes", 0L),
+                null
+            )))
+        }, callback)
     fun runProfileComparison(profiles: List<StoredProfile>, restoreConfig: String, callback: (Result<ProfileComparisonReport>) -> Unit) {
         CoroutineScope(Dispatchers.IO).launch {
             val result = runCatching {
