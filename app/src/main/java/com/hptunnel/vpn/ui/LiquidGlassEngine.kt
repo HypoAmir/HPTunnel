@@ -218,6 +218,7 @@ private fun GlassHost(
     val shader = remember {
         if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LIQUID_GLASS_AGSL) else null
     }
+    val localDensity = LocalDensity.current
 
     Box(
         modifier
@@ -242,10 +243,10 @@ private fun GlassHost(
                 shader.setFloatUniform("rects", rects)
                 shader.setFloatUniform("radii", radii)
                 shader.setFloatUniform("lifts", lifts)
-                shader.setFloatUniform("refraction", with(density) { profile.refraction.toPx() })
+                shader.setFloatUniform("refraction", with(localDensity) { profile.refraction.toPx() })
                 shader.setFloatUniform("dispersion", profile.dispersion)
-                shader.setFloatUniform("thickness", with(density) { profile.thickness.toPx() })
-                shader.setFloatUniform("density", density)
+                shader.setFloatUniform("thickness", with(localDensity) { profile.thickness.toPx() })
+                shader.setFloatUniform("density", localDensity.density)
                 shader.setFloatUniform("ior", profile.ior)
                 shader.setFloatUniform("frost", profile.frost)
                 shader.setFloatUniform("rimStrength", profile.rimStrength)
