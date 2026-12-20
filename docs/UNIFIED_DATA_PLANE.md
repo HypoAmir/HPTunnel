@@ -1,41 +1,59 @@
 # HPTunnel Unified Data Plane
 
-This milestone adds the first concrete, bounded-memory primitive for the shared
-packet path: a fixed-capacity packet buffer pool.
+## Central TUN milestone
+
+The application now uses a single `UnifiedVpnService` as the Android VPN/TUN owner.
+WireGuard, AmneziaWG, V2Ray/Xray, and OpenVPN 3 have been moved behind that owner:
+
+- WireGuard and AmneziaWG pass a duplicated TUN descriptor directly to their native
+  Go entry points.
+- Xray receives a duplicated descriptor through `xray.tun.fd` in its isolated
+  `:xray` process.
+- OpenVPN 3's JNI Builder callbacks delegate address, route, DNS, MTU, and TUN
+  establishment operations to the central service.
+
+The TUN's original descriptor stays owned by the central service. Protocol workers
+receive duplicates and close their own copies deterministically. Socket protection
+transfers a duplicated `ParcelFileDescriptor` across Binder; raw integer file
+descriptor values are never treated as cross-process handles.
+
+Binder is used for session setup, route configuration, TUN descriptor transfer,
+socket protection, and teardown. It is not in the packet hot path. Packet payloads
+are not copied through Binder.
 
 ## PacketBufferPool
 
-- Preallocates a fixed number of direct ByteBuffers (48 x 16 KiB by default).
-- Acquiring a buffer never allocates a new buffer.
-- Exhaustion is explicit (tryAcquire returns null), allowing the packet reader
-  to pause or wait instead of growing memory usage.
-- Each lease returns its buffer exactly once.
-- A snapshot exposes capacity, in-use buffers, successful acquisitions, returns,
-  and exhaustion events for profiling.
+A fixed-capacity `PacketBufferPool` primitive is present for future code paths that
+can consume reusable buffers safely:
 
-The default pool reserves approximately 768 KiB of direct memory per active core.
-This is a starting point, not a universal optimum; device and workload benchmarks
-must determine the final capacity and size.
+- 48 direct ByteBuffers of 16 KiB by default.
+- No allocation on acquire.
+- Explicit exhaustion via `tryAcquire() == null`.
+- Idempotent lease return and basic usage counters.
 
-## Why this is not yet the complete data plane
+The pool is currently a standalone primitive and is **not wired into the native
+WireGuard, AmneziaWG, Xray, or OpenVPN packet loops**. It therefore must not be
+credited with reducing current app CPU, RAM, or latency. Its default reservation
+would be about 768 KiB if instantiated; it is not instantiated by the current
+connection path.
 
-The current protocol integrations own their packet loops and VPN interfaces:
-- WireGuard/AmneziaWG create their tunnel through their respective Go backends.
-- V2Ray runs through the libXray service in a separate process.
-- OpenVPN 3 calls back into its service to create and establish a TUN descriptor.
+## Next data-plane work
 
-A shared pool alone cannot make these paths share one TUN. Each adapter must be
-changed to consume/produce packets through the same bounded pipeline, and each
-native runtime must be proven able to use the centrally owned descriptor. The
-next migration step is to move TUN creation and route policy into a single
-VpnService, then port adapters one at a time behind regression tests.
+1. Confirm all protocol workers handle stop, process death, and VPN revocation without
+   leaving duplicated TUN or socket descriptors open.
+2. Consolidate traffic counters and connection diagnostics behind the core.
+3. Identify native packet paths that support bounded buffer reuse without introducing
+   payload copies or changing upstream semantics.
+4. Benchmark on representative Android devices and weak mobile networks before
+   changing buffer sizes, threading, or scheduling.
 
-## Required invariants
+## Invariants
 
-1. One active VPN session and one Android TUN owner.
+1. Exactly one Android TUN owner and one active session token.
 2. Protocol-specific handshakes and cryptography remain standards-compatible.
-3. No unbounded packet queues or fallback allocations on the hot path.
-4. Pool exhaustion applies backpressure; it must not silently drop packets.
-5. Every native descriptor has a single documented owner and deterministic close.
-6. Existing config semantics, IPv4/IPv6 behavior, DNS, app filters, and routes are
-   preserved before old services are removed.
+3. No unbounded packet queues or fallback allocations on the packet hot path.
+4. No raw FD integers are passed across process boundaries.
+5. The central service owns the original TUN descriptor; adapters own only their
+   duplicated descriptors.
+6. Existing configuration semantics, IPv4/IPv6, DNS, app filters, and routes are
+   preserved.
