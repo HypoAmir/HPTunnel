@@ -18,6 +18,9 @@
         android:usesCleartextTraffic="false"
         android:supportsRtl="true"
         android:theme="@style/Theme.HPTunnel">
+        <service
+            android:name=".core.UnifiedVpnControlService"
+            android:exported="false" />
         <!-- Central HPTunnel VPN owner; protocol workers receive duplicated TUN descriptors. -->
         <service
             android:name=".core.UnifiedVpnService"
