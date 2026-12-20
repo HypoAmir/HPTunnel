@@ -55,14 +55,14 @@ class UnifiedVpnService : VpnService() {
             setUnderlyingNetworks(null)
             try {
                 when (appMode) {
-                    APP_MODE_INCLUDE -> packages.forEach(builder::addAllowedApplication)
-                    APP_MODE_EXCLUDE -> packages.forEach(builder::addDisallowedApplication)
+                    APP_MODE_INCLUDE -> packages.forEach { builder.addAllowedApplication(it) }
+                    APP_MODE_EXCLUDE -> packages.forEach { builder.addDisallowedApplication(it) }
                 }
                 options.getStringArrayList(KEY_DNS).orEmpty()
                     .map(String::trim)
                     .filter(String::isNotEmpty)
                     .distinct()
-                    .forEach(builder::addDnsServer)
+                    .forEach { builder.addDnsServer(it) }
             } catch (error: Exception) {
                 throw IllegalArgumentException("Could not configure HPTunnel VPN policy: ${error.message}", error)
             }
