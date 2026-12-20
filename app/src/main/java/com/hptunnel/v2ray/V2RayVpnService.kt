@@ -59,6 +59,7 @@ class V2RayVpnService : Service() {
         }
         override fun onServiceDisconnected(name: ComponentName?) {
             unifiedControl = null
+            stopRequested = true
             if (sessionToken != null) Thread { stopTunnel() }.start()
         }
     }
