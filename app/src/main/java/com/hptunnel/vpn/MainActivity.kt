@@ -607,7 +607,7 @@ class MainActivity : ComponentActivity() {
             pendingConfig = null
             pendingCallback = null
             if (resultCode == Activity.RESULT_OK && config != null && callback != null) {
-                wireGuard.connect(config, pendingProtocol, pendingOptions, callback)
+                startWireGuardAfterStoppingOtherTunnels(config, pendingProtocol, pendingOptions, callback)
             } else callback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
         }
     }
