@@ -1,77 +1,72 @@
 # HPTunnel Unified Network Core
 
-## Goal
+## Architecture status
 
-Move HPTunnel toward one Android VPN runtime with one TUN owner, one connection
-lifecycle, one routing/DNS policy, one traffic-accounting model, and shared resource
-management. Existing profile formats remain supported: WireGuard, AmneziaWG, V2Ray,
-and OpenVPN.
+HPTunnel now has one Android VPN/TUN owner: `UnifiedVpnService`. It is the only
+HPTunnel service registered with the Android `VpnService` action. Protocol workers
+are ordinary Android services or in-process native adapters; they no longer create
+their own Android VPN interfaces.
 
-## Important protocol boundary
+The service exposes a token-scoped AIDL control API. A protocol adapter:
+1. requests a session and receives an opaque session token;
+2. configures addresses, routes, DNS, app filters, MTU, and blocking mode through
+   the same central Builder;
+3. asks the service to establish the TUN and receives a duplicated
+   `ParcelFileDescriptor`;
+4. hands that descriptor directly to its native protocol implementation;
+5. asks the central service to protect outbound sockets using transferred
+   `ParcelFileDescriptor` objects (raw integer FDs are never sent across processes);
+6. closes only the session identified by its token.
 
-"One core" does not mean pretending that the protocols have identical wire formats.
-Each protocol still requires its own standards-compatible handshake, cryptographic
-state machine, framing, and compatibility handling. Those pieces are protocol
-adapters inside the unified runtime; they are not four user-facing VPN products or
-four independently managed app-level VPN sessions.
+The central service retains the original TUN descriptor. Session tokens prevent an
+old worker from accidentally closing a newer worker's TUN.
 
-The common core owns everything that can safely be shared:
-- exactly one active HPTunnel session and its lifecycle;
-- the Android VPN-service/TUN ownership model;
-- app inclusion/exclusion policy;
-- DNS and MTU policy;
-- route installation and cleanup;
-- common traffic counters, status, diagnostics, and resource policy;
-- bounded buffers, backpressure, and cancellation.
+## Protocol integrations migrated to the central TUN
 
-## Current repository baseline
+- **WireGuard:** the official wireguard-go native `wgTurnOn` entry point receives
+  the duplicated TUN FD. The Android backend's `setState` path is not used because
+  it creates its own VPN interface.
+- **AmneziaWG:** the AmneziaWG native `awgTurnOn` entry point receives the same
+  central TUN descriptor model.
+- **V2Ray/Xray:** libXray still runs in the dedicated `:xray` process to isolate its
+  Go runtime. It receives a duplicated descriptor through `xray.tun.fd`; socket
+  protection is requested through the central service.
+- **OpenVPN 3:** the JNI TUN-builder callbacks now delegate Builder operations and
+  descriptor establishment to the central service. The OpenVPN service is a
+  protocol worker, not a `VpnService`.
 
-The feature/openvpn3-server-redesign baseline still has separate integration paths:
-- WireGuard and AmneziaWG use their respective Go backends through WireGuardController;
-- V2Ray is declared as a separate VpnService and uses the libXray binding;
-- OpenVPN has its own VpnService and native OpenVPN 3 JNI integration.
+Protocol-specific cryptography, handshake, framing, and transport remain in the
+standards-compatible upstream implementations. The shared core owns Android VPN
+lifecycle, TUN creation, route/DNS/app policy, MTU, socket protection, and session
+ownership. This is the safe way to provide one runtime without pretending the
+protocol wire formats are interchangeable.
 
-Therefore, the current application is not yet a unified network runtime. The first
-commit on feature/unified-network-core introduces UnifiedNetworkCore as the
-lifecycle contract only. It is intentionally not wired into the UI or connection
-flows yet; claiming otherwise would be misleading and could interrupt working
-connections.
+## Remaining work
 
-## Migration sequence
+- Move the remaining app-level connection orchestration from `MainActivity` into
+  the unified control-plane coordinator.
+- Add lifecycle recovery for worker-process death and Android VPN revocation.
+- Wire bounded buffer/backpressure primitives into any packet path that can use
+  them without adding a copy or defeating the native TUN implementation.
+- Add regression coverage for all imported profile families, IPv4/IPv6, DNS,
+  include/exclude app policies, reconnect, stop/revoke, and simultaneous start races.
+- Run a deliberate build/test pass only after the migration code is ready for it;
+  no build is implied by this document.
 
-1. **Contract and invariants** — define the shared lifecycle, protocol identifiers,
-   common options, status, and statistics. Keep current connection paths unchanged.
-2. **Single VPN-service owner** — move TUN creation, route/DNS/app policy, foreground
-   notification, and descriptor lifetime into one HPTunnel service.
-3. **Protocol adapters** — migrate each existing protocol integration behind the
-   adapter contract. An adapter may perform only protocol-specific parsing,
-   handshake, encryption, and encapsulation; it must not create a second VPN TUN.
-4. **Shared data path** — unify packet scheduling, bounded buffer pools, backpressure,
-   cancellation, and counters where the underlying protocol APIs permit it.
-5. **Performance validation** — benchmark on real Android devices and weak/mobile
-   networks: CPU, RSS/PSS, battery drain, throughput, RTT, jitter, packet loss,
-   reconnect time, and thermal behavior.
-6. **Retire old paths** — remove legacy services only after parity tests pass for all
-   supported profile types and Android API levels.
+## Performance constraints
 
-## Performance rules
-
-- No periodic network scans or aggressive automatic server switching.
-- No unbounded queues; every packet queue must have a documented capacity and
-  backpressure behavior.
-- Avoid copying packet payloads where the native API permits safe buffer reuse.
-- Do not enable TCP-over-TCP or arbitrary packet batching as a blanket optimization.
-- Do not change user MTU or DNS silently; apply validated profile/user settings.
-- Measure before tuning. A lower ping cannot be guaranteed by client-side code when
-  the bottleneck is the carrier, route, server, or radio link.
+- TUN descriptors are duplicated, not packet payloads copied through Binder.
+- Binder is used for control operations and socket-FD transfer, not per-packet I/O.
+- No periodic network scans or automatic server switching.
+- No unbounded packet queues.
+- No blanket TCP-over-TCP, arbitrary batching, or silent MTU changes.
+- Throughput, RTT, jitter, packet loss, CPU, RSS/PSS, battery, and thermal behavior
+  must be measured on real Android devices and weak/mobile networks before claiming
+  a performance gain.
 
 ## Acceptance criteria
 
-The unified runtime is ready only when:
-- all four profile families connect through the same VPN-service/TUN owner;
-- only one VPN session can be active;
-- app routing, DNS, IPv4/IPv6, and disconnect cleanup are consistent;
-- traffic counters agree with independent measurements;
-- existing configuration files retain their semantics;
-- regression tests and Android builds pass;
-- performance comparisons show no material regression and document gains honestly.
+The runtime is considered integrated when all four profile families use the same
+central TUN owner, only one session can be active, routes/DNS/app policies match the
+imported profile, every native descriptor has deterministic ownership, and
+regression tests pass without configuration-semantic changes.
