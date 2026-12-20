@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
+import android.os.RemoteException
 import androidx.core.app.NotificationCompat
 import com.hptunnel.vpn.MainActivity
 import com.hptunnel.vpn.R
@@ -29,9 +30,11 @@ class UnifiedVpnService : VpnService() {
     private var tunBuilder: Builder? = null
     private var tun: ParcelFileDescriptor? = null
     private var activeSessionToken: String? = null
+    private var activeOwnerToken: IBinder? = null
+    private var activeOwnerDeathRecipient: IBinder.DeathRecipient? = null
 
     private val control = object : IUnifiedVpnControl.Stub() {
-        override fun beginTun(options: Bundle): String = synchronized(tunLock) {
+        override fun beginTun(options: Bundle, ownerToken: IBinder?): String = synchronized(tunLock) {
             check(activeSessionToken == null && tun == null && tunBuilder == null) {
                 "Another HPTunnel VPN session already owns the TUN interface."
             }
@@ -66,6 +69,19 @@ class UnifiedVpnService : VpnService() {
 
             tunBuilder = builder
             activeSessionToken = token
+            if (ownerToken != null) {
+                val deathRecipient = IBinder.DeathRecipient {
+                    synchronized(tunLock) { closeTunLocked(token) }
+                }
+                try {
+                    ownerToken.linkToDeath(deathRecipient, 0)
+                    activeOwnerToken = ownerToken
+                    activeOwnerDeathRecipient = deathRecipient
+                } catch (error: RemoteException) {
+                    closeTunLocked(token)
+                    throw error
+                }
+            }
             token
         }
 
@@ -156,6 +172,13 @@ class UnifiedVpnService : VpnService() {
         runCatching { tun?.close() }
         tun = null
         tunBuilder = null
+        val owner = activeOwnerToken
+        val deathRecipient = activeOwnerDeathRecipient
+        activeOwnerToken = null
+        activeOwnerDeathRecipient = null
+        if (owner != null && deathRecipient != null) {
+            runCatching { owner.unlinkToDeath(deathRecipient, 0) }
+        }
         activeSessionToken = null
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
