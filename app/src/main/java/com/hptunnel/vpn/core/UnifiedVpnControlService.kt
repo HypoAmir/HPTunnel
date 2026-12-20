@@ -29,7 +29,7 @@ class UnifiedVpnControlService : Service() {
             ?: throw RemoteException("The HPTunnel VPN owner is not running.")
 
     private val forwardingBinder = object : IUnifiedVpnControl.Stub() {
-        override fun beginTun(options: Bundle, ownerToken: IBinder): String =
+        override fun beginTun(options: Bundle, ownerToken: IBinder?): String =
             startVpnOwner().beginTun(options, ownerToken)
 
         override fun addTunAddress(sessionToken: String, address: String, prefix: Int): Boolean =
