@@ -44,6 +44,10 @@ connection path.
 
 ## Remaining data-plane work
 
+The source now includes unit tests for bounded buffer reuse, suspending backpressure,
+and coordinator lifecycle failure semantics. These tests are committed but have not
+been run; no build or test task was started in this change set.
+
 1. Confirm all protocol workers handle stop, process death, and VPN revocation without
    leaving duplicated TUN or socket descriptors open; static source review is not a
    substitute for device-level lifecycle tests.
