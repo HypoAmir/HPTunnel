@@ -82,19 +82,27 @@ class V2RayVpnService : Service() {
     private var libXrayClass: Class<*>? = null
     private var dialerController: Any? = null
     @Volatile private var statsPolling = false
+    @Volatile private var stopRequested = false
     private val statsPollGeneration = AtomicLong(0L)
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val commandIntent = intent ?: return START_NOT_STICKY
         when (commandIntent.action) {
-            ACTION_STOP -> stopTunnel()
+            ACTION_STOP -> {
+                stopRequested = true
+                stopTunnel()
+            }
             ACTION_START -> {
+                stopRequested = false
                 startForeground(NOTIFICATION_ID, buildNotification())
                 Thread {
                     runCatching { startTunnel(commandIntent) }
-                        .onSuccess { sendStatus(true, null) }
+                        .onSuccess {
+                            if (stopRequested) sendStatus(false, null) else sendStatus(true, null)
+                        }
                         .onFailure { error ->
-                            sendStatus(false, error.message ?: "V2Ray failed to start.")
+                            if (stopRequested) sendStatus(false, null)
+                            else sendStatus(false, error.message ?: "V2Ray failed to start.")
                             stopTunnel(notify = false)
                         }
                 }.start()
@@ -123,6 +131,7 @@ class V2RayVpnService : Service() {
     }
 
     private fun startTunnel(intent: Intent) {
+        if (stopRequested) return
         stopCoreOnly()
         runCatching { workerTun?.close() }
         workerTun = null
@@ -148,16 +157,34 @@ class V2RayVpnService : Service() {
             putStringArrayList(UnifiedVpnService.KEY_PACKAGES, ArrayList(packages))
         }
         val api = control()
+        if (stopRequested) return
         val token = api.beginTun(options)
         sessionToken = token
 
         try {
+            if (stopRequested) {
+                api.closeTun(token)
+                sessionToken = null
+                return
+            }
             check(api.addTunAddress(token, "10.77.0.1", 32)) { "Could not add the IPv4 TUN address." }
             check(api.addTunAddress(token, "fd77:77::1", 128)) { "Could not add the IPv6 TUN address." }
             check(api.addTunRoute(token, "0.0.0.0", 0)) { "Could not add the IPv4 default route." }
             check(api.addTunRoute(token, "::", 0)) { "Could not add the IPv6 default route." }
+            if (stopRequested) {
+                api.closeTun(token)
+                sessionToken = null
+                return
+            }
             val descriptor = api.establishTun(token)
             workerTun = descriptor
+            if (stopRequested) {
+                runCatching { workerTun?.close() }
+                workerTun = null
+                api.closeTun(token)
+                sessionToken = null
+                return
+            }
             val fd = descriptor.fd
             check(fd >= 0) { "Android could not establish the VPN interface." }
 
@@ -181,6 +208,14 @@ class V2RayVpnService : Service() {
             val coreConfig = buildCoreConfig(raw, fd, mtu, dnsServers)
             val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", coreConfig))
             check(response.optBoolean("success")) { response.optString("error", "Xray failed to start.") }
+            if (stopRequested) {
+                stopCoreOnly()
+                runCatching { workerTun?.close() }
+                workerTun = null
+                api.closeTun(token)
+                sessionToken = null
+                return
+            }
             updateNotification("V2Ray connected")
             startStatsPolling()
         } catch (error: Throwable) {
@@ -640,6 +675,7 @@ class V2RayVpnService : Service() {
     }
 
     private fun stopTunnel(notify: Boolean = true) {
+        stopRequested = true
         statsPolling = false
         statsPollGeneration.incrementAndGet()
         stopCoreOnly()
@@ -654,6 +690,7 @@ class V2RayVpnService : Service() {
     }
 
     override fun onDestroy() {
+        stopRequested = true
         statsPolling = false
         statsPollGeneration.incrementAndGet()
         stopCoreOnly()
