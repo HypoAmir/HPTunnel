@@ -69,6 +69,7 @@ class OpenVpnVpnService : Service() {
     private fun token(): String =
         sessionToken ?: error("OpenVPN has not initialized its central TUN session.")
     @Volatile private var nativeHandle = 0L
+    @Volatile private var nativeStarting = false
     @Volatile private var stopRequested = false
     @Volatile private var statsPolling = false
     @Volatile private var statsGeneration = 0
@@ -85,9 +86,14 @@ class OpenVpnVpnService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_STOP -> { stopRequested = true; if (nativeHandle != 0L) nativeStop(nativeHandle) else stopTunnel() }
+            ACTION_STOP -> {
+                stopRequested = true
+                if (nativeHandle != 0L) nativeStop(nativeHandle)
+                else if (!nativeStarting) stopTunnel()
+            }
             ACTION_START -> {
                 stopRequested = false
+                nativeStarting = true
                 startForeground(7433, notification("Starting OpenVPN…"))
                 val profile = intent.getStringExtra(EXTRA_PROFILE).orEmpty()
                 customDns = intent.getStringExtra(EXTRA_DNS).orEmpty().split(',').map(String::trim).filter(String::isNotBlank)
@@ -101,11 +107,17 @@ class OpenVpnVpnService : Service() {
                     val username = intent.getStringExtra(EXTRA_USERNAME).orEmpty()
                     val password = intent.getStringExtra(EXTRA_PASSWORD).orEmpty()
                     val result = runCatching { nativeStart(profile, username, password) }
+                    nativeStarting = false
                     result.onSuccess { handle ->
-                        if (handle == 0L) { sendStatus(false, "OpenVPN could not initialize the profile."); stopTunnel() }
-                        else if (stopRequested) nativeStop(handle)
+                        if (handle == 0L) {
+                            if (stopRequested) stopTunnel()
+                            else { sendStatus(false, "OpenVPN could not initialize the profile."); stopTunnel() }
+                        } else if (stopRequested) nativeStop(handle)
                         else nativeHandle = handle
-                    }.onFailure { sendStatus(false, it.message ?: "OpenVPN failed."); stopTunnel() }
+                    }.onFailure {
+                        if (stopRequested) stopTunnel()
+                        else { sendStatus(false, it.message ?: "OpenVPN failed."); stopTunnel() }
+                    }
                 }.start()
             }
         }
@@ -113,6 +125,7 @@ class OpenVpnVpnService : Service() {
     }
 
     fun nativeTunBuilderNew(): Boolean = runCatching {
+        if (stopRequested) return false
         val options = Bundle().apply {
             putString(UnifiedVpnService.KEY_SESSION, "HPTunnel OpenVPN")
             putInt(UnifiedVpnService.KEY_MTU, customMtu.takeIf { it in 576..9000 } ?: 1400)
@@ -185,6 +198,7 @@ class OpenVpnVpnService : Service() {
         runCatching { control().setTunSessionName(token(), name.take(128)) }.getOrDefault(false)
 
     fun nativeTunEstablish(): Int = runCatching {
+        if (stopRequested) return -1
         control().establishTun(token()).detachFd()
     }.getOrDefault(-1)
 
@@ -214,6 +228,7 @@ class OpenVpnVpnService : Service() {
         sendBroadcast(Intent(ACTION_LOG).setPackage(packageName).putExtra(EXTRA_LOG, message.take(4000)))
     }
     private fun stopTunnel(notify: Boolean = true) {
+        stopRequested = true
         stopStatsPolling()
         nativeHandle = 0L
         nativeTunTeardown()
@@ -222,6 +237,7 @@ class OpenVpnVpnService : Service() {
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
     override fun onDestroy() {
+        stopRequested = true
         if (nativeHandle != 0L) nativeStop(nativeHandle)
         stopTunnel()
         runCatching { unregisterReceiver(sessionRevokedReceiver) }
