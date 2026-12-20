@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Bundle
+import android.os.Binder
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.hptunnel.vpn.core.IUnifiedVpnControl
@@ -47,6 +48,8 @@ class WireGuardController(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lifecycleMutex = Mutex()
+    // The central VPN owner closes this session automatically if this controller process dies.
+    private val sessionOwnerToken = Binder()
 
     // Constructors load the official native libraries. We intentionally do not call
     // either backend's setState(), because that path creates its own VpnService/TUN.
@@ -213,7 +216,7 @@ class WireGuardController(context: Context) {
                     putStringArrayList(UnifiedVpnService.KEY_PACKAGES, ArrayList(packages))
                     putBoolean(UnifiedVpnService.KEY_METERED, false)
                 }
-                val token = api.beginTun(builderOptions, null)
+                val token = api.beginTun(builderOptions, sessionOwnerToken)
                 sessionToken = token
 
                 try {
