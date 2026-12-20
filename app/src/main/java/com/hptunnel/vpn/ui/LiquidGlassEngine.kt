@@ -5,6 +5,11 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -53,7 +58,11 @@ data class LiquidGlassProfile(
     val frost: Float,
     val rimStrength: Float,
     val gloss: Float = 0.72f,
-    val brightness: Float = 1f
+    val brightness: Float = 1f,
+    val lensZoom: Float = 1.18f,
+    val causticStrength: Float = 1.0f,
+    val rippleStrength: Float = 0.72f,
+    val motion: Float = 0.35f
 ) {
     companion object {
         // Soft daylight-like material for Minimal.
@@ -63,7 +72,11 @@ data class LiquidGlassProfile(
             thickness = 24.dp,
             ior = 1.72f,
             frost = 0.16f,
-            rimStrength = 0.34f
+            rimStrength = 0.34f,
+            lensZoom = 1.12f,
+            causticStrength = 0.85f,
+            rippleStrength = 0.42f,
+            motion = 0.22f
         )
 
         // Obsidian-inspired material for Dark Glass.
@@ -73,12 +86,16 @@ data class LiquidGlassProfile(
             thickness = 40.dp,
             ior = 2.40f,
             frost = 0.11f,
-            rimStrength = 0.78f
+            rimStrength = 0.78f,
+            lensZoom = 1.24f,
+            causticStrength = 1.50f,
+            rippleStrength = 1.0f,
+            motion = 0.48f
         )
     }
 }
 
-internal data class GlassItem(val rect: Rect, val radius: Float, val lift: Float)
+internal data class GlassItem(val rect: Rect, val radius: Float, val lift: Float, val pressed: Float)
 
 class GlassState {
     internal val items = mutableStateMapOf<Any, GlassItem>()
@@ -93,6 +110,7 @@ uniform int count;
 uniform float4 rects[32];
 uniform float radii[32];
 uniform float lifts[32];
+uniform float presses[32];
 uniform float refraction;
 uniform float dispersion;
 uniform float thickness;
@@ -102,6 +120,11 @@ uniform float frost;
 uniform float rimStrength;
 uniform float gloss;
 uniform float brightness;
+uniform float time;
+uniform float lensZoom;
+uniform float causticStrength;
+uniform float rippleStrength;
+uniform float motion;
 
 float sdRoundBox(float2 p, float4 r, float rad) {
     float2 halfSize = r.zw * 0.5;
@@ -122,6 +145,8 @@ half4 main(float2 fc) {
     float d = 100000.0;
     float lift = 0.0;
     float shadow = 0.0;
+    float2 rippleCenter = float2(0.0, 0.0);
+    float rippleActive = 0.0;
 
     for (int i = 0; i < 32; i++) {
         if (i >= count) break;
@@ -129,6 +154,10 @@ half4 main(float2 fc) {
         if (di < d) {
             d = di;
             lift = lifts[i];
+        }
+        if (presses[i] > 0.5) {
+            rippleCenter = rects[i].xy + rects[i].zw * 0.5;
+            rippleActive = 1.0;
         }
         float ds = sdRoundBox(fc - float2(0.0, 10.0 * density), rects[i], radii[i]);
         shadow = max(shadow, lifts[i] * (1.0 - smoothstep(-5.0 * density, 22.0 * density, ds)));
@@ -167,6 +196,18 @@ half4 main(float2 fc) {
     float2 offsetG = refrG.xy * strength;
     float2 offsetB = refrB.xy * strength;
 
+    // Lens magnification and a damped travelling ripple are evaluated in host pixels.
+    float2 lensVector = fc - rippleCenter;
+    float lensFalloff = exp(-dot(lensVector, lensVector) / max(1.0, thickness * thickness * 3.0));
+    float zoom = 1.0 + (lensZoom - 1.0) * (0.22 + 0.18 * edge) * (0.35 + 0.65 * lift);
+    float2 zoomOffset = (fc - (fc + offsetG)) * (zoom - 1.0);
+    float rippleRadius = length(fc - rippleCenter);
+    float rippleWave = sin(rippleRadius * 0.16 - time * 5.2) * exp(-rippleRadius * 0.018) * rippleActive;
+    float2 rippleOffset = normalize(fc - rippleCenter + float2(0.001, 0.001)) * rippleWave * rippleStrength * motion * 2.2;
+    offsetR += zoomOffset + rippleOffset;
+    offsetG += zoomOffset + rippleOffset;
+    offsetB += zoomOffset + rippleOffset;
+
     half4 glass = half4(
         content.eval(fc + offsetR).r,
         content.eval(fc + offsetG).g,
@@ -185,7 +226,8 @@ half4 main(float2 fc) {
     glass.rgb = mix(glass.rgb, blur.rgb, half(clamp(frost * (1.0 - 0.28 * gloss) * 0.18 * bevel, 0.0, 0.24)));
 
     float rim = 1.0 - smoothstep(0.0, 3.2 * density, depth);
-    float3 lightDir = normalize(float3(-0.72, -0.48, 0.50));
+    float lightDrift = sin(time * 0.42) * motion * 0.16;
+    float3 lightDir = normalize(float3(-0.72 + lightDrift, -0.48 + cos(time * 0.31) * motion * 0.12, 0.50));
     float3 halfVector = normalize(lightDir + viewDir);
     float fresnel = pow(1.0 - max(dot(normal3, viewDir), 0.0), 5.0);
     float specular = pow(max(dot(normal3, halfVector), 0.0), 84.0) * 1.05
@@ -197,7 +239,8 @@ half4 main(float2 fc) {
     glass.rgb += half((specular * 0.38 + fresnel * 0.72) * rim * rimStrength * gloss);
     // A narrow caustic-like highlight makes the bevel read as a curved optical edge.
     float caustic = exp(-abs(d + thickness * 0.16) / max(1.0, 1.8 * density));
-    glass.rgb += half(caustic * rimStrength * gloss * 0.10);
+    float causticFlow = 0.78 + 0.22 * sin(time * 1.15 + normal2.x * 5.0 + normal2.y * 3.0);
+    glass.rgb += half(caustic * causticStrength * causticFlow * rimStrength * gloss * 0.10);
     glass.rgb += half((topLight * 0.055 + bottomLight * 0.075) * rimStrength * edge * gloss);
     glass.rgb -= half(lift * 0.20 * bevel * topLight);
     glass.rgb += half(lift * (0.11 * bottomLight * bevel + 0.035));
@@ -242,6 +285,13 @@ private fun GlassHost(
         }
     }
     val localDensity = LocalDensity.current
+    val motionClock = rememberInfiniteTransition(label = "liquid-glass-motion")
+    val time by motionClock.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28318f,
+        animationSpec = infiniteRepeatable(tween(12000, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "liquid-glass-time"
+    )
 
     Box(
         modifier
@@ -258,6 +308,7 @@ private fun GlassHost(
                 val rects = FloatArray(MAX_GLASS_SURFACES * 4)
                 val radii = FloatArray(MAX_GLASS_SURFACES)
                 val lifts = FloatArray(MAX_GLASS_SURFACES)
+                val presses = FloatArray(MAX_GLASS_SURFACES)
 
                 visibleItems.forEachIndexed { index, item ->
                     rects[index * 4] = item.rect.left
@@ -266,12 +317,14 @@ private fun GlassHost(
                     rects[index * 4 + 3] = item.rect.height
                     radii[index] = item.radius
                     lifts[index] = item.lift
+                    presses[index] = item.pressed
                 }
 
                 shader.setIntUniform("count", visibleItems.size)
                 shader.setFloatUniform("rects", rects)
                 shader.setFloatUniform("radii", radii)
                 shader.setFloatUniform("lifts", lifts)
+                shader.setFloatUniform("presses", presses)
                 shader.setFloatUniform("refraction", with(localDensity) { profile.refraction.toPx() })
                 shader.setFloatUniform("dispersion", profile.dispersion)
                 shader.setFloatUniform("thickness", with(localDensity) { profile.thickness.toPx() })
@@ -281,6 +334,11 @@ private fun GlassHost(
                 shader.setFloatUniform("rimStrength", profile.rimStrength)
                 shader.setFloatUniform("gloss", profile.gloss.coerceIn(0f, 1f))
                 shader.setFloatUniform("brightness", profile.brightness.coerceIn(0.65f, 1.35f))
+                shader.setFloatUniform("time", time)
+                shader.setFloatUniform("lensZoom", profile.lensZoom.coerceIn(1f, 1.45f))
+                shader.setFloatUniform("causticStrength", profile.causticStrength.coerceIn(0f, 2f))
+                shader.setFloatUniform("rippleStrength", profile.rippleStrength.coerceIn(0f, 1.5f))
+                shader.setFloatUniform("motion", profile.motion.coerceIn(0f, 1f))
                 renderEffect = if (visibleItems.isEmpty()) null else glassEffect
             },
         content = content
@@ -329,7 +387,8 @@ fun Modifier.liquidGlass(
                     center.y + height / 2f
                 ),
                 radius = minOf(radiusPx * scale, width / 2f, height / 2f),
-                lift = lift.coerceIn(0f, 1f)
+                lift = lift.coerceIn(0f, 1f),
+                pressed = if (pressed) 1f else 0f
             )
             if (state.items[id] != nextItem) state.items[id] = nextItem
         }
