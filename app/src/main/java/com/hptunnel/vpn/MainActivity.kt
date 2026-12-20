@@ -95,6 +95,8 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != OpenVpnVpnService.ACTION_STATUS) return
             val connected = intent.getBooleanExtra(OpenVpnVpnService.EXTRA_CONNECTED, false)
+            getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+                .putBoolean("connected", connected).apply()
             val error = intent.getStringExtra(OpenVpnVpnService.EXTRA_ERROR)
             val callback = pendingOpenVpnCallback
             pendingOpenVpnCallback = null
@@ -206,17 +208,35 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST)
         } else {
-            // Android allows only one active VpnService. Stop Xray before bringing up WG/AWG.
-            val xrayActive = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).getBoolean("connected", false)
-            if (xrayActive) {
-                disconnectV2Ray { stopped ->
-                    stopped.onSuccess { wireGuard.connect(config, protocol, options, callback) }
-                    stopped.onFailure { callback(Result.failure(it)) }
-                }
-            } else {
-                wireGuard.connect(config, protocol, options, callback)
-            }
+            startWireGuardAfterStoppingOtherTunnels(config, protocol, options, callback)
         }
+    }
+
+    private fun startWireGuardAfterStoppingOtherTunnels(
+        config: String,
+        protocol: TunnelProtocol,
+        options: TunnelOptions,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        val startWireGuard = { wireGuard.connect(config, protocol, options, callback) }
+        val stopXrayThenStart: () -> Unit = {
+            val xrayActive = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
+                .getBoolean("connected", false)
+            if (xrayActive) {
+                disconnectV2Ray { result ->
+                    result.onSuccess { startWireGuard() }
+                    result.onFailure { callback(Result.failure(it)) }
+                }
+            } else startWireGuard()
+        }
+        val openVpnActive = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+            .getBoolean("connected", false)
+        if (openVpnActive) {
+            disconnectOpenVpn { result ->
+                result.onSuccess { stopXrayThenStart() }
+                result.onFailure { callback(Result.failure(it)) }
+            }
+        } else stopXrayThenStart()
     }
 
     fun disconnectWireGuard(callback: (Result<Unit>) -> Unit) = wireGuard.disconnect(callback)
@@ -251,23 +271,36 @@ class MainActivity : ComponentActivity() {
             pendingV2RayCallback = null
             return
         }
-        // Android permits one active VPN per user. Shut down the WG/AWG backend before starting Xray.
-        wireGuard.disconnect { result ->
-            result.onFailure {
-                pendingV2RayCallback?.invoke(Result.failure(it))
-                pendingV2RayCallback = null
-                return@disconnect
+        // Stop any existing owner before the central TUN is allocated for Xray.
+        val startXray = {
+            wireGuard.disconnect { result ->
+                result.onFailure {
+                    pendingV2RayCallback?.invoke(Result.failure(it))
+                    pendingV2RayCallback = null
+                    return@disconnect
+                }
+                val intent = Intent(this, V2RayVpnService::class.java).apply {
+                    action = V2RayVpnService.ACTION_START
+                    putExtra(V2RayVpnService.EXTRA_CONFIG, config)
+                    putExtra(V2RayVpnService.EXTRA_DNS, pendingV2RayDns)
+                    putExtra(V2RayVpnService.EXTRA_MTU, pendingV2RayMtu)
+                    putExtra(V2RayVpnService.EXTRA_APP_MODE, pendingV2RayAppMode)
+                    putStringArrayListExtra(V2RayVpnService.EXTRA_PACKAGES, pendingV2RayPackages)
+                }
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
             }
-            val intent = Intent(this, V2RayVpnService::class.java).apply {
-                action = V2RayVpnService.ACTION_START
-                putExtra(V2RayVpnService.EXTRA_CONFIG, config)
-                putExtra(V2RayVpnService.EXTRA_DNS, pendingV2RayDns)
-                putExtra(V2RayVpnService.EXTRA_MTU, pendingV2RayMtu)
-                putExtra(V2RayVpnService.EXTRA_APP_MODE, pendingV2RayAppMode)
-                putStringArrayListExtra(V2RayVpnService.EXTRA_PACKAGES, pendingV2RayPackages)
-            }
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
         }
+        val openVpnActive = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+            .getBoolean("connected", false)
+        if (openVpnActive) {
+            disconnectOpenVpn { result ->
+                result.onSuccess { startXray() }
+                result.onFailure {
+                    pendingV2RayCallback?.invoke(Result.failure(it))
+                    pendingV2RayCallback = null
+                }
+            }
+        } else startXray()
     }
 
 
