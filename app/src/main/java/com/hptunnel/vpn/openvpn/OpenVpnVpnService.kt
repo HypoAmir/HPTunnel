@@ -139,6 +139,7 @@ class OpenVpnVpnService : Service() {
         return runCatching {
             val options = Bundle().apply {
                 putString(UnifiedVpnService.KEY_SESSION, "HPTunnel OpenVPN")
+                putString(UnifiedVpnService.KEY_PROTOCOL, "OPENVPN")
                 putInt(UnifiedVpnService.KEY_MTU, customMtu.takeIf { it in 576..9000 } ?: 1400)
                 putString(UnifiedVpnService.KEY_APP_MODE, appMode)
                 putStringArrayList(UnifiedVpnService.KEY_PACKAGES, routedPackages)
