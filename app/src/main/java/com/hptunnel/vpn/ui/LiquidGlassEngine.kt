@@ -151,13 +151,13 @@ half4 main(float2 fc) {
     // Snell-law refraction with a shallow 3D surface normal.
     float3 viewDir = normalize(float3(0.0, 0.0, 1.0));
     float3 normal3 = normalize(float3(normal2 * (0.28 + 0.62 * bevel), 0.72));
-    float dispersionIOR = dispersion * 3.2;
+    float dispersionIOR = dispersion * 5.0;
     float3 refrR = refract(-viewDir, normal3, 1.0 / max(1.01, ior - dispersionIOR));
     float3 refrG = refract(-viewDir, normal3, 1.0 / max(1.01, ior));
     float3 refrB = refract(-viewDir, normal3, 1.0 / max(1.01, ior + dispersionIOR));
 
     float direction = mix(1.0, -1.0, lift);
-    float strength = refraction * bevel * direction;
+    float strength = refraction * bevel * direction * (0.78 + 0.62 * rimStrength);
     float2 offsetR = refrR.xy * strength;
     float2 offsetG = refrG.xy * strength;
     float2 offsetB = refrB.xy * strength;
@@ -182,12 +182,15 @@ half4 main(float2 fc) {
     float rim = 1.0 - smoothstep(0.0, 3.2 * density, depth);
     float topLight = max(dot(normal2, float2(0.0, -1.0)), 0.0);
     float bottomLight = max(dot(normal2, float2(0.0, 1.0)), 0.0);
-    float fresnel = pow(1.0 - max(dot(normal3, viewDir), 0.0), 3.0);
+    float fresnel = pow(1.0 - max(dot(normal3, viewDir), 0.0), 2.0);
     float specular = pow(max(dot(normal2, normalize(float2(-0.58, -0.82))), 0.0), 3.0)
                    + 0.45 * pow(max(dot(normal2, normalize(float2(0.62, 0.78))), 0.0), 4.0);
 
     glass.rgb = (glass.rgb * 0.94 + half(0.025)) * half(brightness);
-    glass.rgb += half((specular * 0.30 + fresnel * 0.55) * rim * rimStrength * gloss);
+    glass.rgb += half((specular * 0.38 + fresnel * 0.72) * rim * rimStrength * gloss);
+    // A narrow caustic-like highlight makes the bevel read as a curved optical edge.
+    float caustic = exp(-abs(d + thickness * 0.16) / max(1.0, 1.8 * density));
+    glass.rgb += half(caustic * rimStrength * gloss * 0.10);
     glass.rgb += half((topLight * 0.055 + bottomLight * 0.075) * rimStrength * edge * gloss);
     glass.rgb -= half(lift * 0.20 * bevel * topLight);
     glass.rgb += half(lift * (0.11 * bottomLight * bevel + 0.035));
