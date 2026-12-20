@@ -262,7 +262,16 @@ class MainActivity : ComponentActivity() {
         mtu: Int = 1400,
         appMode: String = "all",
         packages: List<String> = emptyList(),
-        ipv6Enabled: Boolean = true,
+        callback: (Result<Unit>) -> Unit
+    ) = connectV2RayWithIpv6(config, dns, mtu, appMode, packages, true, callback)
+
+    fun connectV2RayWithIpv6(
+        config: String,
+        dns: String = "1.1.1.1",
+        mtu: Int = 1400,
+        appMode: String = "all",
+        packages: List<String> = emptyList(),
+        ipv6Enabled: Boolean,
         callback: (Result<Unit>) -> Unit
     ) {
         pendingV2RayConfig = config
