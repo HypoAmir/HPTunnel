@@ -44,18 +44,27 @@ connection path.
 
 ## Remaining data-plane work
 
-The source now includes unit tests for bounded buffer reuse, suspending backpressure,
-and coordinator lifecycle failure semantics. These tests are committed but have not
-been run; no build or test task was started in this change set.
+The UI connection methods now enter through `UnifiedNetworkCore`. Its protocol adapters
+bridge the existing native workers; the core serializes start, switch, stop, and stats
+operations. WireGuard, AmneziaWG, V2Ray, and OpenVPN now tag their central TUN session
+with a protocol identity. Worker Binder death and Android VPN revocation are reported
+back to the coordinator, and pending worker callbacks are released on worker death.
 
-1. Confirm all protocol workers handle stop, process death, and VPN revocation without
-   leaving duplicated TUN or socket descriptors open; static source review is not a
-   substitute for device-level lifecycle tests.
-2. Consolidate traffic counters and connection diagnostics behind the core.
-3. Identify native packet paths that support bounded buffer reuse without introducing
-   payload copies or changing upstream semantics.
-4. Benchmark on representative Android devices and weak mobile networks before
-   changing buffer sizes, threading, or scheduling.
+Unit tests cover coordinator switching, stop failures, external worker death, and stale
+events. They still require a successful CI run. Android instrumentation and real-device
+validation have not been completed.
+
+## Remaining data-plane work
+
+1. Move the coordinator and its adapters from Activity scope to a long-lived application
+   or service scope so Activity recreation cannot discard the in-memory session state.
+2. Add device-level checks for worker process death, VPN revocation, control-bridge
+   restart, and deterministic cleanup of every duplicated TUN/socket descriptor.
+3. `PacketBufferPool` remains a standalone primitive. Native backends currently read and
+   write the TUN descriptor directly; a Kotlin pool cannot be inserted safely without
+   introducing a packet bridge and validating that each upstream backend supports it.
+4. Benchmark throughput, RTT, jitter, packet loss, CPU, memory, battery, and thermals on
+   real Android devices and weak mobile networks before claiming performance gains.
 
 ## Invariants
 
