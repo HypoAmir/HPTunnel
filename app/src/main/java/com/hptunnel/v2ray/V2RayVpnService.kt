@@ -12,6 +12,7 @@ import android.content.ComponentName
 import android.content.ServiceConnection
 import android.app.Service
 import android.os.Bundle
+import android.os.Binder
 import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.hptunnel.vpn.core.IUnifiedVpnControl
@@ -41,6 +42,7 @@ class V2RayVpnService : Service() {
     @Volatile private var unifiedControl: IUnifiedVpnControl? = null
     @Volatile private var sessionToken: String? = null
     private var workerTun: ParcelFileDescriptor? = null
+    private val sessionOwnerToken = Binder()
     private val controlReady = CountDownLatch(1)
     private var controlBound = false
     private val sessionRevokedReceiver = object : BroadcastReceiver() {
@@ -158,7 +160,7 @@ class V2RayVpnService : Service() {
         }
         val api = control()
         if (stopRequested) return
-        val token = api.beginTun(options)
+        val token = api.beginTun(options, sessionOwnerToken)
         sessionToken = token
 
         try {
