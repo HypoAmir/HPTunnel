@@ -19,6 +19,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class TunnelStats(val rxBytes: Long, val txBytes: Long, val lastHandshakeMillis: Long?)
@@ -44,6 +46,7 @@ private data class NativeTunnelProfile(
 class WireGuardController(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lifecycleMutex = Mutex()
 
     // Constructors load the official native libraries. We intentionally do not call
     // either backend's setState(), because that path creates its own VpnService/TUN.
@@ -60,7 +63,7 @@ class WireGuardController(context: Context) {
     private val revocationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val revokedToken = intent?.getStringExtra(UnifiedVpnService.EXTRA_SESSION_TOKEN) ?: return
-            if (revokedToken == sessionToken) scope.launch { disconnectInternal() }
+            if (revokedToken == sessionToken) scope.launch { lifecycleMutex.withLock { disconnectInternal() } }
         }
     }
 
@@ -73,7 +76,7 @@ class WireGuardController(context: Context) {
         override fun onServiceDisconnected(name: ComponentName?) {
             unifiedControl = null
             if (activeHandle >= 0 || sessionToken != null) {
-                scope.launch { disconnectInternal() }
+                scope.launch { lifecycleMutex.withLock { disconnectInternal() } }
             }
         }
     }
@@ -133,7 +136,8 @@ class WireGuardController(context: Context) {
         onResult: (Result<Unit>) -> Unit
     ) {
         scope.launch {
-            val result = runCatching {
+            val result = lifecycleMutex.withLock {
+                runCatching {
                 val effectiveConfig = applyTunnelOptions(configText, options)
                 require(effectiveConfig.contains("[Interface]") && effectiveConfig.contains("[Peer]")) {
                     "This does not look like a WireGuard/AmneziaWG configuration."
@@ -266,8 +270,9 @@ class WireGuardController(context: Context) {
                     releaseControl()
                     throw error
                 }
-            }.onFailure {
-                runCatching { disconnectInternal() }
+                }.onFailure {
+                    runCatching { disconnectInternal() }
+                }
             }
             withContext(Dispatchers.Main) { onResult(result) }
         }
@@ -367,7 +372,7 @@ class WireGuardController(context: Context) {
 
     fun disconnect(onResult: (Result<Unit>) -> Unit) {
         scope.launch {
-            val result = runCatching { disconnectInternal() }
+            val result = lifecycleMutex.withLock { runCatching { disconnectInternal() } }
             withContext(Dispatchers.Main) { onResult(result) }
         }
     }
@@ -387,11 +392,13 @@ class WireGuardController(context: Context) {
 
     fun readStats(onResult: (Result<TunnelStats>) -> Unit) {
         scope.launch {
-            val result = runCatching {
+            val result = lifecycleMutex.withLock {
+                runCatching {
                 val family = activeFamily ?: error("Tunnel is not connected")
                 val handle = activeHandle.takeIf { it >= 0 } ?: error("Tunnel is not connected")
                 val raw = nativeConfig(family, handle) ?: error("Could not read native tunnel statistics.")
                 parseNativeStats(raw)
+                }
             }
             withContext(Dispatchers.Main) { onResult(result) }
         }
