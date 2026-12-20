@@ -119,13 +119,13 @@ class WireGuardController(context: Context) {
                         NativeTunnelProfile(
                             userspaceConfig = config.toWgUserspaceString(),
                             addresses = config.getInterface().addresses.map { it.address.hostAddress to it.mask },
-                            dnsServers = config.interface.dnsServers.map { it.hostAddress },
-                            searchDomains = config.interface.dnsSearchDomains.toList(),
-                            mtu = config.interface.mtu.orElse(1280),
+                            dnsServers = config.getInterface().dnsServers.map { it.hostAddress },
+                            searchDomains = config.getInterface().dnsSearchDomains.toList(),
+                            mtu = config.getInterface().mtu.orElse(1280),
                             allowedRoutes = config.peers.flatMap { peer -> peer.allowedIps.map { it.address.hostAddress to it.mask } },
                             hasDefaultRoute = config.peers.any { peer -> peer.allowedIps.any { it.mask == 0 } },
-                            includedApplications = config.interface.includedApplications.toSet(),
-                            excludedApplications = config.interface.excludedApplications.toSet()
+                            includedApplications = config.getInterface().includedApplications.toSet(),
+                            excludedApplications = config.getInterface().excludedApplications.toSet()
                         )
                     }
                     AmneziaConfig.Family.AMNEZIAWG -> {
@@ -140,14 +140,14 @@ class WireGuardController(context: Context) {
                         awaitAmneziaEndpoints(config.peers)
                         NativeTunnelProfile(
                             userspaceConfig = config.toAwgUserspaceString(),
-                            addresses = config.interface.addresses.map { it.address.hostAddress to it.mask },
-                            dnsServers = config.interface.dnsServers.map { it.hostAddress },
-                            searchDomains = config.interface.dnsSearchDomains.toList(),
-                            mtu = config.interface.mtu.orElse(1280),
+                            addresses = config.getInterface().addresses.map { it.address.hostAddress to it.mask },
+                            dnsServers = config.getInterface().dnsServers.map { it.hostAddress },
+                            searchDomains = config.getInterface().dnsSearchDomains.toList(),
+                            mtu = config.getInterface().mtu.orElse(1280),
                             allowedRoutes = config.peers.flatMap { peer -> peer.allowedIps.map { it.address.hostAddress to it.mask } },
                             hasDefaultRoute = config.peers.any { peer -> peer.allowedIps.any { it.mask == 0 } },
-                            includedApplications = config.interface.includedApplications.toSet(),
-                            excludedApplications = config.interface.excludedApplications.toSet()
+                            includedApplications = config.getInterface().includedApplications.toSet(),
+                            excludedApplications = config.getInterface().excludedApplications.toSet()
                         )
                     }
                 }
