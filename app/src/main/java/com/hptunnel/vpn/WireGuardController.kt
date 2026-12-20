@@ -216,6 +216,8 @@ class WireGuardController(context: Context) {
                     releaseControl()
                     throw error
                 }
+            }.onFailure {
+                runCatching { disconnectInternal() }
             }
             withContext(Dispatchers.Main) { onResult(result) }
         }
