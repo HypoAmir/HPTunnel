@@ -111,7 +111,11 @@ class MainActivity : ComponentActivity() {
                 replacingOpenVpn = false
                 val replacement = pendingOpenVpnReplacement
                 pendingOpenVpnReplacement = null
-                replacement?.invoke()
+                if (replacement != null) {
+                    getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+                        .putBoolean("starting", true).apply()
+                    replacement()
+                }
                 return
             }
             val error = intent.getStringExtra(OpenVpnVpnService.EXTRA_ERROR)
@@ -368,6 +372,8 @@ class MainActivity : ComponentActivity() {
             wireGuard.disconnect { result ->
                 result.onFailure { pendingOpenVpnCallback?.invoke(Result.failure(it)); pendingOpenVpnCallback = null }
                     .onSuccess {
+                        getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+                            .putBoolean("starting", true).apply()
                         val intent = Intent(this, OpenVpnVpnService::class.java).apply {
                             action = OpenVpnVpnService.ACTION_START
                             putExtra(OpenVpnVpnService.EXTRA_PROFILE, config)
