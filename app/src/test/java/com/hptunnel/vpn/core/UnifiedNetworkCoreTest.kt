@@ -1,6 +1,5 @@
 package com.hptunnel.vpn.core
 
-import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,19 +28,12 @@ class UnifiedNetworkCoreTest {
     ) : ProtocolAdapter {
         override suspend fun start(
             profile: String,
-            options: NetworkCoreOptions,
-            control: IUnifiedVpnControl
+            options: NetworkCoreOptions
         ): ProtocolSession {
             events += "start:$protocol"
             return session
         }
     }
-
-    private fun unusedControl(): IUnifiedVpnControl =
-        Proxy.newProxyInstance(
-            IUnifiedVpnControl::class.java.classLoader,
-            arrayOf(IUnifiedVpnControl::class.java)
-        ) { _, _, _ -> null } as IUnifiedVpnControl
 
     @Test
     fun switchingProtocolsStopsPreviousSessionBeforeStartingNext() = runBlocking {
@@ -53,7 +45,6 @@ class UnifiedNetworkCoreTest {
                 FakeAdapter(NetworkProtocol.WIREGUARD, first, events),
                 FakeAdapter(NetworkProtocol.OPENVPN, second, events)
             ),
-            control = unusedControl()
         )
 
         core.connect(NetworkProtocol.WIREGUARD, "wg-profile", NetworkCoreOptions())
@@ -77,7 +68,6 @@ class UnifiedNetworkCoreTest {
                 FakeAdapter(NetworkProtocol.WIREGUARD, first, events),
                 FakeAdapter(NetworkProtocol.OPENVPN, replacement, events)
             ),
-            control = unusedControl()
         )
 
         core.connect(NetworkProtocol.WIREGUARD, "wg-profile", NetworkCoreOptions())
