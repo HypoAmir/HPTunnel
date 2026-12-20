@@ -2108,9 +2108,34 @@ fun HPTunnelApp() {
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
                         modifier = Modifier
+                            .shadow(
+                                if (LocalDarkGlass.current) 22.dp else 14.dp,
+                                RoundedCornerShape(18.dp),
+                                clip = false,
+                                ambientColor = LocalPalette.current.accent.copy(alpha = 0.16f),
+                                spotColor = Color.Black.copy(alpha = 0.42f)
+                            )
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xE8172B42))
-                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (LocalDarkGlass.current) 0.17f else 0.10f),
+                                        Color(0xD9142A42).copy(alpha = 0.88f),
+                                        LocalPalette.current.accent.copy(alpha = if (LocalDarkGlass.current) 0.15f else 0.07f)
+                                    )
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                Brush.linearGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = if (LocalDarkGlass.current) 0.48f else 0.30f),
+                                        LocalPalette.current.accent.copy(alpha = 0.24f),
+                                        Color.White.copy(alpha = 0.14f)
+                                    )
+                                ),
+                                RoundedCornerShape(18.dp)
+                            )
                     ) {
                         DropdownMenuItem(text = { Text(if (language == "فارسی") "خانه" else "Home") }, onClick = { tab = Tab.HOME; menuExpanded = false })
                         DropdownMenuItem(text = { Text(if (language == "فارسی") "سرورها" else "Servers") }, onClick = { openServersOnEngine = false; tab = Tab.SERVERS; menuExpanded = false })
@@ -2128,14 +2153,38 @@ fun HPTunnelApp() {
         if (showOpenVpnCredentials) {
             AlertDialog(
                 onDismissRequest = { showOpenVpnCredentials = false },
-                modifier = Modifier.border(
-                    1.dp,
-                    if (LocalClay.current) Color.Transparent else Color.White.copy(alpha = if (LocalDarkGlass.current) 0.24f else 0.14f),
+                modifier = if (LocalClay.current) Modifier else Modifier
+                .shadow(
+                    if (LocalDarkGlass.current) 26.dp else 16.dp,
+                    RoundedCornerShape(24.dp),
+                    clip = false,
+                    ambientColor = LocalPalette.current.accent.copy(alpha = if (LocalDarkGlass.current) 0.22f else 0.10f),
+                    spotColor = Color.Black.copy(alpha = 0.48f)
+                )
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (LocalDarkGlass.current) 0.17f else 0.11f),
+                            Color(0xD9142A42).copy(alpha = if (LocalDarkGlass.current) 0.90f else 0.78f),
+                            LocalPalette.current.accent.copy(alpha = if (LocalDarkGlass.current) 0.15f else 0.08f)
+                        )
+                    ),
+                    RoundedCornerShape(24.dp)
+                )
+                .border(
+                    1.15.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (LocalDarkGlass.current) 0.52f else 0.34f),
+                            LocalPalette.current.accent.copy(alpha = if (LocalDarkGlass.current) 0.32f else 0.18f),
+                            Color.White.copy(alpha = if (LocalDarkGlass.current) 0.20f else 0.12f)
+                        )
+                    ),
                     RoundedCornerShape(24.dp)
                 ),
                 shape = if (LocalClay.current) AlertDialogDefaults.shape else RoundedCornerShape(24.dp),
                 tonalElevation = if (LocalClay.current) 6.dp else 0.dp,
-                containerColor = if (LocalClay.current) themed(BackgroundMid) else if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
+                containerColor = if (LocalClay.current) themed(BackgroundMid) else Color.Transparent,
                 titleContentColor = SoftWhite,
                 textContentColor = SoftWhite,
                 title = { Text(if (language == "فارسی") "اطلاعات ورود OpenVPN" else "OpenVPN credentials") },
@@ -3485,14 +3534,38 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
     if (showPaste) {
         AlertDialog(
             onDismissRequest = { showPaste = false },
-            modifier = Modifier.border(
-                1.dp,
-                if (LocalClay.current) Color.Transparent else Color.White.copy(alpha = if (LocalDarkGlass.current) 0.24f else 0.14f),
-                RoundedCornerShape(24.dp)
-            ),
+            modifier = if (LocalClay.current) Modifier else Modifier
+                .shadow(
+                    if (LocalDarkGlass.current) 26.dp else 16.dp,
+                    RoundedCornerShape(24.dp),
+                    clip = false,
+                    ambientColor = LocalPalette.current.accent.copy(alpha = if (LocalDarkGlass.current) 0.22f else 0.10f),
+                    spotColor = Color.Black.copy(alpha = 0.48f)
+                )
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (LocalDarkGlass.current) 0.17f else 0.11f),
+                            Color(0xD9142A42).copy(alpha = if (LocalDarkGlass.current) 0.90f else 0.78f),
+                            LocalPalette.current.accent.copy(alpha = if (LocalDarkGlass.current) 0.15f else 0.08f)
+                        )
+                    ),
+                    RoundedCornerShape(24.dp)
+                )
+                .border(
+                    1.15.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (LocalDarkGlass.current) 0.52f else 0.34f),
+                            LocalPalette.current.accent.copy(alpha = if (LocalDarkGlass.current) 0.32f else 0.18f),
+                            Color.White.copy(alpha = if (LocalDarkGlass.current) 0.20f else 0.12f)
+                        )
+                    ),
+                    RoundedCornerShape(24.dp)
+                ),
             shape = if (LocalClay.current) AlertDialogDefaults.shape else RoundedCornerShape(24.dp),
             tonalElevation = if (LocalClay.current) 6.dp else 0.dp,
-            containerColor = if (LocalClay.current) themed(BackgroundMid) else if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
+            containerColor = if (LocalClay.current) themed(BackgroundMid) else Color.Transparent,
             titleContentColor = SoftWhite,
             textContentColor = SoftWhite,
             title = {
