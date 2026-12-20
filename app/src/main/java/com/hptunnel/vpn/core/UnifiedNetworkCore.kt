@@ -11,9 +11,8 @@ import kotlinx.coroutines.sync.withLock
  * specific handshake/encapsulation required by the wire protocol. They must not create
  * their own independent routing, DNS policy, app-selection policy, or statistics model.
  *
- * This is the first migration seam. Existing backends are not silently replaced here;
- * each backend must be migrated and tested behind this contract before its old service
- * or VPN interface can be removed.
+ * Protocol-specific implementations remain compatibility adapters. Android VPN
+ * ownership and TUN construction are centralized separately in UnifiedVpnService.
  */
 enum class NetworkProtocol {
     WIREGUARD,
@@ -63,8 +62,8 @@ data class NetworkCoreStatus(
  * A protocol compatibility adapter. Implementations must preserve the imported
  * protocol's semantics and must not mutate the user's original profile.
  *
- * The descriptor is supplied by the unified VPN-service layer. Adapters must not
- * establish a second Android VPN interface.
+ * Adapters configure and obtain their TUN descriptor through the token-scoped
+ * control API. They must not establish a second Android VPN interface.
  */
 interface ProtocolAdapter {
     val protocol: NetworkProtocol
