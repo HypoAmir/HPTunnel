@@ -14,6 +14,7 @@ import android.app.Service
 import android.os.Bundle
 import android.os.Binder
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import com.hptunnel.vpn.core.IUnifiedVpnControl
 import com.hptunnel.vpn.core.UnifiedVpnService
 import com.hptunnel.vpn.core.UnifiedVpnControlService
@@ -27,6 +28,9 @@ import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 
 class OpenVpnVpnService : Service() {
+
+    // Started worker only; TUN and control Binder ownership stay in UnifiedVpnService.
+    override fun onBind(intent: Intent?): IBinder? = null
     init { System.loadLibrary("hptunnel_openvpn") }
     @Volatile private var unifiedControl: IUnifiedVpnControl? = null
     @Volatile private var sessionToken: String? = null
