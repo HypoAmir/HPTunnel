@@ -281,14 +281,14 @@ fun Modifier.liquidGlass(
     )
     var layoutRect by remember { mutableStateOf<Rect?>(null) }
     val scale = (1f + 0.035f * lift) * pressScale
-    val translationY = -raisePx * lift
+    val translationYpx = -raisePx * lift
 
     SideEffect {
         val rect = layoutRect
         if (rect != null) {
             val width = rect.width * scale
             val height = rect.height * scale
-            val center = rect.center + Offset(0f, translationY)
+            val center = rect.center + Offset(0f, translationYpx)
             state.items[id] = GlassItem(
                 rect = Rect(
                     center.x - width / 2f,
@@ -314,7 +314,7 @@ fun Modifier.liquidGlass(
             }
         }
         .graphicsLayer {
-            translationY = this@liquidGlass.let { translationY }
+            translationY = translationYpx
             scaleX = scale
             scaleY = scale
         }
