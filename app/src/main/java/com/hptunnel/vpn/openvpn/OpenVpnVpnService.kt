@@ -43,7 +43,13 @@ class OpenVpnVpnService : Service() {
             unifiedControl = IUnifiedVpnControl.Stub.asInterface(service)
             controlReady.countDown()
         }
-        override fun onServiceDisconnected(name: ComponentName?) { unifiedControl = null }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            unifiedControl = null
+            stopRequested = true
+            val handle = nativeHandle
+            if (handle != 0L) Thread { runCatching { nativeStop(handle) } }.start()
+            else if (sessionToken != null) Thread { stopTunnel() }.start()
+        }
     }
 
     override fun onCreate() {
