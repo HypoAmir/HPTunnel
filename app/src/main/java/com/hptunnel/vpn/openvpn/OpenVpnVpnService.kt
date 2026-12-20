@@ -124,25 +124,31 @@ class OpenVpnVpnService : Service() {
         return START_NOT_STICKY
     }
 
-    fun nativeTunBuilderNew(): Boolean = runCatching {
+    fun nativeTunBuilderNew(): Boolean {
         if (stopRequested) return false
-        val options = Bundle().apply {
-            putString(UnifiedVpnService.KEY_SESSION, "HPTunnel OpenVPN")
-            putInt(UnifiedVpnService.KEY_MTU, customMtu.takeIf { it in 576..9000 } ?: 1400)
-            putString(UnifiedVpnService.KEY_APP_MODE, appMode)
-            putStringArrayList(UnifiedVpnService.KEY_PACKAGES, routedPackages)
-        }
-        val api = control()
-        val active = api.beginTun(options)
-        sessionToken = active
-        customDns.forEach { address ->
-            if (!address.contains(':') || ipv6Enabled) {
-                check(api.addTunDnsServer(active, address))
-                if (blockOutsideDns) check(api.addTunRoute(active, address, if (address.contains(':')) 128 else 32))
+        return runCatching {
+            val options = Bundle().apply {
+                putString(UnifiedVpnService.KEY_SESSION, "HPTunnel OpenVPN")
+                putInt(UnifiedVpnService.KEY_MTU, customMtu.takeIf { it in 576..9000 } ?: 1400)
+                putString(UnifiedVpnService.KEY_APP_MODE, appMode)
+                putStringArrayList(UnifiedVpnService.KEY_PACKAGES, routedPackages)
             }
-        }
-        true
-    }.getOrDefault(false)
+            val api = control()
+            val active = api.beginTun(options)
+            sessionToken = active
+            customDns.forEach { address ->
+                if (!address.contains(':') || ipv6Enabled) {
+                    check(api.addTunDnsServer(active, address))
+                    if (blockOutsideDns) check(api.addTunRoute(active, address, if (address.contains(':')) 128 else 32))
+                }
+            }
+            true
+        }.onFailure {
+            val active = sessionToken
+            if (active != null) runCatching { control().closeTun(active) }
+            sessionToken = null
+        }.getOrDefault(false)
+    }
 
     fun nativeTunAddAddress(ip: String, prefix: Int, ipv6: Boolean): Boolean = runCatching {
         if (ipv6 && !ipv6Enabled) return true
