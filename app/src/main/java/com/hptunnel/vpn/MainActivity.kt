@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
     private var pendingOpenVpnPackages: ArrayList<String> = arrayListOf()
     private var pendingOpenVpnCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingOpenVpnDisconnect = false
+    private var replacingOpenVpn = false
+    private var pendingOpenVpnReplacement: (() -> Unit)? = null
     private val openVpnStatsReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != OpenVpnVpnService.ACTION_STATS) return
@@ -76,7 +78,8 @@ class MainActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != V2RayVpnService.ACTION_STATUS) return
             val connected = intent.getBooleanExtra(V2RayVpnService.EXTRA_CONNECTED, false)
-            getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit().putBoolean("connected", connected).apply()
+            getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
+                .putBoolean("connected", connected).putBoolean("starting", false).apply()
             val error = intent.getStringExtra(V2RayVpnService.EXTRA_ERROR)
             val callback = pendingV2RayCallback
             pendingV2RayCallback = null
@@ -103,7 +106,14 @@ class MainActivity : ComponentActivity() {
             if (intent?.action != OpenVpnVpnService.ACTION_STATUS) return
             val connected = intent.getBooleanExtra(OpenVpnVpnService.EXTRA_CONNECTED, false)
             getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
-                .putBoolean("connected", connected).apply()
+                .putBoolean("connected", connected).putBoolean("starting", false).apply()
+            if (replacingOpenVpn && !connected) {
+                replacingOpenVpn = false
+                val replacement = pendingOpenVpnReplacement
+                pendingOpenVpnReplacement = null
+                replacement?.invoke()
+                return
+            }
             val error = intent.getStringExtra(OpenVpnVpnService.EXTRA_ERROR)
             val callback = pendingOpenVpnCallback
             pendingOpenVpnCallback = null
@@ -229,8 +239,8 @@ class MainActivity : ComponentActivity() {
     ) {
         val startWireGuard = { wireGuard.connect(config, protocol, options, callback) }
         val stopXrayThenStart: () -> Unit = {
-            val xrayActive = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
-                .getBoolean("connected", false)
+            val xrayState = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
+            val xrayActive = xrayState.getBoolean("connected", false) || xrayState.getBoolean("starting", false)
             if (xrayActive) {
                 disconnectV2Ray { result ->
                     result.onSuccess { startWireGuard() }
@@ -238,8 +248,8 @@ class MainActivity : ComponentActivity() {
                 }
             } else startWireGuard()
         }
-        val openVpnActive = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
-            .getBoolean("connected", false)
+        val openVpnState = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+        val openVpnActive = openVpnState.getBoolean("connected", false) || openVpnState.getBoolean("starting", false)
         if (openVpnActive) {
             disconnectOpenVpn { result ->
                 result.onSuccess { stopXrayThenStart() }
@@ -265,6 +275,8 @@ class MainActivity : ComponentActivity() {
         pendingV2RayPackages = ArrayList(packages)
         pendingV2RayCallback = callback
         pendingV2RayDisconnect = false
+        getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
+            .putBoolean("connected", false).putBoolean("starting", true).apply()
         val permission = android.net.VpnService.prepare(this)
         if (permission != null) {
             @Suppress("DEPRECATION")
@@ -299,8 +311,8 @@ class MainActivity : ComponentActivity() {
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
             }
         }
-        val openVpnActive = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
-            .getBoolean("connected", false)
+        val openVpnState = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+        val openVpnActive = openVpnState.getBoolean("connected", false) || openVpnState.getBoolean("starting", false)
         if (openVpnActive) {
             disconnectOpenVpn { result ->
                 result.onSuccess { startXray() }
@@ -327,7 +339,8 @@ class MainActivity : ComponentActivity() {
         callback: (Result<Unit>) -> Unit
     ) {
         getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
-            .putLong("openvpn_rx_bytes", 0L).putLong("openvpn_tx_bytes", 0L).apply()
+            .putLong("openvpn_rx_bytes", 0L).putLong("openvpn_tx_bytes", 0L)
+            .putBoolean("connected", false).putBoolean("starting", true).apply()
         pendingOpenVpnConfig = config
         pendingOpenVpnUsername = username
         pendingOpenVpnPassword = password
@@ -340,6 +353,8 @@ class MainActivity : ComponentActivity() {
         pendingOpenVpnPackages = ArrayList(packages)
         pendingOpenVpnCallback = callback
         pendingOpenVpnDisconnect = false
+        getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+            .putBoolean("connected", false).putBoolean("starting", true).apply()
         val permission = android.net.VpnService.prepare(this)
         if (permission != null) {
             @Suppress("DEPRECATION")
@@ -370,9 +385,25 @@ class MainActivity : ComponentActivity() {
                     }
             }
         }
-        if (getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).getBoolean("connected", false))
-            disconnectV2Ray { result -> result.onSuccess { start() }.onFailure { pendingOpenVpnCallback?.invoke(Result.failure(it)); pendingOpenVpnCallback = null } }
-        else start()
+        val startAfterExistingOpenVpnStops = {
+            val state = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+            val alreadyRunning = state.getBoolean("connected", false) || state.getBoolean("starting", false)
+            if (alreadyRunning) {
+                pendingOpenVpnReplacement = start
+                replacingOpenVpn = true
+                startService(Intent(this, OpenVpnVpnService::class.java).setAction(OpenVpnVpnService.ACTION_STOP))
+            } else start()
+        }
+        val xrayState = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
+        if (xrayState.getBoolean("connected", false) || xrayState.getBoolean("starting", false)) {
+            disconnectV2Ray { result ->
+                result.onSuccess { startAfterExistingOpenVpnStops() }
+                result.onFailure {
+                    pendingOpenVpnCallback?.invoke(Result.failure(it))
+                    pendingOpenVpnCallback = null
+                }
+            }
+        } else startAfterExistingOpenVpnStops()
     }
     fun disconnectOpenVpn(callback: (Result<Unit>) -> Unit) {
         pendingOpenVpnCallback = callback; pendingOpenVpnDisconnect = true
@@ -600,12 +631,17 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 7403) {
-            if (resultCode == Activity.RESULT_OK) launchOpenVpnService() else { pendingOpenVpnCallback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted."))); pendingOpenVpnCallback = null }
+            if (resultCode == Activity.RESULT_OK) launchOpenVpnService() else {
+                getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit().putBoolean("starting", false).apply()
+                pendingOpenVpnCallback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
+                pendingOpenVpnCallback = null
+            }
             return
         }
         if (requestCode == XRAY_VPN_PERMISSION_REQUEST) {
             if (resultCode == Activity.RESULT_OK) launchV2RayService()
             else {
+                getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit().putBoolean("starting", false).apply()
                 pendingV2RayCallback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
                 pendingV2RayCallback = null
             }
