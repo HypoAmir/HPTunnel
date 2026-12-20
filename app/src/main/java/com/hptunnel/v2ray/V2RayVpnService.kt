@@ -11,6 +11,7 @@ import android.content.ServiceConnection
 import android.app.Service
 import android.os.Bundle
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import com.hptunnel.vpn.core.IUnifiedVpnControl
 import com.hptunnel.vpn.core.UnifiedVpnService
 import java.util.concurrent.CountDownLatch
@@ -31,12 +32,13 @@ import java.net.InetSocketAddress
 
 /**
  * Runs in :xray so libXray's Go runtime never shares a process with WireGuard/AWG's Go runtime.
- * Android's VpnService owns the TUN fd; Xray receives that fd through xray.tun.fd.
+ * UnifiedVpnService owns the TUN fd; Xray receives a duplicated descriptor through xray.tun.fd.
  */
 class V2RayVpnService : Service() {
 
     @Volatile private var unifiedControl: IUnifiedVpnControl? = null
     @Volatile private var sessionToken: String? = null
+    private var workerTun: ParcelFileDescriptor? = null
     private val controlReady = CountDownLatch(1)
     private var controlBound = false
     private val unifiedConnection = object : ServiceConnection {
@@ -109,6 +111,8 @@ class V2RayVpnService : Service() {
 
     private fun startTunnel(intent: Intent) {
         stopCoreOnly()
+        runCatching { workerTun?.close() }
+        workerTun = null
         sessionToken?.let { previous -> runCatching { control().closeTun(previous) } }
         sessionToken = null
 
@@ -139,7 +143,9 @@ class V2RayVpnService : Service() {
             check(api.addTunAddress(token, "fd77:77::1", 128)) { "Could not add the IPv6 TUN address." }
             check(api.addTunRoute(token, "0.0.0.0", 0)) { "Could not add the IPv4 default route." }
             check(api.addTunRoute(token, "::", 0)) { "Could not add the IPv6 default route." }
-            val fd = api.establishTun(token)
+            val descriptor = api.establishTun(token)
+            workerTun = descriptor
+            val fd = descriptor.fd
             check(fd >= 0) { "Android could not establish the VPN interface." }
 
             val bridge = loadLibXray()
@@ -163,6 +169,8 @@ class V2RayVpnService : Service() {
             updateNotification("V2Ray connected")
             startStatsPolling()
         } catch (error: Throwable) {
+            runCatching { workerTun?.close() }
+            workerTun = null
             runCatching { api.closeTun(token) }
             sessionToken = null
             throw error
@@ -620,6 +628,8 @@ class V2RayVpnService : Service() {
         statsPolling = false
         statsPollGeneration.incrementAndGet()
         stopCoreOnly()
+        runCatching { workerTun?.close() }
+        workerTun = null
         val active = sessionToken
         if (active != null) runCatching { control().closeTun(active) }
         sessionToken = null
