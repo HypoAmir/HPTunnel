@@ -66,6 +66,7 @@ class UnifiedVpnService : VpnService() {
             } catch (error: Exception) {
                 if (activeSessionToken == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
+                    readyLatch = java.util.concurrent.CountDownLatch(1)
                     stopSelf()
                 }
                 throw IllegalArgumentException("Could not configure HPTunnel VPN policy: ${error.message}", error)
@@ -185,6 +186,7 @@ class UnifiedVpnService : VpnService() {
         }
         activeSessionToken = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+        readyLatch = java.util.concurrent.CountDownLatch(1)
         stopSelf()
     }
 
