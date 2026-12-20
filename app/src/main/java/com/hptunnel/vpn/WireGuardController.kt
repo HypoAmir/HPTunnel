@@ -211,8 +211,14 @@ class WireGuardController(context: Context) {
 
                     activeHandle = handle
                     activeFamily = family
-                    runCatching { api.protectSocket(token, nativeSocket(family, handle, ipv6 = false)) }
-                    runCatching { api.protectSocket(token, nativeSocket(family, handle, ipv6 = true)) }
+                    listOf(false, true).forEach { ipv6 ->
+                        runCatching {
+                            val socketFd = nativeSocket(family, handle, ipv6)
+                            if (socketFd >= 0) ParcelFileDescriptor.fromFd(socketFd).use {
+                                api.protectSocket(token, it)
+                            }
+                        }
+                    }
                 } catch (error: Throwable) {
                     runCatching { api.closeTun(token) }
                     sessionToken = null
