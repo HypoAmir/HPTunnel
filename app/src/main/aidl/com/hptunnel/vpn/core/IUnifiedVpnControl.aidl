@@ -5,12 +5,21 @@ import android.os.ParcelFileDescriptor;
 
 /**
  * Cross-process control surface for the single HPTunnel VPN/TUN owner.
- * The returned descriptor is a duplicated FD; the caller owns and must close it.
+ * Every operation is scoped to the opaque token returned by beginTun().
  */
 interface IUnifiedVpnControl {
-    ParcelFileDescriptor establish(in Bundle options);
-    ParcelFileDescriptor duplicateTun();
-    boolean protectSocket(int socketFd);
-    boolean isTunEstablished();
-    void closeTun();
+    String beginTun(in Bundle options);
+    boolean addTunAddress(String sessionToken, String address, int prefix);
+    boolean addTunRoute(String sessionToken, String address, int prefix);
+    boolean addTunDnsServer(String sessionToken, String address);
+    boolean addTunSearchDomain(String sessionToken, String domain);
+    boolean addTunExcludeRoute(String sessionToken, String address, int prefix);
+    boolean allowTunFamily(String sessionToken, int family);
+    boolean setTunMtu(String sessionToken, int mtu);
+    boolean setTunSessionName(String sessionToken, String name);
+    int establishTun(String sessionToken);
+    ParcelFileDescriptor duplicateTun(String sessionToken);
+    boolean protectSocket(String sessionToken, int socketFd);
+    boolean isTunEstablished(String sessionToken);
+    void closeTun(String sessionToken);
 }
