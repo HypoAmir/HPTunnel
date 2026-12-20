@@ -134,7 +134,7 @@ class OpenVpnVpnService : Service() {
                 putStringArrayList(UnifiedVpnService.KEY_PACKAGES, routedPackages)
             }
             val api = control()
-            val active = api.beginTun(options)
+            val active = api.beginTun(options, null)
             sessionToken = active
             customDns.forEach { address ->
                 if (!address.contains(':') || ipv6Enabled) {
