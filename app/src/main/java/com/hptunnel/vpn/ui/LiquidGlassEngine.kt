@@ -148,16 +148,21 @@ half4 main(float2 fc) {
     );
     float2 normal2 = normalize(gradient + float2(0.00001, 0.00001));
 
-    // Snell-law refraction with a shallow 3D surface normal.
+    // Port of HM-dev3/liquid-glass WebGL optical model:
+    // analytical SDF gradient -> curved surface normal -> Snell refraction.
+    float interiorFade = 1.0 - smoothstep(0.65, 1.0, edge);
+    float slope = pow(max(1.0 - edge, 0.0), 1.35) * interiorFade * 0.90;
+    float3 normal3 = normalize(float3(normal2 * slope, sqrt(max(0.08, 1.0 - slope * slope))));
     float3 viewDir = normalize(float3(0.0, 0.0, 1.0));
-    float3 normal3 = normalize(float3(normal2 * (0.28 + 0.62 * bevel), 0.72));
-    float dispersionIOR = dispersion * 5.0;
+    float dispersionIOR = dispersion * 0.055;
     float3 refrR = refract(-viewDir, normal3, 1.0 / max(1.01, ior - dispersionIOR));
     float3 refrG = refract(-viewDir, normal3, 1.0 / max(1.01, ior));
     float3 refrB = refract(-viewDir, normal3, 1.0 / max(1.01, ior + dispersionIOR));
 
+    // Upstream uses normalized UVs; convert its refraction scale to host pixels.
     float direction = mix(1.0, -1.0, lift);
-    float strength = refraction * bevel * direction * (0.78 + 0.62 * rimStrength);
+    float thicknessScale = thickness / max(16.0 * density, 1.0);
+    float strength = refraction * 0.068 * thicknessScale * direction * density;
     float2 offsetR = refrR.xy * strength;
     float2 offsetG = refrG.xy * strength;
     float2 offsetB = refrB.xy * strength;
@@ -180,11 +185,13 @@ half4 main(float2 fc) {
     glass.rgb = mix(glass.rgb, blur.rgb, half(clamp(frost * (1.0 - 0.28 * gloss) * 0.18 * bevel, 0.0, 0.24)));
 
     float rim = 1.0 - smoothstep(0.0, 3.2 * density, depth);
+    float3 lightDir = normalize(float3(-0.72, -0.48, 0.50));
+    float3 halfVector = normalize(lightDir + viewDir);
+    float fresnel = pow(1.0 - max(dot(normal3, viewDir), 0.0), 5.0);
+    float specular = pow(max(dot(normal3, halfVector), 0.0), 84.0) * 1.05
+                   + 0.30 * pow(max(dot(normal3, normalize(float3(0.72, 0.38, 0.58))), 0.0), 34.0);
     float topLight = max(dot(normal2, float2(0.0, -1.0)), 0.0);
     float bottomLight = max(dot(normal2, float2(0.0, 1.0)), 0.0);
-    float fresnel = pow(1.0 - max(dot(normal3, viewDir), 0.0), 2.0);
-    float specular = pow(max(dot(normal2, normalize(float2(-0.58, -0.82))), 0.0), 3.0)
-                   + 0.45 * pow(max(dot(normal2, normalize(float2(0.62, 0.78))), 0.0), 4.0);
 
     glass.rgb = (glass.rgb * 0.94 + half(0.025)) * half(brightness);
     glass.rgb += half((specular * 0.38 + fresnel * 0.72) * rim * rimStrength * gloss);
