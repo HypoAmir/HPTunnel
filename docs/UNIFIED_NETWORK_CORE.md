@@ -7,7 +7,9 @@ HPTunnel service registered with the Android `VpnService` action. Protocol worke
 are ordinary Android services or in-process native adapters; they no longer create
 their own Android VPN interfaces.
 
-The service exposes a token-scoped AIDL control API. A protocol adapter:
+Because Android reserves `BIND_VPN_SERVICE` for the system, workers bind to a separate
+non-exported same-UID `UnifiedVpnControlService`. That bridge starts the protected
+`UnifiedVpnService` and forwards the token-scoped AIDL control API. A protocol adapter:
 1. requests a session and receives an opaque session token;
 2. configures addresses, routes, DNS, app filters, MTU, and blocking mode through
    the same central Builder;
@@ -23,9 +25,10 @@ old worker from accidentally closing a newer worker's TUN.
 
 ## Protocol integrations migrated to the central TUN
 
-- **WireGuard:** the official wireguard-go native `wgTurnOn` entry point receives
+- **WireGuard:** the pinned official wireguard-go native `wgTurnOn` entry point receives
   the duplicated TUN FD. The Android backend's `setState` path is not used because
-  it creates its own VPN interface.
+  it creates its own VPN interface; the pinned private native entry point is invoked
+  reflectively and must be revalidated if the dependency version changes.
 - **AmneziaWG:** the AmneziaWG native `awgTurnOn` entry point receives the same
   central TUN descriptor model.
 - **V2Ray/Xray:** libXray still runs in the dedicated `:xray` process to isolate its
@@ -45,7 +48,8 @@ protocol wire formats are interchangeable.
 
 - Move the remaining app-level connection orchestration from `MainActivity` into
   the unified control-plane coordinator.
-- Add lifecycle recovery for worker-process death and Android VPN revocation.
+- Add automated lifecycle tests for worker-process death, Android VPN revocation,
+  and control-bridge restart behavior.
 - Wire bounded buffer/backpressure primitives into any packet path that can use
   them without adding a copy or defeating the native TUN implementation.
 - Add regression coverage for all imported profile families, IPv4/IPv6, DNS,
