@@ -26,9 +26,28 @@ import androidx.compose.ui.graphics.Color
 import com.hptunnel.vpn.ui.HPTunnelApp
 import com.hptunnel.vpn.v2ray.V2RayVpnService
 import com.hptunnel.vpn.openvpn.OpenVpnVpnService
+import com.hptunnel.vpn.core.CoreConnectionState
+import com.hptunnel.vpn.core.NetworkCoreOptions
+import com.hptunnel.vpn.core.NetworkProtocol
+import com.hptunnel.vpn.core.NetworkTrafficStats
+import com.hptunnel.vpn.core.ProtocolAdapter
+import com.hptunnel.vpn.core.ProtocolSession
+import com.hptunnel.vpn.core.UnifiedNetworkCore
+import kotlin.coroutines.resumeWithException
 
 class MainActivity : ComponentActivity() {
     private lateinit var wireGuard: WireGuardController
+    private val coreScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate)
+    private val unifiedNetworkCore by lazy {
+        UnifiedNetworkCore(
+            listOf(
+                ActivityProtocolAdapter(NetworkProtocol.WIREGUARD),
+                ActivityProtocolAdapter(NetworkProtocol.AMNEZIAWG),
+                ActivityProtocolAdapter(NetworkProtocol.V2RAY),
+                ActivityProtocolAdapter(NetworkProtocol.OPENVPN)
+            )
+        )
+    }
     private val secureConfigStore by lazy { SecureConfigStore(this) }
     private val openVpnProfileStore by lazy { OpenVpnProfileStore(this) }
     private var pendingConfig: String? = null
@@ -181,6 +200,156 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private inner class ActivityProtocolAdapter(
+        override val protocol: NetworkProtocol
+    ) : ProtocolAdapter {
+        override suspend fun start(profile: String, options: NetworkCoreOptions): ProtocolSession {
+            when (protocol) {
+                NetworkProtocol.WIREGUARD, NetworkProtocol.AMNEZIAWG -> {
+                    val selected = options.protocolOptions["wireguardProtocol"]
+                        ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrNull() }
+                        ?: if (protocol == NetworkProtocol.AMNEZIAWG) TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
+                    awaitCoreResult { callback ->
+                        wireGuard.connect(
+                            profile,
+                            selected,
+                            TunnelOptions(
+                                dnsServers = options.dnsServers.joinToString(","),
+                                mtu = options.mtu,
+                                includedApplications = options.allowedApplications,
+                                excludedApplications = options.disallowedApplications
+                            ),
+                            callback
+                        )
+                    }
+                }
+                NetworkProtocol.V2RAY -> {
+                    pendingV2RayConfig = profile
+                    pendingV2RayDns = options.dnsServers.joinToString(",").ifBlank { "1.1.1.1" }
+                    pendingV2RayMtu = options.mtu ?: 1400
+                    pendingV2RayIpv6 = options.ipv6Enabled
+                    pendingV2RayAppMode = options.protocolOptions["appMode"] ?: appModeFor(options)
+                    pendingV2RayPackages = ArrayList(packagesFor(options))
+                    pendingV2RayDisconnect = false
+                    getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
+                        .putBoolean("connected", false).putBoolean("starting", true).apply()
+                    awaitCoreResult { callback ->
+                        pendingV2RayCallback = callback
+                        launchV2RayService()
+                    }
+                }
+                NetworkProtocol.OPENVPN -> {
+                    pendingOpenVpnConfig = profile
+                    pendingOpenVpnUsername = options.protocolOptions["username"].orEmpty()
+                    pendingOpenVpnPassword = options.protocolOptions["password"].orEmpty()
+                    pendingOpenVpnDns = options.dnsServers.joinToString(",")
+                    pendingOpenVpnMtu = options.mtu ?: 0
+                    pendingOpenVpnIpv6 = options.ipv6Enabled
+                    pendingOpenVpnRedirect = options.protocolOptions["redirectGateway"]?.toBooleanStrictOrNull() ?: true
+                    pendingOpenVpnBlockDns = options.protocolOptions["blockOutsideDns"]?.toBooleanStrictOrNull() ?: true
+                    pendingOpenVpnAppMode = options.protocolOptions["appMode"] ?: appModeFor(options)
+                    pendingOpenVpnPackages = ArrayList(packagesFor(options))
+                    pendingOpenVpnDisconnect = false
+                    awaitCoreResult { callback ->
+                        pendingOpenVpnCallback = callback
+                        launchOpenVpnService()
+                    }
+                }
+            }
+
+            return object : ProtocolSession {
+                override suspend fun stop() {
+                    when (protocol) {
+                        NetworkProtocol.WIREGUARD, NetworkProtocol.AMNEZIAWG ->
+                            awaitCoreResult { wireGuard.disconnect(it) }
+                        NetworkProtocol.V2RAY -> stopV2RayForCore()
+                        NetworkProtocol.OPENVPN -> stopOpenVpnForCore()
+                    }
+                }
+
+                override suspend fun readStats(): NetworkTrafficStats {
+                    return when (protocol) {
+                        NetworkProtocol.WIREGUARD, NetworkProtocol.AMNEZIAWG -> {
+                            val stats = awaitCoreResult<TunnelStats> { wireGuard.readStats(it) }
+                            NetworkTrafficStats(stats.rxBytes, stats.txBytes, stats.lastHandshakeMillis)
+                        }
+                        NetworkProtocol.V2RAY -> {
+                            val prefs = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
+                            NetworkTrafficStats(
+                                prefs.getLong("v2ray_rx_bytes", 0L),
+                                prefs.getLong("v2ray_tx_bytes", 0L)
+                            )
+                        }
+                        NetworkProtocol.OPENVPN -> {
+                            val prefs = getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE)
+                            NetworkTrafficStats(
+                                prefs.getLong("openvpn_rx_bytes", 0L),
+                                prefs.getLong("openvpn_tx_bytes", 0L)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun <T> awaitCoreResult(
+        register: ((Result<T>) -> Unit) -> Unit
+    ): T = suspendCancellableCoroutine { continuation ->
+        register { result ->
+            if (continuation.isActive) {
+                result.fold(
+                    onSuccess = { continuation.resume(it) },
+                    onFailure = { continuation.resumeWithException(it) }
+                )
+            }
+        }
+    }
+
+    private fun appModeFor(options: NetworkCoreOptions): String = when {
+        options.allowedApplications.isNotEmpty() -> "include"
+        options.disallowedApplications.isNotEmpty() -> "exclude"
+        else -> "all"
+    }
+
+    private fun packagesFor(options: NetworkCoreOptions): Set<String> =
+        if (options.allowedApplications.isNotEmpty()) options.allowedApplications else options.disallowedApplications
+
+    private fun startThroughUnifiedCore(
+        protocol: NetworkProtocol,
+        profile: String,
+        options: NetworkCoreOptions,
+        callback: (Result<Unit>) -> Unit
+    ) {
+        coreScope.launch {
+            val result = runCatching { unifiedNetworkCore.connect(protocol, profile, options) }
+            callback(result)
+        }
+    }
+
+    private fun disconnectThroughUnifiedCore(callback: (Result<Unit>) -> Unit) {
+        coreScope.launch {
+            val result = runCatching { unifiedNetworkCore.disconnect() }
+            callback(result)
+        }
+    }
+
+    private suspend fun stopV2RayForCore() {
+        awaitCoreResult { callback ->
+            pendingV2RayCallback = callback
+            pendingV2RayDisconnect = true
+            startService(Intent(this, V2RayVpnService::class.java).setAction(V2RayVpnService.ACTION_STOP))
+        }
+    }
+
+    private suspend fun stopOpenVpnForCore() {
+        awaitCoreResult { callback ->
+            pendingOpenVpnCallback = callback
+            pendingOpenVpnDisconnect = true
+            startService(Intent(this, OpenVpnVpnService::class.java).setAction(OpenVpnVpnService.ACTION_STOP))
+        }
+    }
+
     private fun installCrashRecorder() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -223,7 +392,20 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST)
         } else {
-            startWireGuardAfterStoppingOtherTunnels(config, protocol, options, callback)
+            val family = AmneziaConfig.resolve(config, protocol)
+            val coreProtocol = if (family == AmneziaConfig.Family.AMNEZIAWG) NetworkProtocol.AMNEZIAWG else NetworkProtocol.WIREGUARD
+            startThroughUnifiedCore(
+                coreProtocol,
+                config,
+                NetworkCoreOptions(
+                    mtu = options.mtu,
+                    dnsServers = options.dnsServers.split(',', ';', '\n').map(String::trim).filter(String::isNotBlank),
+                    allowedApplications = options.includedApplications,
+                    disallowedApplications = options.excludedApplications,
+                    protocolOptions = mapOf("wireguardProtocol" to protocol.name)
+                ),
+                callback
+            )
         }
     }
 
@@ -254,7 +436,12 @@ class MainActivity : ComponentActivity() {
         } else stopXrayThenStart()
     }
 
-    fun disconnectWireGuard(callback: (Result<Unit>) -> Unit) = wireGuard.disconnect(callback)
+    fun disconnectWireGuard(callback: (Result<Unit>) -> Unit) {
+        val status = unifiedNetworkCore.status()
+        if (status.protocol in setOf(NetworkProtocol.WIREGUARD, NetworkProtocol.AMNEZIAWG) &&
+            status.state in setOf(CoreConnectionState.CONNECTED, CoreConnectionState.FAILED)
+        ) disconnectThroughUnifiedCore(callback) else wireGuard.disconnect(callback)
+    }
 
     fun connectV2Ray(
         config: String,
@@ -289,7 +476,20 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(permission, XRAY_VPN_PERMISSION_REQUEST)
         } else {
-            launchV2RayService()
+            pendingV2RayCallback = null
+            startThroughUnifiedCore(
+                NetworkProtocol.V2RAY,
+                config,
+                NetworkCoreOptions(
+                    mtu = mtu,
+                    dnsServers = dns.split(',', ';').map(String::trim).filter(String::isNotBlank),
+                    allowedApplications = if (appMode == "include") packages.toSet() else emptySet(),
+                    disallowedApplications = if (appMode == "exclude") packages.toSet() else emptySet(),
+                    ipv6Enabled = ipv6Enabled,
+                    protocolOptions = mapOf("appMode" to appMode)
+                ),
+                callback
+            )
         }
     }
 
@@ -367,7 +567,28 @@ class MainActivity : ComponentActivity() {
         if (permission != null) {
             @Suppress("DEPRECATION")
             startActivityForResult(permission, 7403)
-        } else launchOpenVpnService()
+        } else {
+            pendingOpenVpnCallback = null
+            startThroughUnifiedCore(
+                NetworkProtocol.OPENVPN,
+                config,
+                NetworkCoreOptions(
+                    mtu = mtu,
+                    dnsServers = dnsServers.split(',', ';').map(String::trim).filter(String::isNotBlank),
+                    allowedApplications = if (appMode == "include") packages.toSet() else emptySet(),
+                    disallowedApplications = if (appMode == "exclude") packages.toSet() else emptySet(),
+                    ipv6Enabled = ipv6Enabled,
+                    protocolOptions = mapOf(
+                        "username" to username,
+                        "password" to password,
+                        "appMode" to appMode,
+                        "redirectGateway" to redirectGateway.toString(),
+                        "blockOutsideDns" to blockOutsideDns.toString()
+                    )
+                ),
+                callback
+            )
+        }
     }
     private fun launchOpenVpnService() {
         val config = pendingOpenVpnConfig
@@ -416,14 +637,27 @@ class MainActivity : ComponentActivity() {
         } else startAfterExistingOpenVpnStops()
     }
     fun disconnectOpenVpn(callback: (Result<Unit>) -> Unit) {
-        pendingOpenVpnCallback = callback; pendingOpenVpnDisconnect = true
-        startService(Intent(this, OpenVpnVpnService::class.java).setAction(OpenVpnVpnService.ACTION_STOP))
+        val status = unifiedNetworkCore.status()
+        if (status.protocol == NetworkProtocol.OPENVPN &&
+            status.state in setOf(CoreConnectionState.CONNECTED, CoreConnectionState.FAILED)
+        ) disconnectThroughUnifiedCore(callback)
+        else {
+            pendingOpenVpnCallback = callback
+            pendingOpenVpnDisconnect = true
+            startService(Intent(this, OpenVpnVpnService::class.java).setAction(OpenVpnVpnService.ACTION_STOP))
+        }
     }
 
     fun disconnectV2Ray(callback: (Result<Unit>) -> Unit) {
-        pendingV2RayCallback = callback
-        pendingV2RayDisconnect = true
-        startService(Intent(this, V2RayVpnService::class.java).setAction(V2RayVpnService.ACTION_STOP))
+        val status = unifiedNetworkCore.status()
+        if (status.protocol == NetworkProtocol.V2RAY &&
+            status.state in setOf(CoreConnectionState.CONNECTED, CoreConnectionState.FAILED)
+        ) disconnectThroughUnifiedCore(callback)
+        else {
+            pendingV2RayCallback = callback
+            pendingV2RayDisconnect = true
+            startService(Intent(this, V2RayVpnService::class.java).setAction(V2RayVpnService.ACTION_STOP))
+        }
     }
 
     override fun onDestroy() {
@@ -640,7 +874,29 @@ class MainActivity : ComponentActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 7403) {
-            if (resultCode == Activity.RESULT_OK) launchOpenVpnService() else {
+            if (resultCode == Activity.RESULT_OK) {
+                val callback = pendingOpenVpnCallback
+                pendingOpenVpnCallback = null
+                if (callback != null) startThroughUnifiedCore(
+                    NetworkProtocol.OPENVPN,
+                    pendingOpenVpnConfig.orEmpty(),
+                    NetworkCoreOptions(
+                        mtu = pendingOpenVpnMtu.takeIf { it > 0 },
+                        dnsServers = pendingOpenVpnDns.split(',', ';').map(String::trim).filter(String::isNotBlank),
+                        allowedApplications = if (pendingOpenVpnAppMode == "include") pendingOpenVpnPackages.toSet() else emptySet(),
+                        disallowedApplications = if (pendingOpenVpnAppMode == "exclude") pendingOpenVpnPackages.toSet() else emptySet(),
+                        ipv6Enabled = pendingOpenVpnIpv6,
+                        protocolOptions = mapOf(
+                            "username" to pendingOpenVpnUsername,
+                            "password" to pendingOpenVpnPassword,
+                            "appMode" to pendingOpenVpnAppMode,
+                            "redirectGateway" to pendingOpenVpnRedirect.toString(),
+                            "blockOutsideDns" to pendingOpenVpnBlockDns.toString()
+                        )
+                    ),
+                    callback
+                )
+            } else {
                 getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit().putBoolean("starting", false).apply()
                 pendingOpenVpnCallback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
                 pendingOpenVpnCallback = null
@@ -648,8 +904,23 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (requestCode == XRAY_VPN_PERMISSION_REQUEST) {
-            if (resultCode == Activity.RESULT_OK) launchV2RayService()
-            else {
+            if (resultCode == Activity.RESULT_OK) {
+                val callback = pendingV2RayCallback
+                pendingV2RayCallback = null
+                if (callback != null) startThroughUnifiedCore(
+                    NetworkProtocol.V2RAY,
+                    pendingV2RayConfig.orEmpty(),
+                    NetworkCoreOptions(
+                        mtu = pendingV2RayMtu,
+                        dnsServers = pendingV2RayDns.split(',', ';').map(String::trim).filter(String::isNotBlank),
+                        allowedApplications = if (pendingV2RayAppMode == "include") pendingV2RayPackages.toSet() else emptySet(),
+                        disallowedApplications = if (pendingV2RayAppMode == "exclude") pendingV2RayPackages.toSet() else emptySet(),
+                        ipv6Enabled = pendingV2RayIpv6,
+                        protocolOptions = mapOf("appMode" to pendingV2RayAppMode)
+                    ),
+                    callback
+                )
+            } else {
                 getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit().putBoolean("starting", false).apply()
                 pendingV2RayCallback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
                 pendingV2RayCallback = null
@@ -662,7 +933,20 @@ class MainActivity : ComponentActivity() {
             pendingConfig = null
             pendingCallback = null
             if (resultCode == Activity.RESULT_OK && config != null && callback != null) {
-                startWireGuardAfterStoppingOtherTunnels(config, pendingProtocol, pendingOptions, callback)
+                val family = AmneziaConfig.resolve(config, pendingProtocol)
+                val coreProtocol = if (family == AmneziaConfig.Family.AMNEZIAWG) NetworkProtocol.AMNEZIAWG else NetworkProtocol.WIREGUARD
+                startThroughUnifiedCore(
+                    coreProtocol,
+                    config,
+                    NetworkCoreOptions(
+                        mtu = pendingOptions.mtu,
+                        dnsServers = pendingOptions.dnsServers.split(',', ';', '\n').map(String::trim).filter(String::isNotBlank),
+                        allowedApplications = pendingOptions.includedApplications,
+                        disallowedApplications = pendingOptions.excludedApplications,
+                        protocolOptions = mapOf("wireguardProtocol" to pendingProtocol.name)
+                    ),
+                    callback
+                )
             } else callback?.invoke(Result.failure(IllegalStateException("VPN permission was not granted.")))
         }
     }
