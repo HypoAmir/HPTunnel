@@ -5,10 +5,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
-import android.net.VpnService
+import android.content.Context
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.app.Service
+import android.os.Bundle
+import android.os.IBinder
+import com.hptunnel.vpn.core.IUnifiedVpnControl
+import com.hptunnel.vpn.core.UnifiedVpnService
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.net.TrafficStats
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import com.hptunnel.vpn.MainActivity
 import org.json.JSONArray
@@ -25,8 +33,37 @@ import java.net.InetSocketAddress
  * Runs in :xray so libXray's Go runtime never shares a process with WireGuard/AWG's Go runtime.
  * Android's VpnService owns the TUN fd; Xray receives that fd through xray.tun.fd.
  */
-class V2RayVpnService : VpnService() {
-    private var tun: ParcelFileDescriptor? = null
+class V2RayVpnService : Service() {
+
+    @Volatile private var unifiedControl: IUnifiedVpnControl? = null
+    @Volatile private var sessionToken: String? = null
+    private val controlReady = CountDownLatch(1)
+    private var controlBound = false
+    private val unifiedConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            unifiedControl = IUnifiedVpnControl.Stub.asInterface(service)
+            controlReady.countDown()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            unifiedControl = null
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        controlBound = bindService(
+            Intent(this, UnifiedVpnService::class.java).setAction(UnifiedVpnService.ACTION_BIND),
+            unifiedConnection,
+            Context.BIND_AUTO_CREATE
+        )
+    }
+
+    private fun control(): IUnifiedVpnControl {
+        check(controlBound && controlReady.await(15, TimeUnit.SECONDS)) {
+            "HPTunnel central VPN service is unavailable."
+        }
+        return unifiedControl ?: error("HPTunnel central VPN control binder was lost.")
+    }
     private var libXrayClass: Class<*>? = null
     private var dialerController: Any? = null
     @Volatile private var statsPolling = false
@@ -53,13 +90,13 @@ class V2RayVpnService : VpnService() {
                 val raw = commandIntent.getStringExtra(EXTRA_CONFIG).orEmpty()
                 Thread {
                     val result = runCatching {
-                        check(tun == null && !statsPolling) {
+                        check(sessionToken == null && !statsPolling) {
                             "برای پینگ واقعی، ابتدا اتصال فعال V2Ray را قطع کن."
                         }
                         probeThroughXray(raw)
                     }
                     sendProbeResult(profileId, result.getOrNull(), result.exceptionOrNull()?.message)
-                    if (tun == null) {
+                    if (sessionToken == null) {
                         stopCoreOnly()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf(startId)
@@ -72,8 +109,9 @@ class V2RayVpnService : VpnService() {
 
     private fun startTunnel(intent: Intent) {
         stopCoreOnly()
-        runCatching { tun?.close() }
-        tun = null
+        sessionToken?.let { previous -> runCatching { control().closeTun(previous) } }
+        sessionToken = null
+
         val raw = intent.getStringExtra(EXTRA_CONFIG).orEmpty()
         require(raw.isNotBlank()) { "V2Ray configuration is empty." }
         val mtu = intent.getIntExtra(EXTRA_MTU, 1400).coerceIn(576, 9000)
@@ -82,48 +120,53 @@ class V2RayVpnService : VpnService() {
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .ifEmpty { listOf("1.1.1.1") }
-
-        val builder = Builder()
-            .setSession("HPTunnel V2Ray")
-            .setMtu(mtu)
-            .addAddress("10.77.0.1", 32)
-            .addAddress("fd77:77::1", 128)
-            .addRoute("0.0.0.0", 0)
-            .addRoute("::", 0)
-        dnsServers.forEach { server -> builder.addDnsServer(server) }
         val mode = intent.getStringExtra(EXTRA_APP_MODE) ?: "all"
         val packages = intent.getStringArrayListExtra(EXTRA_PACKAGES).orEmpty()
-        when (mode) {
-            "include" -> packages.forEach { packageName ->
-                runCatching { builder.addAllowedApplication(packageName) }
-            }
-            "exclude" -> packages.forEach { packageName ->
-                runCatching { builder.addDisallowedApplication(packageName) }
-            }
-        }
-        tun = builder.establish() ?: error("Android could not establish the VPN interface.")
-        val fd = tun!!.fd
 
-        val bridge = loadLibXray()
-        val controllerPackage = bridge.name.substringBeforeLast('.')
-        val controllerType = Class.forName("$controllerPackage.DialerController")
-        val handler = InvocationHandler { _, method, args ->
-            if (method.name.equals("protectFd", ignoreCase = true)) {
-                val socketFd = (args?.firstOrNull() as? Number)?.toInt() ?: -1
-                socketFd >= 0 && protect(socketFd)
-            } else null
+        val options = Bundle().apply {
+            putString(UnifiedVpnService.KEY_SESSION, "HPTunnel V2Ray")
+            putInt(UnifiedVpnService.KEY_MTU, mtu)
+            putStringArrayList(UnifiedVpnService.KEY_DNS, ArrayList(dnsServers))
+            putString(UnifiedVpnService.KEY_APP_MODE, mode)
+            putStringArrayList(UnifiedVpnService.KEY_PACKAGES, ArrayList(packages))
         }
-        dialerController = Proxy.newProxyInstance(controllerType.classLoader, arrayOf(controllerType), handler)
-        bridge.getMethod("registerDialerController", controllerType).invoke(null, dialerController)
-        val primaryDns = dnsServers.first()
-        val endpoint = if (primaryDns.contains(':') && !primaryDns.startsWith('[')) "[$primaryDns]:53" else "$primaryDns:53"
-        bridge.getMethod("setDNS", controllerType, String::class.java).invoke(null, dialerController, endpoint)
+        val api = control()
+        val token = api.beginTun(options)
+        sessionToken = token
 
-        val coreConfig = buildCoreConfig(raw, fd, mtu, dnsServers)
-        val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", coreConfig))
-        check(response.optBoolean("success")) { response.optString("error", "Xray failed to start.") }
-        updateNotification("V2Ray connected")
-        startStatsPolling()
+        try {
+            check(api.addTunAddress(token, "10.77.0.1", 32)) { "Could not add the IPv4 TUN address." }
+            check(api.addTunAddress(token, "fd77:77::1", 128)) { "Could not add the IPv6 TUN address." }
+            check(api.addTunRoute(token, "0.0.0.0", 0)) { "Could not add the IPv4 default route." }
+            check(api.addTunRoute(token, "::", 0)) { "Could not add the IPv6 default route." }
+            val fd = api.establishTun(token)
+            check(fd >= 0) { "Android could not establish the VPN interface." }
+
+            val bridge = loadLibXray()
+            val controllerPackage = bridge.name.substringBeforeLast('.')
+            val controllerType = Class.forName("$controllerPackage.DialerController")
+            val handler = InvocationHandler { _, method, args ->
+                if (method.name.equals("protectFd", ignoreCase = true)) {
+                    val socketFd = (args?.firstOrNull() as? Number)?.toInt() ?: -1
+                    socketFd >= 0 && api.protectSocket(token, socketFd)
+                } else null
+            }
+            dialerController = Proxy.newProxyInstance(controllerType.classLoader, arrayOf(controllerType), handler)
+            bridge.getMethod("registerDialerController", controllerType).invoke(null, dialerController)
+            val primaryDns = dnsServers.first()
+            val endpoint = if (primaryDns.contains(':') && !primaryDns.startsWith('[')) "[$primaryDns]:53" else "$primaryDns:53"
+            bridge.getMethod("setDNS", controllerType, String::class.java).invoke(null, dialerController, endpoint)
+
+            val coreConfig = buildCoreConfig(raw, fd, mtu, dnsServers)
+            val response = invoke(bridge, "runXray", JSONObject().put("xrayJson", coreConfig))
+            check(response.optBoolean("success")) { response.optString("error", "Xray failed to start.") }
+            updateNotification("V2Ray connected")
+            startStatsPolling()
+        } catch (error: Throwable) {
+            runCatching { api.closeTun(token) }
+            sessionToken = null
+            throw error
+        }
     }
 
     /**
@@ -577,24 +620,22 @@ class V2RayVpnService : VpnService() {
         statsPolling = false
         statsPollGeneration.incrementAndGet()
         stopCoreOnly()
-        runCatching { tun?.close() }
-        tun = null
+        val active = sessionToken
+        if (active != null) runCatching { control().closeTun(active) }
+        sessionToken = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (notify) sendStatus(false, null)
         stopSelf()
-    }
-
-    override fun onRevoke() {
-        stopTunnel()
-        super.onRevoke()
     }
 
     override fun onDestroy() {
         statsPolling = false
         statsPollGeneration.incrementAndGet()
         stopCoreOnly()
-        runCatching { tun?.close() }
-        tun = null
+        val active = sessionToken
+        if (active != null) runCatching { control().closeTun(active) }
+        sessionToken = null
+        if (controlBound) runCatching { unbindService(unifiedConnection) }
         super.onDestroy()
     }
 
