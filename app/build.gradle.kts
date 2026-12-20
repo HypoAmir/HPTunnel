@@ -29,7 +29,7 @@ android {
         }
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {\n        compose = true\n        aidl = true\n    }
 
     externalNativeBuild {
         cmake {
