@@ -51,7 +51,8 @@ data class LiquidGlassProfile(
     val thickness: Dp,
     val ior: Float,
     val frost: Float,
-    val rimStrength: Float
+    val rimStrength: Float,
+    val gloss: Float = 0.72f
 ) {
     companion object {
         // Soft daylight-like material for Minimal.
@@ -98,6 +99,7 @@ uniform float density;
 uniform float ior;
 uniform float frost;
 uniform float rimStrength;
+uniform float gloss;
 
 float sdRoundBox(float2 p, float4 r, float rad) {
     float2 halfSize = r.zw * 0.5;
@@ -108,7 +110,8 @@ float sdRoundBox(float2 p, float4 r, float rad) {
 float sceneDistance(float2 p) {
     float d = 100000.0;
     for (int i = 0; i < 32; i++) {
-        if (i < count) d = min(d, sdRoundBox(p, rects[i], radii[i]));
+        if (i >= count) break;
+        d = min(d, sdRoundBox(p, rects[i], radii[i]));
     }
     return d;
 }
@@ -119,15 +122,14 @@ half4 main(float2 fc) {
     float shadow = 0.0;
 
     for (int i = 0; i < 32; i++) {
-        if (i < count) {
-            float di = sdRoundBox(fc, rects[i], radii[i]);
-            if (di < d) {
-                d = di;
-                lift = lifts[i];
-            }
-            float ds = sdRoundBox(fc - float2(0.0, 10.0 * density), rects[i], radii[i]);
-            shadow = max(shadow, lifts[i] * (1.0 - smoothstep(-5.0 * density, 22.0 * density, ds)));
+        if (i >= count) break;
+        float di = sdRoundBox(fc, rects[i], radii[i]);
+        if (di < d) {
+            d = di;
+            lift = lifts[i];
         }
+        float ds = sdRoundBox(fc - float2(0.0, 10.0 * density), rects[i], radii[i]);
+        shadow = max(shadow, lifts[i] * (1.0 - smoothstep(-5.0 * density, 22.0 * density, ds)));
     }
 
     half4 base = content.eval(fc);
@@ -173,7 +175,7 @@ half4 main(float2 fc) {
         content.eval(fc + float2(0.0, blurRadius)) +
         content.eval(fc - float2(0.0, blurRadius))
     ) * 0.25;
-    glass.rgb = mix(glass.rgb, blur.rgb, half(clamp(frost * 0.18 * bevel, 0.0, 0.24)));
+    glass.rgb = mix(glass.rgb, blur.rgb, half(clamp(frost * (1.0 - 0.28 * gloss) * 0.18 * bevel, 0.0, 0.24)));
 
     float rim = 1.0 - smoothstep(0.0, 3.2 * density, depth);
     float topLight = max(dot(normal2, float2(0.0, -1.0)), 0.0);
@@ -183,8 +185,8 @@ half4 main(float2 fc) {
                    + 0.45 * pow(max(dot(normal2, normalize(float2(0.62, 0.78))), 0.0), 4.0);
 
     glass.rgb = glass.rgb * 0.94 + half(0.025);
-    glass.rgb += half((specular * 0.30 + fresnel * 0.55) * rim * rimStrength);
-    glass.rgb += half((topLight * 0.055 + bottomLight * 0.075) * rimStrength * edge);
+    glass.rgb += half((specular * 0.30 + fresnel * 0.55) * rim * rimStrength * gloss);
+    glass.rgb += half((topLight * 0.055 + bottomLight * 0.075) * rimStrength * edge * gloss);
     glass.rgb -= half(lift * 0.20 * bevel * topLight);
     glass.rgb += half(lift * (0.11 * bottomLight * bevel + 0.035));
 
@@ -262,6 +264,7 @@ private fun GlassHost(
                 shader.setFloatUniform("ior", profile.ior)
                 shader.setFloatUniform("frost", profile.frost)
                 shader.setFloatUniform("rimStrength", profile.rimStrength)
+                shader.setFloatUniform("gloss", profile.gloss.coerceIn(0f, 1f))
                 renderEffect = if (visibleItems.isEmpty()) null else glassEffect
             },
         content = content
