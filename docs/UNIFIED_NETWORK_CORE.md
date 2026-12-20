@@ -49,8 +49,9 @@ protocol wire formats are interchangeable.
 - Move the remaining app-level connection orchestration from `MainActivity` into
   the unified control-plane coordinator. The `UnifiedNetworkCore` contract currently
   exists but is not yet the runtime entry point for UI-initiated connections.
-- Add automated lifecycle tests for worker-process death, Android VPN revocation,
-  and control-bridge restart behavior.
+- Add Android integration tests for worker-process death, Android VPN revocation,
+  and control-bridge restart behavior. Unit tests now cover the coordinator's
+  switch/stop failure semantics, but have not been executed.
 - Wire bounded buffer/backpressure primitives into any packet path that can use
   them without adding a copy or defeating the native TUN implementation.
 - Add regression coverage for all imported profile families, IPv4/IPv6, DNS,
