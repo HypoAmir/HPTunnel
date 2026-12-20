@@ -59,20 +59,20 @@ data class LiquidGlassProfile(
         // Soft daylight-like material for Minimal.
         val Minimal = LiquidGlassProfile(
             refraction = 6.dp,
-            dispersion = 0.018f,
-            thickness = 10.dp,
+            dispersion = 0.35f,
+            thickness = 24.dp,
             ior = 1.72f,
-            frost = 0.42f,
+            frost = 0.16f,
             rimStrength = 0.34f
         )
 
         // Obsidian-inspired material for Dark Glass.
         val Dark = LiquidGlassProfile(
             refraction = 13.dp,
-            dispersion = 0.052f,
-            thickness = 16.dp,
+            dispersion = 1.00f,
+            thickness = 40.dp,
             ior = 2.40f,
-            frost = 0.78f,
+            frost = 0.11f,
             rimStrength = 0.78f
         )
     }
