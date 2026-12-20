@@ -64,6 +64,10 @@ class UnifiedVpnService : VpnService() {
                     .distinct()
                     .forEach { builder.addDnsServer(it) }
             } catch (error: Exception) {
+                if (activeSessionToken == null) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
                 throw IllegalArgumentException("Could not configure HPTunnel VPN policy: ${error.message}", error)
             }
 
