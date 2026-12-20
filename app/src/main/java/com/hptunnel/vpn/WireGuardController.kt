@@ -148,6 +148,7 @@ class WireGuardController(context: Context) {
                             mtu = config.getInterface().getMtu().orElse(1280),
                             allowedRoutes = config.getPeers().flatMap { peer -> peer.getAllowedIps().map { it.getAddress().hostAddress to it.getMask() } },
                             hasDefaultRoute = config.getPeers().any { peer -> peer.getAllowedIps().any { it.getMask() == 0 } },
+                            peerCount = config.getPeers().size,
                             includedApplications = config.getInterface().getIncludedApplications().toSet(),
                             excludedApplications = config.getInterface().getExcludedApplications().toSet()
                         )
