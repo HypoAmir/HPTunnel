@@ -202,6 +202,7 @@ class WireGuardController(context: Context) {
                     check(api.setTunBlocking(token, true))
 
                     val tunDescriptor = api.establishTun(token)
+                    check(unifiedControl != null) { "Central VPN control disconnected during TUN setup." }
                     val tunFd = tunDescriptor.detachFd()
                     val handle = try {
                         nativeTurnOn(family, tunFd, profile.userspaceConfig)
@@ -212,6 +213,10 @@ class WireGuardController(context: Context) {
                     if (handle < 0) {
                         runCatching { ParcelFileDescriptor.adoptFd(tunFd).close() }
                         throw IllegalStateException("$family native engine failed to start (code $handle).")
+                    }
+                    if (unifiedControl == null) {
+                        runCatching { nativeTurnOff(family, handle) }
+                        throw IllegalStateException("Central VPN control disconnected during native startup.")
                     }
 
                     activeHandle = handle
