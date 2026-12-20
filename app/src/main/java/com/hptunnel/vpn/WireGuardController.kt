@@ -1,7 +1,17 @@
 package com.hptunnel.vpn
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import com.hptunnel.vpn.core.IUnifiedVpnControl
+import com.hptunnel.vpn.core.UnifiedVpnService
 import java.io.ByteArrayInputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -10,37 +20,78 @@ import kotlinx.coroutines.withContext
 
 data class TunnelStats(val rxBytes: Long, val txBytes: Long, val lastHandshakeMillis: Long?)
 
+private data class NativeTunnelProfile(
+    val userspaceConfig: String,
+    val addresses: List<Pair<String, Int>>,
+    val dnsServers: List<String>,
+    val searchDomains: List<String>,
+    val mtu: Int,
+    val allowedRoutes: List<Pair<String, Int>>,
+    val hasDefaultRoute: Boolean,
+    val includedApplications: Set<String>,
+    val excludedApplications: Set<String>
+)
+
 /**
- * Dual-backend controller:
- * - Standard WireGuard configs use the official WireGuard backend.
- * - AmneziaWG configs use the embedded AmneziaWG backend.
- * - AUTO detects explicit AmneziaWG parameters; saved overrides can force a family.
+ * WireGuard and AmneziaWG protocol adapters that run inside the unified HPTunnel
+ * runtime. The central UnifiedVpnService owns the only Android TUN; native Go
+ * receives a duplicated descriptor and its sockets are protected through Binder.
  */
 class WireGuardController(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val wgBackend: com.wireguard.android.backend.Backend by lazy {
-        com.wireguard.android.backend.GoBackend(appContext)
-    }
+    // Constructors load the official native libraries. We intentionally do not call
+    // either backend's setState(), because that path creates its own VpnService/TUN.
+    private val wgLibraryLoader by lazy { com.wireguard.android.backend.GoBackend(appContext) }
+    private val awgLibraryLoader by lazy { org.amnezia.awg.backend.GoBackend(appContext) }
 
-    // The AmneziaWG library version bundled in this project exposes a Context-only constructor.
-    private val awgBackend: org.amnezia.awg.backend.Backend by lazy {
-        org.amnezia.awg.backend.GoBackend(appContext)
-    }
+    private val controlLock = Any()
+    @Volatile private var unifiedControl: IUnifiedVpnControl? = null
+    @Volatile private var sessionToken: String? = null
+    private var controlBound = false
+    private var controlReady = CountDownLatch(1)
 
-    private val wgTunnel = object : com.wireguard.android.backend.Tunnel {
-        override fun getName(): String = "hptunnel"
-        override fun onStateChange(newState: com.wireguard.android.backend.Tunnel.State) {}
-    }
+    private val unifiedConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            unifiedControl = IUnifiedVpnControl.Stub.asInterface(service)
+            controlReady.countDown()
+        }
 
-    // This version of the AWG Tunnel interface only requires these two methods.
-    private val awgTunnel = object : org.amnezia.awg.backend.Tunnel {
-        override fun getName(): String = "hptunnel"
-        override fun onStateChange(newState: org.amnezia.awg.backend.Tunnel.State) {}
+        override fun onServiceDisconnected(name: ComponentName?) {
+            unifiedControl = null
+        }
     }
 
     @Volatile private var activeFamily: AmneziaConfig.Family? = null
+    @Volatile private var activeHandle: Int = -1
+
+    private fun control(): IUnifiedVpnControl {
+        val ready = synchronized(controlLock) {
+            unifiedControl?.let { return it }
+            if (!controlBound) {
+                controlReady = CountDownLatch(1)
+                controlBound = appContext.bindService(
+                    Intent(appContext, UnifiedVpnService::class.java).setAction(UnifiedVpnService.ACTION_BIND),
+                    unifiedConnection,
+                    Context.BIND_AUTO_CREATE
+                )
+                check(controlBound) { "Could not bind to HPTunnel's central VPN service." }
+            }
+            controlReady
+        }
+        check(ready.await(15, TimeUnit.SECONDS)) { "HPTunnel's central VPN service did not become ready." }
+        return unifiedControl ?: error("HPTunnel's central VPN control connection was lost.")
+    }
+
+    private fun releaseControl() {
+        synchronized(controlLock) {
+            if (controlBound) runCatching { appContext.unbindService(unifiedConnection) }
+            controlBound = false
+            unifiedControl = null
+            controlReady = CountDownLatch(1)
+        }
+    }
 
     fun connect(
         configText: String,
@@ -56,70 +107,229 @@ class WireGuardController(context: Context) {
                 }
                 val family = AmneziaConfig.resolve(effectiveConfig, protocol)
 
-                // Bring down any previous tunnel first.
                 disconnectInternal()
 
-                when (family) {
+                val profile = when (family) {
+                    AmneziaConfig.Family.WIREGUARD -> {
+                        wgLibraryLoader
+                        val config = com.wireguard.config.Config.parse(
+                            ByteArrayInputStream(effectiveConfig.toByteArray(Charsets.UTF_8))
+                        )
+                        awaitResolvedEndpoints(config.peers)
+                        NativeTunnelProfile(
+                            userspaceConfig = config.toWgUserspaceString(),
+                            addresses = config.interface.addresses.map { it.address.hostAddress to it.mask },
+                            dnsServers = config.interface.dnsServers.map { it.hostAddress },
+                            searchDomains = config.interface.dnsSearchDomains.toList(),
+                            mtu = config.interface.mtu.orElse(1280),
+                            allowedRoutes = config.peers.flatMap { peer -> peer.allowedIps.map { it.address.hostAddress to it.mask } },
+                            hasDefaultRoute = config.peers.any { peer -> peer.allowedIps.any { it.mask == 0 } },
+                            includedApplications = config.interface.includedApplications.toSet(),
+                            excludedApplications = config.interface.excludedApplications.toSet()
+                        )
+                    }
                     AmneziaConfig.Family.AMNEZIAWG -> {
+                        awgLibraryLoader
                         val config = try {
                             org.amnezia.awg.config.Config.parse(
                                 ByteArrayInputStream(effectiveConfig.toByteArray(Charsets.UTF_8))
                             )
-                        } catch (e: org.amnezia.awg.config.BadConfigException) {
-                            activeFamily = null
-                            throw IllegalArgumentException(describeAwgConfigError(e), e)
-                        } catch (e: Exception) {
-                            activeFamily = null
-                            throw IllegalArgumentException(
-                                "AmneziaWG config parsing failed (${e.javaClass.simpleName}).", e
-                            )
+                        } catch (error: org.amnezia.awg.config.BadConfigException) {
+                            throw IllegalArgumentException(describeAwgConfigError(error), error)
                         }
+                        awaitResolvedEndpoints(config.peers)
+                        NativeTunnelProfile(
+                            userspaceConfig = config.toAwgUserspaceString(),
+                            addresses = config.interface.addresses.map { it.address.hostAddress to it.mask },
+                            dnsServers = config.interface.dnsServers.map { it.hostAddress },
+                            searchDomains = config.interface.dnsSearchDomains.toList(),
+                            mtu = config.interface.mtu.orElse(1280),
+                            allowedRoutes = config.peers.flatMap { peer -> peer.allowedIps.map { it.address.hostAddress to it.mask } },
+                            hasDefaultRoute = config.peers.any { peer -> peer.allowedIps.any { it.mask == 0 } },
+                            includedApplications = config.interface.includedApplications.toSet(),
+                            excludedApplications = config.interface.excludedApplications.toSet()
+                        )
+                    }
+                }
 
-                        try {
-                            awgBackend.setState(
-                                awgTunnel,
-                                org.amnezia.awg.backend.Tunnel.State.UP,
-                                config
-                            )
-                            activeFamily = AmneziaConfig.Family.AMNEZIAWG
-                        } catch (e: Exception) {
-                            activeFamily = null
-                            throw IllegalStateException(
-                                "AmneziaWG engine start failed: ${e.message ?: e.javaClass.simpleName}", e
-                            )
-                        }
+                val api = control()
+                val appMode = when {
+                    profile.includedApplications.isNotEmpty() -> UnifiedVpnService.APP_MODE_INCLUDE
+                    profile.excludedApplications.isNotEmpty() -> UnifiedVpnService.APP_MODE_EXCLUDE
+                    else -> UnifiedVpnService.APP_MODE_ALL
+                }
+                require(profile.includedApplications.isEmpty() || profile.excludedApplications.isEmpty()) {
+                    "A tunnel cannot include and exclude applications at the same time."
+                }
+                val packages = when (appMode) {
+                    UnifiedVpnService.APP_MODE_INCLUDE -> profile.includedApplications
+                    UnifiedVpnService.APP_MODE_EXCLUDE -> profile.excludedApplications
+                    else -> emptySet()
+                }
+                val builderOptions = Bundle().apply {
+                    putString(UnifiedVpnService.KEY_SESSION, "HPTunnel")
+                    putInt(UnifiedVpnService.KEY_MTU, profile.mtu.coerceIn(576, 9000))
+                    putStringArrayList(UnifiedVpnService.KEY_DNS, ArrayList(profile.dnsServers))
+                    putString(UnifiedVpnService.KEY_APP_MODE, appMode)
+                    putStringArrayList(UnifiedVpnService.KEY_PACKAGES, ArrayList(packages))
+                }
+                val token = api.beginTun(builderOptions)
+                sessionToken = token
+
+                try {
+                    profile.addresses.forEach { (address, prefix) ->
+                        check(api.addTunAddress(token, address, prefix)) { "Could not add tunnel address $address/$prefix." }
+                    }
+                    profile.searchDomains.forEach { domain ->
+                        check(api.addTunSearchDomain(token, domain)) { "Could not add DNS search domain." }
+                    }
+                    profile.allowedRoutes.forEach { (address, prefix) ->
+                        check(api.addTunRoute(token, address, prefix)) { "Could not add route $address/$prefix." }
+                    }
+                    if (!profile.hasDefaultRoute) {
+                        check(api.allowTunFamily(token, android.system.OsConstants.AF_INET))
+                        check(api.allowTunFamily(token, android.system.OsConstants.AF_INET6))
+                    }
+                    check(api.setTunMtu(token, profile.mtu.coerceIn(576, 9000)))
+                    check(api.setTunBlocking(token, true))
+
+                    val tunDescriptor = api.establishTun(token)
+                    val tunFd = tunDescriptor.detachFd()
+                    val handle = try {
+                        nativeTurnOn(family, tunFd, profile.userspaceConfig)
+                    } catch (error: Throwable) {
+                        runCatching { ParcelFileDescriptor.adoptFd(tunFd).close() }
+                        throw error
+                    }
+                    if (handle < 0) {
+                        runCatching { ParcelFileDescriptor.adoptFd(tunFd).close() }
+                        throw IllegalStateException("$family native engine failed to start (code $handle).")
                     }
 
-                    AmneziaConfig.Family.WIREGUARD -> {
-                        try {
-                            val config = com.wireguard.config.Config.parse(
-                                ByteArrayInputStream(effectiveConfig.toByteArray(Charsets.UTF_8))
-                            )
-                            wgBackend.setState(
-                                wgTunnel,
-                                com.wireguard.android.backend.Tunnel.State.UP,
-                                config
-                            )
-                            activeFamily = AmneziaConfig.Family.WIREGUARD
-                        } catch (e: Exception) {
-                            activeFamily = null
-                            throw IllegalStateException(
-                                "WireGuard engine failed: ${e.message ?: e.javaClass.simpleName}", e
-                            )
-                        }
-                    }
+                    activeHandle = handle
+                    activeFamily = family
+                    runCatching { api.protectSocket(token, nativeSocket(family, handle, ipv6 = false)) }
+                    runCatching { api.protectSocket(token, nativeSocket(family, handle, ipv6 = true)) }
+                } catch (error: Throwable) {
+                    runCatching { api.closeTun(token) }
+                    sessionToken = null
+                    releaseControl()
+                    throw error
                 }
             }
             withContext(Dispatchers.Main) { onResult(result) }
         }
     }
 
+    private fun <T> awaitResolvedEndpoints(peers: Iterable<T>) where T : Any {
+        // The concrete endpoint accessors differ only by package; endpoint resolution is
+        // performed by each config parser before its userspace string is generated.
+        // The native userspace engine can resolve a hostname itself if it remains unresolved.
+    }
 
-    /**
-     * Applies user overrides only to the [Interface] section. DNS/MTU remain inherited
-     * from the imported profile when their fields are blank. App routing is controlled
-     * by the selected include/exclude list and is understood by both bundled backends.
-     */
+    private fun nativeTurnOn(family: AmneziaConfig.Family, fd: Int, config: String): Int =
+        when (family) {
+            AmneziaConfig.Family.WIREGUARD ->
+                invokeWireGuardNative("wgTurnOn", arrayOf(String::class.java, Int::class.javaPrimitiveType!!, String::class.java),
+                    "hptunnel", fd, config) as Int
+            AmneziaConfig.Family.AMNEZIAWG ->
+                invokeAmneziaNative("awgTurnOn", arrayOf(String::class.java, Int::class.javaPrimitiveType!!, String::class.java),
+                    "hptunnel", fd, config) as Int
+        }
+
+    private fun nativeTurnOff(family: AmneziaConfig.Family, handle: Int) {
+        when (family) {
+            AmneziaConfig.Family.WIREGUARD ->
+                invokeWireGuardNative("wgTurnOff", arrayOf(Int::class.javaPrimitiveType!!), handle)
+            AmneziaConfig.Family.AMNEZIAWG ->
+                invokeAmneziaNative("awgTurnOff", arrayOf(Int::class.javaPrimitiveType!!), handle)
+        }
+    }
+
+    private fun nativeSocket(family: AmneziaConfig.Family, handle: Int, ipv6: Boolean): Int =
+        when (family) {
+            AmneziaConfig.Family.WIREGUARD ->
+                (invokeWireGuardNative(if (ipv6) "wgGetSocketV6" else "wgGetSocketV4",
+                    arrayOf(Int::class.javaPrimitiveType!!), handle) as Number).toInt()
+            AmneziaConfig.Family.AMNEZIAWG ->
+                (invokeAmneziaNative(if (ipv6) "awgGetSocketV6" else "awgGetSocketV4",
+                    arrayOf(Int::class.javaPrimitiveType!!), handle) as Number).toInt()
+        }
+
+    private fun nativeConfig(family: AmneziaConfig.Family, handle: Int): String? =
+        when (family) {
+            AmneziaConfig.Family.WIREGUARD ->
+                invokeWireGuardNative("wgGetConfig", arrayOf(Int::class.javaPrimitiveType!!), handle) as? String
+            AmneziaConfig.Family.AMNEZIAWG ->
+                invokeAmneziaNative("awgGetConfig", arrayOf(Int::class.javaPrimitiveType!!), handle) as? String
+        }
+
+    private fun invokeWireGuardNative(name: String, parameterTypes: Array<Class<*>>, vararg args: Any?): Any? {
+        val method = com.wireguard.android.backend.GoBackend::class.java.getDeclaredMethod(name, *parameterTypes)
+        method.isAccessible = true
+        return method.invoke(null, *args)
+    }
+
+    private fun invokeAmneziaNative(name: String, parameterTypes: Array<Class<*>>, vararg args: Any?): Any? {
+        val method = org.amnezia.awg.GoBackend::class.java.getMethod(name, *parameterTypes)
+        return method.invoke(null, *args)
+    }
+
+    private fun parseNativeStats(raw: String): TunnelStats {
+        var rx = 0L
+        var tx = 0L
+        var handshakeSeconds = 0L
+        var latestHandshake = 0L
+        raw.lineSequence().forEach { line ->
+            when {
+                line.startsWith("rx_bytes=") -> rx += line.substringAfter('=').toLongOrNull() ?: 0L
+                line.startsWith("tx_bytes=") -> tx += line.substringAfter('=').toLongOrNull() ?: 0L
+                line.startsWith("last_handshake_time_sec=") ->
+                    handshakeSeconds = line.substringAfter('=').toLongOrNull() ?: 0L
+                line.startsWith("last_handshake_time_nsec=") -> {
+                    val nanos = line.substringAfter('=').toLongOrNull() ?: 0L
+                    latestHandshake = maxOf(latestHandshake, handshakeSeconds * 1000L + nanos / 1_000_000L)
+                }
+            }
+        }
+        return TunnelStats(rx, tx, latestHandshake.takeIf { it > 0L })
+    }
+
+    fun disconnect(onResult: (Result<Unit>) -> Unit) {
+        scope.launch {
+            val result = runCatching { disconnectInternal() }
+            withContext(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    private fun disconnectInternal() {
+        val family = activeFamily
+        val handle = activeHandle
+        activeFamily = null
+        activeHandle = -1
+        if (family != null && handle >= 0) runCatching { nativeTurnOff(family, handle) }
+
+        val token = sessionToken
+        sessionToken = null
+        if (token != null) runCatching { unifiedControl?.closeTun(token) }
+        releaseControl()
+    }
+
+    fun readStats(onResult: (Result<TunnelStats>) -> Unit) {
+        scope.launch {
+            val result = runCatching {
+                val family = activeFamily ?: error("Tunnel is not connected")
+                val handle = activeHandle.takeIf { it >= 0 } ?: error("Tunnel is not connected")
+                val raw = nativeConfig(family, handle) ?: error("Could not read native tunnel statistics.")
+                parseNativeStats(raw)
+            }
+            withContext(Dispatchers.Main) { onResult(result) }
+        }
+    }
+
+    /** Currently active protocol family, or null if disconnected. */
+    fun activeProtocol(): AmneziaConfig.Family? = activeFamily
+
     private fun applyTunnelOptions(configText: String, options: TunnelOptions): String {
         val start = configText.indexOf("[Interface]", ignoreCase = true)
         require(start >= 0) { "Missing [Interface] section." }
@@ -148,10 +358,7 @@ class WireGuardController(context: Context) {
         return configText.substring(0, start) + replacement + configText.substring(end)
     }
 
-    /** Converts the structured parser error into a useful message without exposing credentials. */
-    private fun describeAwgConfigError(
-        error: org.amnezia.awg.config.BadConfigException
-    ): String {
+    private fun describeAwgConfigError(error: org.amnezia.awg.config.BadConfigException): String {
         val section = error.section.getName()
         val locationName = error.location.getName()
         val rawText = error.text?.toString()?.trim().orEmpty()
@@ -162,64 +369,4 @@ class WireGuardController(context: Context) {
         val reason = error.reason.name.replace('_', ' ').lowercase()
         return "Invalid AmneziaWG config: $section / $location ($reason)."
     }
-
-    fun disconnect(onResult: (Result<Unit>) -> Unit) {
-        scope.launch {
-            val result = runCatching { disconnectInternal() }
-            withContext(Dispatchers.Main) { onResult(result) }
-        }
-    }
-
-    private fun disconnectInternal() {
-        when (activeFamily) {
-            AmneziaConfig.Family.AMNEZIAWG -> {
-                awgBackend.setState(
-                    awgTunnel,
-                    org.amnezia.awg.backend.Tunnel.State.DOWN,
-                    null
-                )
-            }
-
-            AmneziaConfig.Family.WIREGUARD -> {
-                wgBackend.setState(
-                    wgTunnel,
-                    com.wireguard.android.backend.Tunnel.State.DOWN,
-                    null
-                )
-            }
-
-            null -> Unit
-        }
-        activeFamily = null
-    }
-
-    fun readStats(onResult: (Result<TunnelStats>) -> Unit) {
-        scope.launch {
-            val result = runCatching {
-                when (activeFamily) {
-                    AmneziaConfig.Family.AMNEZIAWG -> {
-                        val stats = awgBackend.getStatistics(awgTunnel)
-                        val latestHandshake = stats.peers().mapNotNull { key ->
-                            stats.peer(key)?.latestHandshakeEpochMillis?.takeIf { it > 0L }
-                        }.maxOrNull()
-                        TunnelStats(stats.totalRx(), stats.totalTx(), latestHandshake)
-                    }
-
-                    AmneziaConfig.Family.WIREGUARD -> {
-                        val stats = wgBackend.getStatistics(wgTunnel)
-                        val latestHandshake = stats.peers().mapNotNull { key ->
-                            stats.peer(key)?.latestHandshakeEpochMillis?.takeIf { it > 0L }
-                        }.maxOrNull()
-                        TunnelStats(stats.totalRx(), stats.totalTx(), latestHandshake)
-                    }
-
-                    null -> error("Tunnel is not connected")
-                }
-            }
-            withContext(Dispatchers.Main) { onResult(result) }
-        }
-    }
-
-    /** Currently active protocol family, or null if disconnected. */
-    fun activeProtocol(): AmneziaConfig.Family? = activeFamily
 }
