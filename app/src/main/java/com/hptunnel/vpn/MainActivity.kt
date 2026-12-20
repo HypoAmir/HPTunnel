@@ -485,7 +485,7 @@ class MainActivity : ComponentActivity() {
     fun disconnectWireGuard(callback: (Result<Unit>) -> Unit) {
         val status = unifiedNetworkCore.status()
         if (status.protocol in setOf(NetworkProtocol.WIREGUARD, NetworkProtocol.AMNEZIAWG) &&
-            status.state in setOf(CoreConnectionState.CONNECTED, CoreConnectionState.FAILED)
+            status.state in setOf(CoreConnectionState.CONNECTING, CoreConnectionState.CONNECTED, CoreConnectionState.FAILED)
         ) disconnectThroughUnifiedCore(callback) else wireGuard.disconnect(callback)
     }
 
