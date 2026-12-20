@@ -3652,11 +3652,14 @@ private fun SettingsScreen(
                         animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
                         label = "lang-chip-border"
                     )
+                    val languageGlassState = LocalLiquidGlassState.current
+                    val languageGlassId = remember(lang) { Any() }
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(16.dp))
                             .background(bg)
                             .border(1.dp, border, RoundedCornerShape(16.dp))
+                            .then(if (!LocalClay.current && languageGlassState != null) Modifier.liquidGlass(languageGlassState, languageGlassId, radius = 16.dp, selected = selected, raise = 2.dp) else Modifier)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -3708,12 +3711,15 @@ private fun SettingsScreen(
                         animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
                         label = "glass-style-border"
                     )
+                    val glassStyleState = LocalLiquidGlassState.current
+                    val glassStyleId = remember(style) { Any() }
                     Box(
                         Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(16.dp))
                             .background(bg)
                             .border(1.dp, border, RoundedCornerShape(16.dp))
+                            .then(if (!LocalClay.current && glassStyleState != null) Modifier.liquidGlass(glassStyleState, glassStyleId, radius = 16.dp, selected = selected, raise = 2.dp) else Modifier)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -3909,8 +3915,11 @@ private fun MinimalEngineSettingsSection(
                         if (selectedEngine) LocalPalette.current.accentBright.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.18f),
                         tween(230), label = "settings-engine-border"
                     )
+                    val engineGlassState = LocalLiquidGlassState.current
+                    val engineGlassId = remember(engine) { Any() }
                     Surface(
                         modifier = Modifier.weight(1f).graphicsLayer { scaleX = engineScale; scaleY = engineScale }
+                            .then(if (!LocalClay.current && engineGlassState != null) Modifier.liquidGlass(engineGlassState, engineGlassId, radius = 12.dp, selected = selectedEngine, raise = 2.dp) else Modifier)
                             .clickable {
                                 onSettingsEngineChange(engine)
                                 if (engine != "V2RAY") onProtocolChange(TunnelProtocol.valueOf(engine))
