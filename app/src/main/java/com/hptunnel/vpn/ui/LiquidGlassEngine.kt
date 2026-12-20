@@ -413,7 +413,7 @@ fun Modifier.liquidGlass(
                 ),
                 radius = minOf(radiusPx * scale, width / 2f, height / 2f),
                 lift = lift.coerceIn(0f, 1f),
-                pressed = if (pressed) 1f else 0f,
+                pressed = if (pressed || pointerPosition != null) 1f else 0f,
                 tiltX = pointerPosition?.let { ((it.x / rect.width.coerceAtLeast(1f)) - 0.5f) * 2f }?.coerceIn(-1f, 1f) ?: 0f,
                 tiltY = pointerPosition?.let { ((it.y / rect.height.coerceAtLeast(1f)) - 0.5f) * 2f }?.coerceIn(-1f, 1f) ?: 0f,
                 stretch = if (pressed && pointerPosition != null) 1f else 0f
