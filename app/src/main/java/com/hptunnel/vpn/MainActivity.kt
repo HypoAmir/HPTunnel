@@ -94,13 +94,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val unifiedVpnRevokedReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != com.hptunnel.vpn.core.UnifiedVpnService.ACTION_SESSION_REVOKED) return
-            disconnectWireGuard { }
-        }
-    }
-
     private val openVpnStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != OpenVpnVpnService.ACTION_STATUS) return
@@ -138,13 +131,11 @@ class MainActivity : ComponentActivity() {
         val statusFilter = IntentFilter(V2RayVpnService.ACTION_STATUS)
         val openVpnFilter = IntentFilter(OpenVpnVpnService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(unifiedVpnRevokedReceiver, IntentFilter(com.hptunnel.vpn.core.UnifiedVpnService.ACTION_SESSION_REVOKED), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(openVpnStatusReceiver, openVpnFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
-            registerReceiver(unifiedVpnRevokedReceiver, IntentFilter(com.hptunnel.vpn.core.UnifiedVpnService.ACTION_SESSION_REVOKED))
             registerReceiver(v2RayStatusReceiver, statusFilter)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS))
             registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS))
@@ -427,7 +418,6 @@ class MainActivity : ComponentActivity() {
         runCatching { unregisterReceiver(v2RayStatsReceiver) }
         runCatching { unregisterReceiver(openVpnStatsReceiver) }
         runCatching { unregisterReceiver(openVpnStatusReceiver) }
-        runCatching { unregisterReceiver(unifiedVpnRevokedReceiver) }
         super.onDestroy()
     }
     fun saveOpenVpnProfile(id: String, config: String, displayName: String? = null) = openVpnProfileStore.save(id, config, displayName)
