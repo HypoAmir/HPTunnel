@@ -2104,7 +2104,15 @@ fun HPTunnelApp() {
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Default.Menu, contentDescription = if (language == "فارسی") "منو" else "Menu", tint = SoftWhite)
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = Color(0xE8172B42),
+                        tonalElevation = 0.dp,
+                        shadowElevation = 18.dp,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.22f))
+                    ) {
                         DropdownMenuItem(text = { Text(if (language == "فارسی") "خانه" else "Home") }, onClick = { tab = Tab.HOME; menuExpanded = false })
                         DropdownMenuItem(text = { Text(if (language == "فارسی") "سرورها" else "Servers") }, onClick = { openServersOnEngine = false; tab = Tab.SERVERS; menuExpanded = false })
                         DropdownMenuItem(text = { Text(if (language == "فارسی") "تنظیمات" else "Settings") }, onClick = { tab = Tab.SETTINGS; menuExpanded = false })
@@ -2121,6 +2129,13 @@ fun HPTunnelApp() {
         if (showOpenVpnCredentials) {
             AlertDialog(
                 onDismissRequest = { showOpenVpnCredentials = false },
+                modifier = Modifier.border(
+                    1.dp,
+                    if (LocalClay.current) Color.Transparent else Color.White.copy(alpha = if (LocalDarkGlass.current) 0.24f else 0.14f),
+                    RoundedCornerShape(24.dp)
+                ),
+                shape = if (LocalClay.current) AlertDialogDefaults.shape else RoundedCornerShape(24.dp),
+                tonalElevation = if (LocalClay.current) 6.dp else 0.dp,
                 containerColor = if (LocalClay.current) themed(BackgroundMid) else if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
                 titleContentColor = SoftWhite,
                 textContentColor = SoftWhite,
@@ -3471,6 +3486,13 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
     if (showPaste) {
         AlertDialog(
             onDismissRequest = { showPaste = false },
+            modifier = Modifier.border(
+                1.dp,
+                if (LocalClay.current) Color.Transparent else Color.White.copy(alpha = if (LocalDarkGlass.current) 0.24f else 0.14f),
+                RoundedCornerShape(24.dp)
+            ),
+            shape = if (LocalClay.current) AlertDialogDefaults.shape else RoundedCornerShape(24.dp),
+            tonalElevation = if (LocalClay.current) 6.dp else 0.dp,
             containerColor = if (LocalClay.current) themed(BackgroundMid) else if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
             titleContentColor = SoftWhite,
             textContentColor = SoftWhite,
@@ -4487,6 +4509,7 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
     val darkGlass = LocalDarkGlass.current
     val liquidGlassState = LocalLiquidGlassState.current
     val liquidGlassNavId = remember { Any() }
+    val connectGlassId = remember { Any() }
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
     val clay = LocalClay.current
     Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xA6102034) else Color(0xC9121214), shape = RoundedCornerShape(if (clay) 24.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)
@@ -4506,7 +4529,14 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
                         BoltGlyph(fill = navArrowFill, modifier = Modifier.size(28.dp))
                     }
                 } else {
-                    Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.linearGradient(listOf(palette.accentBright, palette.accentDeep, palette.accent))).border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(58.dp)
+                            .then(if (liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, connectGlassId, radius = 29.dp, selected = connected, pressed = connected, raise = 4.dp) else Modifier)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(palette.accentBright, palette.accentDeep, palette.accent)))
+                            .border(1.dp, Color.White.copy(alpha = 0.30f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
                         if (darkGlass) Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.24f), Color.Transparent))))
                         BoltGlyph(fill = navArrowFill, modifier = Modifier.size(30.dp))
                     }
@@ -4576,7 +4606,16 @@ private fun ClayServersNavigation(
 @Composable
 private fun MinimalNavItem(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val accent = LocalPalette.current.accent
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val liquidGlassState = LocalLiquidGlassState.current
+    val glassId = remember(label) { Any() }
+    Column(
+        modifier.fillMaxWidth()
+            .then(if (!LocalClay.current && liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, glassId, radius = 16.dp, selected = selected, raise = 2.dp) else Modifier)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Icon(icon, contentDescription = label, tint = if (selected) accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), modifier = Modifier.size(21.dp))
         Spacer(Modifier.height(4.dp))
         Text(label, color = if (selected) accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -4856,6 +4895,8 @@ private fun SoftButton(
 private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
     val tokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
     val barShape = RoundedCornerShape(50)
+    val liquidGlassState = LocalLiquidGlassState.current
+    val liquidGlassId = remember { Any() }
     Box(
         Modifier
             .fillMaxWidth(0.92f)
@@ -4872,6 +4913,7 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
                 )
             )
             .border(1.25.dp, tokens.navBorder.copy(alpha = 0.72f), barShape)
+            .then(if (!LocalClay.current && liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, liquidGlassId, radius = 50.dp) else Modifier)
     ) {
         // Restrained glass highlight on top of the dark, text-blocking surface.
         Box(
@@ -4909,6 +4951,8 @@ private fun NavItem(
     onClick: () -> Unit
 ) {
     val navInteraction = remember { MutableInteractionSource() }
+    val navGlassState = LocalLiquidGlassState.current
+    val navGlassId = remember(label) { Any() }
     val navPressed by navInteraction.collectIsPressedAsState()
     val navScale by animateFloatAsState(
         targetValue = if (navPressed) 0.98f else if (selected) 1.015f else 1f,
@@ -4929,6 +4973,7 @@ private fun NavItem(
     Column(
         Modifier
             .graphicsLayer { scaleX = navScale; scaleY = navScale }
+            .then(if (!LocalClay.current && navGlassState != null) Modifier.liquidGlass(navGlassState, navGlassId, radius = 15.dp, selected = selected, pressed = navPressed, raise = 2.dp) else Modifier)
             .clip(RoundedCornerShape(15.dp))
             .background(capsuleColor)
             .clickable(
