@@ -123,8 +123,14 @@ class UnifiedVpnService : VpnService() {
             ParcelFileDescriptor.dup(active.fileDescriptor)
         }
 
-        override fun protectSocket(token: String, socketFd: Int): Boolean =
-            synchronized(tunLock) { activeSessionToken == token && socketFd >= 0 && protect(socketFd) }
+        override fun protectSocket(token: String, socketFd: ParcelFileDescriptor): Boolean =
+            synchronized(tunLock) {
+                try {
+                    activeSessionToken == token && protect(socketFd.fd)
+                } finally {
+                    runCatching { socketFd.close() }
+                }
+            }
 
         override fun isTunEstablished(token: String): Boolean =
             synchronized(tunLock) { activeSessionToken == token && tun != null }
