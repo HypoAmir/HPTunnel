@@ -46,18 +46,22 @@ protocol wire formats are interchangeable.
 
 ## Remaining work
 
-- Move the remaining app-level connection orchestration from `MainActivity` into
-  the unified control-plane coordinator. The `UnifiedNetworkCore` contract currently
-  exists but is not yet the runtime entry point for UI-initiated connections.
-- Add Android integration tests for worker-process death, Android VPN revocation,
-  and control-bridge restart behavior. Unit tests now cover the coordinator's
-  switch/stop failure semantics, but have not been executed.
-- Wire bounded buffer/backpressure primitives into any packet path that can use
-  them without adding a copy or defeating the native TUN implementation.
-- Add regression coverage for all imported profile families, IPv4/IPv6, DNS,
-  include/exclude app policies, reconnect, stop/revoke, and simultaneous start races.
-- Run a deliberate build/test pass only after the migration code is ready for it;
-  no build is implied by this document.
+## Remaining work
+
+- Move the adapter registry and long-lived connection state out of `MainActivity` into
+  an application/service-scoped owner. The UI connection entry points now delegate
+  to `UnifiedNetworkCore`, but its current instance is Activity-scoped.
+- Add Android instrumentation tests for worker-process death, Android VPN revocation,
+  control-bridge restart, and duplicated descriptor cleanup. Unit tests cover protocol
+  switching, failed stop recovery, external worker death, and stale lifecycle events;
+  CI execution is still required.
+- Keep `PacketBufferPool` out of the native packet hot path until an upstream backend
+  exposes a safe packet-pump interface. The current native engines consume the TUN FD
+  directly, so inserting a Kotlin buffer pool would require a tested packet bridge.
+- Add regression coverage for imported profile families, IPv4/IPv6, DNS, include/exclude
+  app policies, reconnect, stop/revoke, and simultaneous start races.
+- Benchmark throughput, RTT, jitter, loss, CPU, RSS/PSS, battery, and thermal behavior
+  on real Android hardware before making performance claims or tuning concurrency.
 
 ## Performance constraints
 
