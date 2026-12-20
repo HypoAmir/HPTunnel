@@ -157,6 +157,7 @@ class V2RayVpnService : Service() {
 
         val options = Bundle().apply {
             putString(UnifiedVpnService.KEY_SESSION, "HPTunnel V2Ray")
+            putString(UnifiedVpnService.KEY_PROTOCOL, "V2RAY")
             putInt(UnifiedVpnService.KEY_MTU, mtu)
             putStringArrayList(UnifiedVpnService.KEY_DNS, ArrayList(dnsServers))
             putString(UnifiedVpnService.KEY_APP_MODE, mode)
