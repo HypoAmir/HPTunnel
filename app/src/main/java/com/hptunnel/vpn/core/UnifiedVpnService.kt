@@ -51,7 +51,7 @@ class UnifiedVpnService : VpnService() {
             }
 
             val builder = Builder().setSession(sessionName).setMtu(mtu)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !options.getBoolean(KEY_METERED, true)) builder.setMetered(false)
             setUnderlyingNetworks(null)
             try {
                 when (appMode) {
@@ -235,6 +235,7 @@ class UnifiedVpnService : VpnService() {
         const val KEY_DNS = "dns_servers"
         const val KEY_APP_MODE = "app_mode"
         const val KEY_PACKAGES = "packages"
+        const val KEY_METERED = "metered"
         const val APP_MODE_ALL = "all"
         const val APP_MODE_INCLUDE = "include"
         const val APP_MODE_EXCLUDE = "exclude"
