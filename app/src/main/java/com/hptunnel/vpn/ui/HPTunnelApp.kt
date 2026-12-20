@@ -2933,51 +2933,7 @@ private fun HomeScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text(s.protocolLabel, color = clayAwareMuted(), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    TunnelProtocol.WIREGUARD to s.protocolWg,
-                    TunnelProtocol.AMNEZIAWG to s.protocolAwg,
-                    TunnelProtocol.OPENVPN to "OpenVPN"
-                ).forEach { (value, label) ->
-                    val active = engineKey == value.name
-                    val chipScale by animateFloatAsState(if (active) 1.025f else 1f, tween(220, easing = FastOutSlowInEasing), label = "engine-chip-scale")
-                    val chipColor by animateColorAsState(if (active) LocalPalette.current.accent.copy(alpha = 0.30f) else Color(0x160FFFFFF), tween(240), label = "engine-chip-color")
-                    val chipBorder by animateColorAsState(if (active) LocalPalette.current.accentBright else Color.White.copy(alpha = 0.18f), tween(240), label = "engine-chip-border")
-                    Surface(
-                        modifier = Modifier.weight(1f).graphicsLayer { scaleX = chipScale; scaleY = chipScale }
-                            .clickable(enabled = !connected) { onEngineChange(value.name); onProtocolChange(value) },
-                        color = chipColor,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, chipBorder)
-                    ) {
-                        Text(label, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (active) LocalPalette.current.accentBright else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
-                    }
-                }
-                val v2Active = engineKey == "V2RAY"
-                val v2Scale by animateFloatAsState(if (v2Active) 1.025f else 1f, tween(220), label = "v2-chip-scale")
-                val v2Color by animateColorAsState(if (v2Active) LocalPalette.current.accent.copy(alpha = 0.30f) else Color(0x160FFFFFF), tween(240), label = "v2-chip-color")
-                Surface(
-                    modifier = Modifier.weight(1f).graphicsLayer { scaleX = v2Scale; scaleY = v2Scale }
-                        .clickable(enabled = !connected) { onEngineChange("V2RAY") },
-                    color = v2Color,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (v2Active) LocalPalette.current.accentBright else Color.White.copy(alpha = 0.18f))
-                ) {
-                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 10.dp, horizontal = 3.dp), color = if (v2Active) LocalPalette.current.accentBright else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(s.protocolHint, color = clayAwareMuted(), fontSize = 10.sp, lineHeight = 13.sp)
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Spacer(Modifier.height(12.dp)) {
             StatCard(s.download, String.format(java.util.Locale.US, "%.2f", download), "Mbps", Modifier.weight(1f))
             StatCard(s.upload, String.format(java.util.Locale.US, "%.2f", upload), "Mbps", Modifier.weight(1f))
         }
@@ -4320,38 +4276,7 @@ private fun MinimalHomeScreen(
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        GlassCard(Modifier.fillMaxWidth()) {
-            Text(s.protocolLabel, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
-            Spacer(Modifier.height(9.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    TunnelProtocol.WIREGUARD to s.protocolWg,
-                    TunnelProtocol.AMNEZIAWG to s.protocolAwg,
-                    TunnelProtocol.OPENVPN to "OpenVPN"
-                ).forEach { (value, label) ->
-                    val active = engineKey == value.name
-                    Surface(
-                        modifier = Modifier.weight(1f).clickable(enabled = !connected) { onProtocolChange(value) },
-                        color = if (active) palette.accent.copy(alpha = 0.16f) else Color.Transparent,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, if (active) palette.accent else themed(Color(0xFF38383D), LocalPalette.current.accent.copy(alpha = 0.30f)))
-                    ) {
-                        Text(label, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (active) palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
-                    }
-                }
-                Surface(
-                    modifier = Modifier.weight(1f).clickable(enabled = !connected) { onEngineChange("V2RAY") },
-                    color = if (engineKey == "V2RAY") palette.accent.copy(alpha = 0.16f) else Color.Transparent,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, if (engineKey == "V2RAY") palette.accent else themed(Color(0xFF38383D), LocalPalette.current.accent.copy(alpha = 0.30f)))
-                ) {
-                    Text(s.protocolV2Ray, modifier = Modifier.padding(vertical = 11.dp, horizontal = 3.dp), color = if (engineKey == "V2RAY") palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
-                }
-            }
-            Spacer(Modifier.height(7.dp))
-            Text(s.protocolHint, color = themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0)), fontSize = 10.sp, lineHeight = 14.sp)
-        }
+
     }
 }
 
