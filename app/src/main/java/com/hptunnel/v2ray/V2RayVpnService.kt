@@ -167,7 +167,9 @@ class V2RayVpnService : Service() {
             val handler = InvocationHandler { _, method, args ->
                 if (method.name.equals("protectFd", ignoreCase = true)) {
                     val socketFd = (args?.firstOrNull() as? Number)?.toInt() ?: -1
-                    socketFd >= 0 && api.protectSocket(token, socketFd)
+                    socketFd >= 0 && runCatching {
+                        ParcelFileDescriptor.fromFd(socketFd).use { api.protectSocket(token, it) }
+                    }.getOrDefault(false)
                 } else null
             }
             dialerController = Proxy.newProxyInstance(controllerType.classLoader, arrayOf(controllerType), handler)
