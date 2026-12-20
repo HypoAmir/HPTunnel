@@ -84,7 +84,6 @@ class UnifiedVpnService : VpnService() {
                                 Intent(ACTION_OWNER_DIED)
                                     .setPackage(packageName)
                                     .putExtra(EXTRA_SESSION_TOKEN, token)
-                    .putExtra(EXTRA_PROTOCOL, activeSessionProtocol)
                                     .putExtra(EXTRA_PROTOCOL, activeSessionProtocol)
                             )
                             closeTunLocked(token)
@@ -220,12 +219,14 @@ class UnifiedVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        val token = synchronized(tunLock) { activeSessionToken }
+        val revoked = synchronized(tunLock) { activeSessionToken to activeSessionProtocol }
+        val token = revoked.first
         if (token != null) {
             sendBroadcast(
                 Intent(ACTION_SESSION_REVOKED)
                     .setPackage(packageName)
                     .putExtra(EXTRA_SESSION_TOKEN, token)
+                    .putExtra(EXTRA_PROTOCOL, revoked.second)
             )
             synchronized(tunLock) { closeTunLocked(token) }
         }
