@@ -82,6 +82,42 @@ class UnifiedNetworkCoreTest {
     }
 
     @Test
+    fun externalWorkerDeathClearsSessionAndAllowsProtocolSwitch() = runBlocking {
+        val events = mutableListOf<String>()
+        val first = FakeSession(onStop = { events += "stop:WIREGUARD" })
+        val second = FakeSession()
+        val core = UnifiedNetworkCore(
+            adapters = listOf(
+                FakeAdapter(NetworkProtocol.WIREGUARD, first, events),
+                FakeAdapter(NetworkProtocol.OPENVPN, second, events)
+            )
+        )
+
+        core.connect(NetworkProtocol.WIREGUARD, "wg-profile", NetworkCoreOptions())
+        core.onSessionEnded(NetworkProtocol.WIREGUARD, "worker died")
+        assertEquals(CoreConnectionState.FAILED, core.status().state)
+
+        core.connect(NetworkProtocol.OPENVPN, "ovpn-profile", NetworkCoreOptions())
+        assertEquals(listOf("start:WIREGUARD", "start:OPENVPN"), events)
+        assertEquals(CoreConnectionState.CONNECTED, core.status().state)
+        assertEquals(NetworkProtocol.OPENVPN, core.status().protocol)
+    }
+
+    @Test
+    fun staleWorkerDeathForAnotherProtocolIsIgnored() = runBlocking {
+        val core = UnifiedNetworkCore(
+            adapters = listOf(
+                FakeAdapter(NetworkProtocol.WIREGUARD, FakeSession(), mutableListOf()),
+                FakeAdapter(NetworkProtocol.OPENVPN, FakeSession(), mutableListOf())
+            )
+        )
+        core.connect(NetworkProtocol.OPENVPN, "ovpn-profile", NetworkCoreOptions())
+        core.onSessionEnded(NetworkProtocol.WIREGUARD, "stale event")
+        assertEquals(CoreConnectionState.CONNECTED, core.status().state)
+        assertEquals(NetworkProtocol.OPENVPN, core.status().protocol)
+    }
+
+    @Test
     fun failedDisconnectRetainsSessionForRetry() = runBlocking {
         val events = mutableListOf<String>()
         val session = FakeSession(failStop = true)
