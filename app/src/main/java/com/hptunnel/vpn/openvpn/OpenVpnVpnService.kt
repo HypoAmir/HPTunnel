@@ -5,20 +5,55 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
-import android.net.IpPrefix
-import android.net.VpnService
+import android.content.Context
+import android.content.ComponentName
+import android.content.ServiceConnection
+import android.app.Service
+import android.os.Bundle
+import android.os.IBinder
+import com.hptunnel.vpn.core.IUnifiedVpnControl
+import com.hptunnel.vpn.core.UnifiedVpnService
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.net.TrafficStats
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import com.hptunnel.vpn.MainActivity
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 
-class OpenVpnVpnService : VpnService() {
+class OpenVpnVpnService : Service() {
     init { System.loadLibrary("hptunnel_openvpn") }
-    private var builder: Builder? = null
-    private var tun: ParcelFileDescriptor? = null
+    @Volatile private var unifiedControl: IUnifiedVpnControl? = null
+    @Volatile private var sessionToken: String? = null
+    private val controlReady = CountDownLatch(1)
+    private var controlBound = false
+    private val unifiedConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            unifiedControl = IUnifiedVpnControl.Stub.asInterface(service)
+            controlReady.countDown()
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { unifiedControl = null }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        controlBound = bindService(
+            Intent(this, UnifiedVpnService::class.java).setAction(UnifiedVpnService.ACTION_BIND),
+            unifiedConnection,
+            Context.BIND_AUTO_CREATE
+        )
+    }
+
+    private fun control(): IUnifiedVpnControl {
+        check(controlBound && controlReady.await(15, TimeUnit.SECONDS)) {
+            "HPTunnel central VPN service is unavailable."
+        }
+        return unifiedControl ?: error("HPTunnel central VPN control binder was lost.")
+    }
+
+    private fun token(): String =
+        sessionToken ?: error("OpenVPN has not initialized its central TUN session.")
     @Volatile private var nativeHandle = 0L
     @Volatile private var stopRequested = false
     @Volatile private var statsPolling = false
@@ -63,73 +98,90 @@ class OpenVpnVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
-    fun nativeTunBuilderNew(): Boolean {
-        val b = Builder().setSession("HPTunnel OpenVPN")
-        try {
-            when (appMode) {
-                "include" -> routedPackages.forEach(b::addAllowedApplication)
-                "exclude" -> routedPackages.forEach(b::addDisallowedApplication)
-            }
-        } catch (error: android.content.pm.PackageManager.NameNotFoundException) {
-            return false
+    fun nativeTunBuilderNew(): Boolean = runCatching {
+        val options = Bundle().apply {
+            putString(UnifiedVpnService.KEY_SESSION, "HPTunnel OpenVPN")
+            putInt(UnifiedVpnService.KEY_MTU, customMtu.takeIf { it in 576..9000 } ?: 1400)
+            putString(UnifiedVpnService.KEY_APP_MODE, appMode)
+            putStringArrayList(UnifiedVpnService.KEY_PACKAGES, routedPackages)
         }
-        if (customDns.isNotEmpty()) customDns.forEach { address ->
+        val api = control()
+        val active = api.beginTun(options)
+        sessionToken = active
+        customDns.forEach { address ->
             if (!address.contains(':') || ipv6Enabled) {
-                b.addDnsServer(address)
-                if (blockOutsideDns) b.addRoute(address, if (address.contains(':')) 128 else 32)
+                check(api.addTunDnsServer(active, address))
+                if (blockOutsideDns) check(api.addTunRoute(active, address, if (address.contains(':')) 128 else 32))
             }
         }
-        builder = b
-        return true
-    }
-    fun nativeTunAddAddress(ip: String, prefix: Int, ipv6: Boolean): Boolean {
+        true
+    }.getOrDefault(false)
+
+    fun nativeTunAddAddress(ip: String, prefix: Int, ipv6: Boolean): Boolean = runCatching {
         if (ipv6 && !ipv6Enabled) return true
-        val added = runCatching { builder?.addAddress(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null }.getOrDefault(false)
+        val added = control().addTunAddress(token(), ip, prefix.coerceIn(0, if (ipv6) 128 else 32))
         if (added) tunnelAddresses.add(ip.substringBefore("%"))
-        return added
-    }
+        added
+    }.getOrDefault(false)
+
     fun nativeTunRerouteGateway(v4: Boolean, v6: Boolean): Boolean = runCatching {
-        val b = builder ?: return false
         if (!redirectGateway) return true
-        if (v4) b.addRoute("0.0.0.0", 0)
-        if (v6 && ipv6Enabled) b.addRoute("::", 0)
+        val api = control()
+        val active = token()
+        if (v4 && !api.addTunRoute(active, "0.0.0.0", 0)) return false
+        if (v6 && ipv6Enabled && !api.addTunRoute(active, "::", 0)) return false
         true
     }.getOrDefault(false)
+
     fun nativeTunAddRoute(ip: String, prefix: Int, metric: Int, ipv6: Boolean): Boolean = runCatching {
-        if (ipv6 && !ipv6Enabled) return@runCatching true
-        builder?.addRoute(ip, prefix.coerceIn(0, if (ipv6) 128 else 32)) != null
+        if (ipv6 && !ipv6Enabled) return true
+        control().addTunRoute(token(), ip, prefix.coerceIn(0, if (ipv6) 128 else 32))
     }.getOrDefault(false)
+
     fun nativeTunExcludeRoute(ip: String, prefix: Int, metric: Int, ipv6: Boolean): Boolean = runCatching {
-        if (ipv6 && !ipv6Enabled) return@runCatching true
-        val b = builder ?: return false
-        if (Build.VERSION.SDK_INT >= 33) b.excludeRoute(IpPrefix(InetAddress.getByName(ip), prefix))
-        true
+        if (ipv6 && !ipv6Enabled) return true
+        if (Build.VERSION.SDK_INT < 33) return true
+        control().addTunExcludeRoute(token(), ip, prefix)
     }.getOrDefault(false)
+
     fun nativeTunAddDns(ip: String): Boolean = runCatching {
         if (customDns.isNotEmpty()) true
         else {
-            val b = builder ?: return@runCatching false
-            if (ip.contains(':') && !ipv6Enabled) return@runCatching true
-            b.addDnsServer(ip)
-            if (blockOutsideDns) b.addRoute(ip, if (ip.contains(':')) 128 else 32)
-            true
+            if (ip.contains(':') && !ipv6Enabled) return true
+            val active = token()
+            val api = control()
+            api.addTunDnsServer(active, ip) &&
+                (!blockOutsideDns || api.addTunRoute(active, ip, if (ip.contains(':')) 128 else 32))
         }
     }.getOrDefault(false)
-    fun nativeTunAddSearchDomain(domain: String): Boolean = runCatching { builder?.addSearchDomain(domain) != null }.getOrDefault(false)
+
+    fun nativeTunAddSearchDomain(domain: String): Boolean =
+        runCatching { control().addTunSearchDomain(token(), domain) }.getOrDefault(false)
+
     fun nativeTunAllowFamily(family: Int): Boolean = runCatching {
         if (family == android.system.OsConstants.AF_INET6 && !ipv6Enabled) true
-        else builder?.allowFamily(family) != null
+        else control().allowTunFamily(token(), family)
     }.getOrDefault(false)
-    fun nativeTunSetMtu(mtu: Int): Boolean = runCatching { builder?.setMtu((if (customMtu in 576..9000) customMtu else mtu).coerceIn(576, 9000)) != null }.getOrDefault(false)
-    fun nativeTunSetSessionName(name: String): Boolean = runCatching { builder?.setSession(name.take(128)) != null }.getOrDefault(false)
-    fun nativeTunEstablish(): Int {
-        val pfd = builder?.establish() ?: return -1
-        builder = null
-        tun = pfd
-        return pfd.detachFd().also { tun = null }
+
+    fun nativeTunSetMtu(mtu: Int): Boolean =
+        runCatching { control().setTunMtu(token(), (if (customMtu in 576..9000) customMtu else mtu).coerceIn(576, 9000)) }
+            .getOrDefault(false)
+
+    fun nativeTunSetSessionName(name: String): Boolean =
+        runCatching { control().setTunSessionName(token(), name.take(128)) }.getOrDefault(false)
+
+    fun nativeTunEstablish(): Int = runCatching {
+        control().establishTun(token())
+    }.getOrDefault(-1)
+
+    fun nativeTunTeardown() {
+        val active = sessionToken
+        if (active != null) runCatching { control().closeTun(active) }
+        sessionToken = null
     }
-    fun nativeTunTeardown() { builder = null; runCatching { tun?.close() }; tun = null }
-    fun nativeProtectSocket(fd: Int): Boolean = fd >= 0 && protect(fd)
+
+    fun nativeProtectSocket(fd: Int): Boolean =
+        runCatching { fd >= 0 && control().protectSocket(token(), fd) }.getOrDefault(false)
 
     fun onNativeEvent(name: String, info: String, error: Boolean, fatal: Boolean) {
         when (name.uppercase()) {
@@ -147,13 +199,18 @@ class OpenVpnVpnService : VpnService() {
     }
     private fun stopTunnel(notify: Boolean = true) {
         stopStatsPolling()
-        nativeHandle = 0L; builder = null; runCatching { tun?.close() }; tun = null
+        nativeHandle = 0L
+        nativeTunTeardown()
         tunnelAddresses.clear()
         if (notify) sendStatus(false, null)
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
     }
-    override fun onRevoke() { if (nativeHandle != 0L) nativeStop(nativeHandle); stopTunnel(); super.onRevoke() }
-    override fun onDestroy() { if (nativeHandle != 0L) nativeStop(nativeHandle); stopTunnel(); super.onDestroy() }
+    override fun onDestroy() {
+        if (nativeHandle != 0L) nativeStop(nativeHandle)
+        stopTunnel()
+        if (controlBound) runCatching { unbindService(unifiedConnection) }
+        super.onDestroy()
+    }
     private fun startStatsPolling() {
         stopStatsPolling()
         val generation = statsGeneration
