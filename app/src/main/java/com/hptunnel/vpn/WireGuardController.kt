@@ -176,7 +176,7 @@ class WireGuardController(context: Context) {
                     putString(UnifiedVpnService.KEY_APP_MODE, appMode)
                     putStringArrayList(UnifiedVpnService.KEY_PACKAGES, ArrayList(packages))
                 }
-                val token = api.beginTun(builderOptions)
+                val token = api.beginTun(builderOptions, null)
                 sessionToken = token
 
                 try {
