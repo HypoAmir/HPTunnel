@@ -194,8 +194,10 @@ class OpenVpnVpnService : Service() {
         sessionToken = null
     }
 
-    fun nativeProtectSocket(fd: Int): Boolean =
-        runCatching { fd >= 0 && control().protectSocket(token(), fd) }.getOrDefault(false)
+    fun nativeProtectSocket(fd: Int): Boolean = runCatching {
+        if (fd < 0) return false
+        ParcelFileDescriptor.fromFd(fd).use { control().protectSocket(token(), it) }
+    }.getOrDefault(false)
 
     fun onNativeEvent(name: String, info: String, error: Boolean, fatal: Boolean) {
         when (name.uppercase()) {
