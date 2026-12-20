@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Context
 import android.content.ComponentName
 import android.content.ServiceConnection
@@ -41,6 +43,12 @@ class V2RayVpnService : Service() {
     private var workerTun: ParcelFileDescriptor? = null
     private val controlReady = CountDownLatch(1)
     private var controlBound = false
+    private val sessionRevokedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val revokedToken = intent?.getStringExtra(UnifiedVpnService.EXTRA_SESSION_TOKEN) ?: return
+            if (revokedToken == sessionToken) stopTunnel()
+        }
+    }
     private val unifiedConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             unifiedControl = IUnifiedVpnControl.Stub.asInterface(service)
@@ -58,6 +66,11 @@ class V2RayVpnService : Service() {
             unifiedConnection,
             Context.BIND_AUTO_CREATE
         )
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(
+            sessionRevokedReceiver,
+            IntentFilter(UnifiedVpnService.ACTION_SESSION_REVOKED),
+            Context.RECEIVER_NOT_EXPORTED
+        ) else registerReceiver(sessionRevokedReceiver, IntentFilter(UnifiedVpnService.ACTION_SESSION_REVOKED))
     }
 
     private fun control(): IUnifiedVpnControl {
@@ -642,9 +655,12 @@ class V2RayVpnService : Service() {
         statsPolling = false
         statsPollGeneration.incrementAndGet()
         stopCoreOnly()
+        runCatching { workerTun?.close() }
+        workerTun = null
         val active = sessionToken
         if (active != null) runCatching { control().closeTun(active) }
         sessionToken = null
+        runCatching { unregisterReceiver(sessionRevokedReceiver) }
         if (controlBound) runCatching { unbindService(unifiedConnection) }
         super.onDestroy()
     }
