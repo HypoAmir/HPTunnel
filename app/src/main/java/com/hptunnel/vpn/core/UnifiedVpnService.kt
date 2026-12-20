@@ -34,7 +34,7 @@ class UnifiedVpnService : VpnService() {
     private var activeOwnerDeathRecipient: IBinder.DeathRecipient? = null
 
     private val control = object : IUnifiedVpnControl.Stub() {
-        override fun beginTun(options: Bundle, ownerToken: IBinder?): String = synchronized(tunLock) {
+        override fun beginTun(options: Bundle, ownerToken: IBinder): String = synchronized(tunLock) {
             check(activeSessionToken == null && tun == null && tunBuilder == null) {
                 "Another HPTunnel VPN session already owns the TUN interface."
             }
@@ -69,18 +69,16 @@ class UnifiedVpnService : VpnService() {
 
             tunBuilder = builder
             activeSessionToken = token
-            if (ownerToken != null) {
-                val deathRecipient = IBinder.DeathRecipient {
-                    synchronized(tunLock) { closeTunLocked(token) }
-                }
-                try {
-                    ownerToken.linkToDeath(deathRecipient, 0)
-                    activeOwnerToken = ownerToken
-                    activeOwnerDeathRecipient = deathRecipient
-                } catch (error: RemoteException) {
-                    closeTunLocked(token)
-                    throw error
-                }
+            val deathRecipient = IBinder.DeathRecipient {
+                synchronized(tunLock) { closeTunLocked(token) }
+            }
+            try {
+                ownerToken.linkToDeath(deathRecipient, 0)
+                activeOwnerToken = ownerToken
+                activeOwnerDeathRecipient = deathRecipient
+            } catch (error: RemoteException) {
+                closeTunLocked(token)
+                throw error
             }
             token
         }
