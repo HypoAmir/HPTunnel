@@ -1358,11 +1358,14 @@ fun HPTunnelApp() {
                             )
                             val badgeTokens = tokensFor(LocalGlassStyle.current, LocalPalette.current.accent, LocalGlassIntensity.current)
                             val badgeAccent = LocalPalette.current.accent
+                            val badgeGlassState = LocalLiquidGlassState.current
+                            val badgeGlassId = remember { Any() }
                             Surface(
                                 modifier = Modifier
                                     .align(Alignment.CenterEnd)
                                     .fillMaxHeight()
-                                    .widthIn(min = 116.dp),
+                                    .widthIn(min = 116.dp)
+                                    .then(if (!LocalClay.current && badgeGlassState != null) Modifier.liquidGlass(badgeGlassState, badgeGlassId, radius = 50.dp, selected = connected) else Modifier),
                                 color = badgeAccent.copy(alpha = if (connected) 0.26f else 0.16f),
                                 shape = RoundedCornerShape(50),
                                 border = androidx.compose.foundation.BorderStroke(
@@ -4229,10 +4232,12 @@ private fun ClayPageHeader(title: String, connected: Boolean, connectedSeconds: 
 
 @Composable
 private fun MinimalHeader(connected: Boolean, connectedSeconds: Long) {
+    val liquidGlassState = LocalLiquidGlassState.current
+    val statusGlassId = remember { Any() }
     Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("HPTunnel", color = clayAwareText(Color(0xFFF4F4F8)), fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
         Spacer(Modifier.weight(1f))
-        Surface(color = if (LocalClay.current) Color.Transparent else Color(0xFF1F2025), shape = RoundedCornerShape(50), border = if (LocalClay.current) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(18.dp), depth = 6.dp) else Modifier) {
+        Surface(color = if (LocalClay.current) Color.Transparent else Color(0xFF1F2025), shape = RoundedCornerShape(50), border = if (LocalClay.current) null else androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2E2E32)), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(18.dp), depth = 6.dp) else if (liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, statusGlassId, radius = 25.dp) else Modifier) {
             Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) themed(Color(0xFF22D3EE), LocalPalette.current.accent) else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0))))
                 Spacer(Modifier.width(7.dp))
@@ -4317,8 +4322,10 @@ private fun MinimalHomeScreen(
     val energyPulse by orbitTransition.animateFloat(initialValue = 0.86f, targetValue = 1.08f, animationSpec = infiniteRepeatable(tween((2200 / motion.coerceAtLeast(0.15f)).toInt(), easing = FastOutSlowInEasing), repeatMode = RepeatMode.Reverse), label = "dark-glass-energy")
     val arrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-arrow-fill")
     val pulse by animateFloatAsState(targetValue = if (connected && arrowFill >= 0.99f) 1.02f else 1f, animationSpec = tween(900, easing = FastOutSlowInEasing), label = "minimal-ring-pulse")
+    val statusGlassState = LocalLiquidGlassState.current
+    val statusGlassId = remember { Any() }
     Column(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(color = if (LocalClay.current) Color.Transparent else if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(20.dp), pressed = connected, depth = 7.dp) else Modifier) {
+        Surface(color = if (LocalClay.current) Color.Transparent else if (connected) palette.accent.copy(alpha = 0.22f) else Color(0xFF1F2025), shape = RoundedCornerShape(50), modifier = if (LocalClay.current) Modifier.claySurface(RoundedCornerShape(20.dp), pressed = connected, depth = 7.dp) else if (statusGlassState != null) Modifier.liquidGlass(statusGlassState, statusGlassId, radius = 25.dp, selected = connected) else Modifier) {
             Row(Modifier.padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(if (connected) palette.accent else themed(Color(0xFF9AA0B4), Color(0xFFD8CDD0))))
                 Spacer(Modifier.width(9.dp))
