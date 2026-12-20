@@ -95,6 +95,9 @@ class UnifiedVpnService : VpnService() {
         override fun setTunSessionName(token: String, name: String): Boolean =
             withBuilder(token) { it.setSession(name.take(128)); true }
 
+        override fun setTunBlocking(token: String, blocking: Boolean): Boolean =
+            withBuilder(token) { it.setBlocking(blocking); true }
+
         override fun establishTun(token: String): ParcelFileDescriptor = synchronized(tunLock) {
             requireActiveToken(token)
             val builder = tunBuilder ?: error("HPTunnel TUN builder is not initialized.")
