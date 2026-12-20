@@ -1,6 +1,5 @@
 package com.hptunnel.vpn.core
 
-import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -73,7 +72,7 @@ interface ProtocolAdapter {
     suspend fun start(
         profile: String,
         options: NetworkCoreOptions,
-        tun: ParcelFileDescriptor
+        control: IUnifiedVpnControl
     ): ProtocolSession
 }
 
@@ -92,7 +91,8 @@ interface ProtocolSession {
  * until every adapter has a tested implementation.
  */
 class UnifiedNetworkCore(
-    adapters: Collection<ProtocolAdapter>
+    adapters: Collection<ProtocolAdapter>,
+    private val control: IUnifiedVpnControl
 ) {
     private val lifecycleMutex = Mutex()
     private val adaptersByProtocol = adapters.associateBy { it.protocol }
@@ -129,7 +129,7 @@ class UnifiedNetworkCore(
         runCatching {
             activeSession?.stop()
             activeSession = null
-            adapter.start(profile, options, tun)
+            adapter.start(profile, options, control)
         }.onSuccess { session ->
             activeSession = session
             currentStatus = NetworkCoreStatus(
