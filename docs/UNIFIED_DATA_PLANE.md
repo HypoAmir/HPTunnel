@@ -31,7 +31,9 @@ can consume reusable buffers safely:
 
 - 48 direct ByteBuffers of 16 KiB by default.
 - No allocation on acquire.
-- Explicit exhaustion via `tryAcquire() == null`.
+- Immediate non-blocking `tryAcquire() == null` when exhausted.
+- Suspending `acquire()` for coroutine packet pumps, providing bounded backpressure
+  without allocating fallback buffers.
 - Idempotent lease return and basic usage counters.
 
 The pool is currently a standalone primitive and is **not wired into the native
@@ -40,10 +42,11 @@ credited with reducing current app CPU, RAM, or latency. Its default reservation
 would be about 768 KiB if instantiated; it is not instantiated by the current
 connection path.
 
-## Next data-plane work
+## Remaining data-plane work
 
 1. Confirm all protocol workers handle stop, process death, and VPN revocation without
-   leaving duplicated TUN or socket descriptors open.
+   leaving duplicated TUN or socket descriptors open; static source review is not a
+   substitute for device-level lifecycle tests.
 2. Consolidate traffic counters and connection diagnostics behind the core.
 3. Identify native packet paths that support bounded buffer reuse without introducing
    payload copies or changing upstream semantics.
