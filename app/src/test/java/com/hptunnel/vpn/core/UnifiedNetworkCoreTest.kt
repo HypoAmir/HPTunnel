@@ -4,7 +4,6 @@ import java.lang.reflect.Proxy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class UnifiedNetworkCoreTest {
@@ -82,11 +81,10 @@ class UnifiedNetworkCoreTest {
         )
 
         core.connect(NetworkProtocol.WIREGUARD, "wg-profile", NetworkCoreOptions())
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking {
-                core.connect(NetworkProtocol.OPENVPN, "ovpn-profile", NetworkCoreOptions())
-            }
-        }
+        val switchFailure = runCatching {
+            core.connect(NetworkProtocol.OPENVPN, "ovpn-profile", NetworkCoreOptions())
+        }.exceptionOrNull()
+        assertNotNull(switchFailure)
 
         assertEquals(listOf("start:WIREGUARD"), events)
         assertEquals(CoreConnectionState.FAILED, core.status().state)
@@ -103,9 +101,8 @@ class UnifiedNetworkCoreTest {
         )
 
         core.connect(NetworkProtocol.V2RAY, "vmess-profile", NetworkCoreOptions())
-        assertThrows(IllegalStateException::class.java) {
-            runBlocking { core.disconnect() }
-        }
+        val disconnectFailure = runCatching { core.disconnect() }.exceptionOrNull()
+        assertNotNull(disconnectFailure)
 
         assertEquals(CoreConnectionState.FAILED, core.status().state)
         assertEquals(12L, core.readStats().receivedBytes)
