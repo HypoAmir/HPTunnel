@@ -86,8 +86,7 @@ class UnifiedNetworkCoreTest {
         val events = mutableListOf<String>()
         val session = FakeSession(failStop = true)
         val core = UnifiedNetworkCore(
-            adapters = listOf(FakeAdapter(NetworkProtocol.V2RAY, session, events)),
-            control = unusedControl()
+            adapters = listOf(FakeAdapter(NetworkProtocol.V2RAY, session, events))
         )
 
         core.connect(NetworkProtocol.V2RAY, "vmess-profile", NetworkCoreOptions())
