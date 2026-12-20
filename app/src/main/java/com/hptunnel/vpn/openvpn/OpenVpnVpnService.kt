@@ -171,7 +171,7 @@ class OpenVpnVpnService : Service() {
         runCatching { control().setTunSessionName(token(), name.take(128)) }.getOrDefault(false)
 
     fun nativeTunEstablish(): Int = runCatching {
-        control().establishTun(token())
+        control().establishTun(token()).detachFd()
     }.getOrDefault(-1)
 
     fun nativeTunTeardown() {
