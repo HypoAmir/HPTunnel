@@ -30,6 +30,7 @@ class UnifiedVpnService : VpnService() {
     private var tunBuilder: Builder? = null
     private var tun: ParcelFileDescriptor? = null
     private var activeSessionToken: String? = null
+    private var activeSessionProtocol: String? = null
     private var activeOwnerToken: IBinder? = null
     private var activeOwnerDeathRecipient: IBinder.DeathRecipient? = null
 
@@ -39,6 +40,7 @@ class UnifiedVpnService : VpnService() {
                 "Another HPTunnel VPN session already owns the TUN interface."
             }
             val token = UUID.randomUUID().toString()
+            val sessionProtocol = options.getString(KEY_PROTOCOL)
             val sessionName = options.getString(KEY_SESSION) ?: "HPTunnel"
             val mtu = options.getInt(KEY_MTU, DEFAULT_MTU).coerceIn(576, 9000)
             val appMode = options.getString(KEY_APP_MODE, APP_MODE_ALL)
@@ -73,9 +75,21 @@ class UnifiedVpnService : VpnService() {
 
             tunBuilder = builder
             activeSessionToken = token
+            activeSessionProtocol = sessionProtocol
             if (ownerToken != null) {
                 val deathRecipient = IBinder.DeathRecipient {
-                    synchronized(tunLock) { closeTunLocked(token) }
+                    synchronized(tunLock) {
+                        if (activeSessionToken == token) {
+                            sendBroadcast(
+                                Intent(ACTION_OWNER_DIED)
+                                    .setPackage(packageName)
+                                    .putExtra(EXTRA_SESSION_TOKEN, token)
+                    .putExtra(EXTRA_PROTOCOL, activeSessionProtocol)
+                                    .putExtra(EXTRA_PROTOCOL, activeSessionProtocol)
+                            )
+                            closeTunLocked(token)
+                        }
+                    }
                 }
                 try {
                     ownerToken.linkToDeath(deathRecipient, 0)
@@ -184,6 +198,7 @@ class UnifiedVpnService : VpnService() {
             runCatching { owner.unlinkToDeath(deathRecipient, 0) }
         }
         activeSessionToken = null
+        activeSessionProtocol = null
         stopForeground(STOP_FOREGROUND_REMOVE)
         readyLatch = java.util.concurrent.CountDownLatch(1)
         stopSelf()
@@ -264,6 +279,9 @@ class UnifiedVpnService : VpnService() {
             return currentControl() ?: error("HPTunnel VPN service is unavailable.")
         }
         const val ACTION_SESSION_REVOKED = "com.hptunnel.vpn.core.SESSION_REVOKED"
+        const val ACTION_OWNER_DIED = "com.hptunnel.vpn.core.OWNER_DIED"
+        const val EXTRA_PROTOCOL = "protocol"
+        const val KEY_PROTOCOL = "protocol"
         const val EXTRA_SESSION_TOKEN = "session_token"
         const val KEY_SESSION = "session"
         const val KEY_MTU = "mtu"
