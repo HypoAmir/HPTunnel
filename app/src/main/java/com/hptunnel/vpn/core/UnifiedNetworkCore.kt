@@ -109,6 +109,24 @@ class UnifiedNetworkCore(
 
     fun status(): NetworkCoreStatus = currentStatus
 
+    /**
+     * Reconciles an out-of-band worker death or Android VPN revocation with the
+     * serialized lifecycle. A stale event from another protocol is ignored.
+     */
+    suspend fun onSessionEnded(protocol: NetworkProtocol, error: String? = null) = lifecycleMutex.withLock {
+        if (currentStatus.protocol != protocol) return@withLock
+        activeSession = null
+        currentStatus = if (error == null) {
+            NetworkCoreStatus(CoreConnectionState.DISCONNECTED)
+        } else {
+            NetworkCoreStatus(
+                state = CoreConnectionState.FAILED,
+                protocol = protocol,
+                error = error
+            )
+        }
+    }
+
     suspend fun connect(
         protocol: NetworkProtocol,
         profile: String,
