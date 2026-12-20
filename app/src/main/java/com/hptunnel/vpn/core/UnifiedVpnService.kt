@@ -179,10 +179,23 @@ class UnifiedVpnService : VpnService() {
         }
         activeSessionToken = null
         stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onBind(intent: Intent?): IBinder? =
-        if (intent?.action == SERVICE_INTERFACE) super.onBind(intent) else control
+        if (intent?.action == SERVICE_INTERFACE) super.onBind(intent) else null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(NOTIFICATION_ID, buildNotification("HPTunnel network core ready"))
+        readyLatch.countDown()
+        return START_NOT_STICKY
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        currentInstance = this
+        readyLatch = java.util.concurrent.CountDownLatch(1)
+    }
 
     override fun onRevoke() {
         val token = synchronized(tunLock) { activeSessionToken }
@@ -199,6 +212,8 @@ class UnifiedVpnService : VpnService() {
 
     override fun onDestroy() {
         synchronized(tunLock) { activeSessionToken?.let(::closeTunLocked) }
+        if (currentInstance === this) currentInstance = null
+        readyLatch = java.util.concurrent.CountDownLatch(1)
         super.onDestroy()
     }
 
@@ -227,7 +242,18 @@ class UnifiedVpnService : VpnService() {
     }
 
     companion object {
-        const val ACTION_BIND = "com.hptunnel.vpn.core.BIND_UNIFIED_VPN"
+        const val ACTION_START_OWNER = "com.hptunnel.vpn.core.START_UNIFIED_VPN_OWNER"
+        @Volatile private var currentInstance: UnifiedVpnService? = null
+        @Volatile private var readyLatch = java.util.concurrent.CountDownLatch(1)
+
+        internal fun currentControl(): IUnifiedVpnControl? = currentInstance?.control
+
+        internal fun awaitControl(timeoutMillis: Long): IUnifiedVpnControl {
+            check(readyLatch.await(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                "HPTunnel VPN service did not enter foreground in time."
+            }
+            return currentControl() ?: error("HPTunnel VPN service is unavailable.")
+        }
         const val ACTION_SESSION_REVOKED = "com.hptunnel.vpn.core.SESSION_REVOKED"
         const val EXTRA_SESSION_TOKEN = "session_token"
         const val KEY_SESSION = "session"
