@@ -343,8 +343,7 @@ class MainActivity : ComponentActivity() {
         callback: (Result<Unit>) -> Unit
     ) {
         getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
-            .putLong("openvpn_rx_bytes", 0L).putLong("openvpn_tx_bytes", 0L)
-            .putBoolean("connected", false).putBoolean("starting", true).apply()
+            .putLong("openvpn_rx_bytes", 0L).putLong("openvpn_tx_bytes", 0L).apply()
         pendingOpenVpnConfig = config
         pendingOpenVpnUsername = username
         pendingOpenVpnPassword = password
