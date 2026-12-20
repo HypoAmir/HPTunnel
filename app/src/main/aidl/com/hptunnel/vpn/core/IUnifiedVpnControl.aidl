@@ -2,13 +2,14 @@ package com.hptunnel.vpn.core;
 
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
+import android.os.IBinder;
 
 /**
  * Cross-process control surface for the single HPTunnel VPN/TUN owner.
  * Every operation is scoped to the opaque token returned by beginTun().
  */
 interface IUnifiedVpnControl {
-    String beginTun(in Bundle options);
+    String beginTun(in Bundle options, IBinder ownerToken);
     boolean addTunAddress(String sessionToken, String address, int prefix);
     boolean addTunRoute(String sessionToken, String address, int prefix);
     boolean addTunDnsServer(String sessionToken, String address);
