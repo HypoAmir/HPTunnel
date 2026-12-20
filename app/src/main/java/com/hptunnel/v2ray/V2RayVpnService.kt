@@ -153,6 +153,7 @@ class V2RayVpnService : Service() {
             .ifEmpty { listOf("1.1.1.1") }
         val mode = intent.getStringExtra(EXTRA_APP_MODE) ?: "all"
         val packages = intent.getStringArrayListExtra(EXTRA_PACKAGES).orEmpty()
+        val ipv6Enabled = intent.getBooleanExtra(EXTRA_IPV6, true)
 
         val options = Bundle().apply {
             putString(UnifiedVpnService.KEY_SESSION, "HPTunnel V2Ray")
@@ -173,9 +174,13 @@ class V2RayVpnService : Service() {
                 return
             }
             check(api.addTunAddress(token, "10.77.0.1", 32)) { "Could not add the IPv4 TUN address." }
-            check(api.addTunAddress(token, "fd77:77::1", 128)) { "Could not add the IPv6 TUN address." }
+            if (ipv6Enabled) {
+                check(api.addTunAddress(token, "fd77:77::1", 128)) { "Could not add the IPv6 TUN address." }
+            }
             check(api.addTunRoute(token, "0.0.0.0", 0)) { "Could not add the IPv4 default route." }
-            check(api.addTunRoute(token, "::", 0)) { "Could not add the IPv6 default route." }
+            if (ipv6Enabled) {
+                check(api.addTunRoute(token, "::", 0)) { "Could not add the IPv6 default route." }
+            }
             if (stopRequested) {
                 api.closeTun(token)
                 sessionToken = null
@@ -764,6 +769,7 @@ class V2RayVpnService : Service() {
         const val EXTRA_DNS = "dns"
         const val EXTRA_APP_MODE = "app_mode"
         const val EXTRA_PACKAGES = "packages"
+        const val EXTRA_IPV6 = "ipv6_enabled"
         private const val NOTIFICATION_ID = 7432
     }
 }
