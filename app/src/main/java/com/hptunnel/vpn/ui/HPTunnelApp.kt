@@ -954,6 +954,7 @@ fun HPTunnelApp() {
     val clayMode = visualTheme == "clay"
     var darkGlassMotionLevel by remember { mutableStateOf(themePrefs.getInt("dark_glass_motion", 82).coerceIn(0, 100) / 100f) }
     var darkGlassGloss by remember { mutableStateOf(themePrefs.getInt("dark_glass_gloss", 68).coerceIn(0, 100) / 100f) }
+    var darkGlassBrightness by remember { mutableStateOf(themePrefs.getInt("dark_glass_brightness", 100).coerceIn(65, 135) / 100f) }
     LaunchedEffect(Unit) { themePrefs.edit().putString("design_mode", "minimal").apply() }
     var themeId by remember { mutableStateOf(themePrefs.getString("theme_id", "ice") ?: "ice") }
     var customPrimaryHex by remember { mutableStateOf(themePrefs.getString("custom_primary", "#2196F3") ?: "#2196F3") }
@@ -1232,7 +1233,7 @@ fun HPTunnelApp() {
         LiquidGlassRoot(
             enabled = !clayMode,
             state = liquidGlassState,
-            profile = if (darkGlassMode) LiquidGlassProfile.Dark.copy(gloss = darkGlassGloss) else LiquidGlassProfile.Minimal,
+            profile = if (darkGlassMode) LiquidGlassProfile.Dark.copy(gloss = darkGlassGloss, brightness = darkGlassBrightness) else LiquidGlassProfile.Minimal,
             modifier = Modifier.fillMaxSize()
                 .onGloballyPositioned { appRootWindowOffset = it.positionInWindow() }
                 .drawWithContent {
@@ -2040,6 +2041,8 @@ fun HPTunnelApp() {
                                     onDarkGlassMotionLevel = { value -> darkGlassMotionLevel = value.coerceIn(0f, 1f); themePrefs.edit().putInt("dark_glass_motion", (darkGlassMotionLevel * 100).toInt()).apply() },
                                     darkGlassGloss = darkGlassGloss,
                                     onDarkGlassGloss = { value -> darkGlassGloss = value.coerceIn(0f, 1f); themePrefs.edit().putInt("dark_glass_gloss", (darkGlassGloss * 100).toInt()).apply() },
+                                    darkGlassBrightness = darkGlassBrightness,
+                                    onDarkGlassBrightness = { value -> darkGlassBrightness = value.coerceIn(0.65f, 1.35f); themePrefs.edit().putInt("dark_glass_brightness", (darkGlassBrightness * 100).toInt()).apply() },
                                     protocolChoice = protocolChoice,
                                     settingsEngineKey = settingsEngineKey,
                                     onSettingsEngineChange = { key ->
@@ -3574,6 +3577,8 @@ private fun SettingsScreen(
     onDarkGlassMotionLevel: (Float) -> Unit,
     darkGlassGloss: Float,
     onDarkGlassGloss: (Float) -> Unit,
+    darkGlassBrightness: Float,
+    onDarkGlassBrightness: (Float) -> Unit,
     protocolChoice: TunnelProtocol,
     settingsEngineKey: String,
     onSettingsEngineChange: (String) -> Unit,
@@ -3622,6 +3627,11 @@ private fun SettingsScreen(
                     Text("${(darkGlassGloss * 100).toInt()}%", color = clayReadableAccent(LocalPalette.current.accentBright), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(if (language == "فارسی") "براق" else "GLOSSY", color = clayAwareMuted(), fontSize = 10.sp)
                 }
+                Spacer(Modifier.height(14.dp))
+                Text(if (language == "فارسی") "روشنایی شیشه" else "GLASS BRIGHTNESS", color = clayReadableAccent(LocalPalette.current.accent), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (language == "فارسی") "روشنایی شکست نور و سطح شیشه را تنظیم کن." else "Adjust the brightness of refracted light and glass surfaces.", color = clayAwareMuted(), fontSize = 12.sp)
+                Slider(value = darkGlassBrightness, onValueChange = onDarkGlassBrightness, valueRange = 0.65f..1.35f, colors = SliderDefaults.colors(thumbColor = LocalPalette.current.accentBright, activeTrackColor = LocalPalette.current.accent, inactiveTrackColor = GlassBorder))
+                Text((darkGlassBrightness * 100).toInt().toString() + "%", color = clayReadableAccent(LocalPalette.current.accentBright), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.End))
                 Spacer(Modifier.height(14.dp))
                 Text(if (language == "فارسی") "شدت انیمیشن و افکت‌ها" else "MOTION & EFFECT INTENSITY", color = clayReadableAccent(LocalPalette.current.accent), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(5.dp))
