@@ -17,6 +17,7 @@ import android.os.RemoteException
  */
 class UnifiedVpnControlService : Service() {
     private fun startVpnOwner(): IUnifiedVpnControl {
+        if (UnifiedVpnService.isReady()) return UnifiedVpnService.awaitControl(1_000)
         val intent = Intent(this, UnifiedVpnService::class.java)
             .setAction(UnifiedVpnService.ACTION_START_OWNER)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
