@@ -9,7 +9,7 @@ import android.os.IBinder;
  * Every operation is scoped to the opaque token returned by beginTun().
  */
 interface IUnifiedVpnControl {
-    String beginTun(in Bundle options, IBinder ownerToken);
+    String beginTun(in Bundle options, @nullable IBinder ownerToken);
     boolean addTunAddress(String sessionToken, String address, int prefix);
     boolean addTunRoute(String sessionToken, String address, int prefix);
     boolean addTunDnsServer(String sessionToken, String address);
