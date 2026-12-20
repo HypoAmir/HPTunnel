@@ -52,7 +52,8 @@ data class LiquidGlassProfile(
     val ior: Float,
     val frost: Float,
     val rimStrength: Float,
-    val gloss: Float = 0.72f
+    val gloss: Float = 0.72f,
+    val brightness: Float = 1f
 ) {
     companion object {
         // Soft daylight-like material for Minimal.
@@ -100,6 +101,7 @@ uniform float ior;
 uniform float frost;
 uniform float rimStrength;
 uniform float gloss;
+uniform float brightness;
 
 float sdRoundBox(float2 p, float4 r, float rad) {
     float2 halfSize = r.zw * 0.5;
@@ -184,7 +186,7 @@ half4 main(float2 fc) {
     float specular = pow(max(dot(normal2, normalize(float2(-0.58, -0.82))), 0.0), 3.0)
                    + 0.45 * pow(max(dot(normal2, normalize(float2(0.62, 0.78))), 0.0), 4.0);
 
-    glass.rgb = glass.rgb * 0.94 + half(0.025);
+    glass.rgb = (glass.rgb * 0.94 + half(0.025)) * half(brightness);
     glass.rgb += half((specular * 0.30 + fresnel * 0.55) * rim * rimStrength * gloss);
     glass.rgb += half((topLight * 0.055 + bottomLight * 0.075) * rimStrength * edge * gloss);
     glass.rgb -= half(lift * 0.20 * bevel * topLight);
@@ -239,7 +241,10 @@ private fun GlassHost(
                     renderEffect = null
                     return@graphicsLayer
                 }
-                val visibleItems = state.items.values.take(MAX_GLASS_SURFACES)
+                // Prefer raised/selected surfaces, then use geometry for stable ordering.
+                val visibleItems = state.items.values
+                    .sortedWith(compareByDescending<GlassItem> { it.lift }.thenBy { it.rect.top }.thenBy { it.rect.left })
+                    .take(MAX_GLASS_SURFACES)
                 val rects = FloatArray(MAX_GLASS_SURFACES * 4)
                 val radii = FloatArray(MAX_GLASS_SURFACES)
                 val lifts = FloatArray(MAX_GLASS_SURFACES)
@@ -265,6 +270,7 @@ private fun GlassHost(
                 shader.setFloatUniform("frost", profile.frost)
                 shader.setFloatUniform("rimStrength", profile.rimStrength)
                 shader.setFloatUniform("gloss", profile.gloss.coerceIn(0f, 1f))
+                shader.setFloatUniform("brightness", profile.brightness.coerceIn(0.65f, 1.35f))
                 renderEffect = if (visibleItems.isEmpty()) null else glassEffect
             },
         content = content
