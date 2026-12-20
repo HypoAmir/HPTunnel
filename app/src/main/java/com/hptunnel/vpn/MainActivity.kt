@@ -356,8 +356,6 @@ class MainActivity : ComponentActivity() {
         pendingOpenVpnPackages = ArrayList(packages)
         pendingOpenVpnCallback = callback
         pendingOpenVpnDisconnect = false
-        getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
-            .putBoolean("connected", false).putBoolean("starting", true).apply()
         val permission = android.net.VpnService.prepare(this)
         if (permission != null) {
             @Suppress("DEPRECATION")
