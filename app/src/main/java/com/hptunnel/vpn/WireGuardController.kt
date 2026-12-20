@@ -202,7 +202,10 @@ class WireGuardController(context: Context) {
                     check(api.setTunBlocking(token, true))
 
                     val tunDescriptor = api.establishTun(token)
-                    check(unifiedControl != null) { "Central VPN control disconnected during TUN setup." }
+                    if (unifiedControl == null) {
+                        runCatching { tunDescriptor.close() }
+                        error("Central VPN control disconnected during TUN setup.")
+                    }
                     val tunFd = tunDescriptor.detachFd()
                     val handle = try {
                         nativeTurnOn(family, tunFd, profile.userspaceConfig)
