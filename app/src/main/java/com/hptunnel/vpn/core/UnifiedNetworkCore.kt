@@ -34,7 +34,9 @@ data class NetworkCoreOptions(
     val dnsServers: List<String> = emptyList(),
     val allowedApplications: Set<String> = emptySet(),
     val disallowedApplications: Set<String> = emptySet(),
-    val ipv6Enabled: Boolean = true
+    val ipv6Enabled: Boolean = true,
+    /** Ephemeral engine-specific values (credentials/settings); never persisted by the core. */
+    val protocolOptions: Map<String, String> = emptyMap()
 ) {
     init {
         require(mtu == null || mtu in 576..9000) { "MTU must be between 576 and 9000." }
@@ -63,7 +65,7 @@ data class NetworkCoreStatus(
  * protocol's semantics and must not mutate the user's original profile.
  *
  * Adapters configure and obtain their TUN descriptor through the token-scoped
- * control API. They must not establish a second Android VPN interface.
+ * control API internally. They must not establish a second Android VPN interface.
  */
 interface ProtocolAdapter {
     val protocol: NetworkProtocol
@@ -71,7 +73,7 @@ interface ProtocolAdapter {
     suspend fun start(
         profile: String,
         options: NetworkCoreOptions,
-        control: IUnifiedVpnControl
+    
     ): ProtocolSession
 }
 
@@ -89,8 +91,7 @@ interface ProtocolSession {
  * coordinator is intentionally not wired into UI until every adapter is verified.
  */
 class UnifiedNetworkCore(
-    adapters: Collection<ProtocolAdapter>,
-    private val control: IUnifiedVpnControl
+    adapters: Collection<ProtocolAdapter>
 ) {
     private val lifecycleMutex = Mutex()
     private val adaptersByProtocol = adapters.associateBy { it.protocol }
@@ -140,7 +141,7 @@ class UnifiedNetworkCore(
         )
 
         try {
-            val session = adapter.start(profile, options, control)
+            val session = adapter.start(profile, options)
             activeSession = session
             currentStatus = NetworkCoreStatus(
                 state = CoreConnectionState.CONNECTED,
