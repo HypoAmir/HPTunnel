@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.hptunnel.vpn.core.IUnifiedVpnControl
 import com.hptunnel.vpn.core.UnifiedVpnService
+import com.hptunnel.vpn.core.UnifiedVpnControlService
 import com.hptunnel.vpn.core.UnifiedVpnProcessOwner
 import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
@@ -74,7 +75,7 @@ class WireGuardController(context: Context) {
             if (!controlBound) {
                 controlReady = CountDownLatch(1)
                 controlBound = appContext.bindService(
-                    Intent(appContext, UnifiedVpnService::class.java).setAction(UnifiedVpnService.ACTION_BIND),
+                    Intent(appContext, UnifiedVpnControlService::class.java).setAction(UnifiedVpnControlService.ACTION_BIND),
                     unifiedConnection,
                     Context.BIND_AUTO_CREATE
                 )
