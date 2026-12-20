@@ -255,6 +255,8 @@ class UnifiedVpnService : VpnService() {
 
         internal fun currentControl(): IUnifiedVpnControl? = currentInstance?.control
 
+        internal fun isReady(): Boolean = currentInstance != null && readyLatch.count == 0L
+
         internal fun awaitControl(timeoutMillis: Long): IUnifiedVpnControl {
             check(readyLatch.await(timeoutMillis, java.util.concurrent.TimeUnit.MILLISECONDS)) {
                 "HPTunnel VPN service did not enter foreground in time."
