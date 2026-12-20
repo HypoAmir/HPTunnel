@@ -40,6 +40,9 @@ import java.net.InetSocketAddress
  */
 class V2RayVpnService : Service() {
 
+    // Started worker only; the central VPN control service owns the Binder API.
+    override fun onBind(intent: Intent?): IBinder? = null
+
     @Volatile private var unifiedControl: IUnifiedVpnControl? = null
     @Volatile private var sessionToken: String? = null
     private var workerTun: ParcelFileDescriptor? = null
