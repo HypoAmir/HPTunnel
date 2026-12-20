@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
                         ?.let { runCatching { TunnelProtocol.valueOf(it) }.getOrNull() }
                         ?: if (protocol == NetworkProtocol.AMNEZIAWG) TunnelProtocol.AMNEZIAWG else TunnelProtocol.WIREGUARD
                     awaitCoreResult { callback ->
-                        wireGuard.connect(
+                        startWireGuardAfterStoppingOtherTunnels(
                             profile,
                             selected,
                             TunnelOptions(
@@ -271,7 +271,7 @@ class MainActivity : ComponentActivity() {
                     return when (protocol) {
                         NetworkProtocol.WIREGUARD, NetworkProtocol.AMNEZIAWG -> {
                             val stats = awaitCoreResult<TunnelStats> { wireGuard.readStats(it) }
-                            NetworkTrafficStats(stats.rxBytes, stats.txBytes, stats.lastHandshakeMillis)
+                            NetworkTrafficStats(stats.rxBytes, stats.txBytes)
                         }
                         NetworkProtocol.V2RAY -> {
                             val prefs = getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE)
@@ -392,7 +392,7 @@ class MainActivity : ComponentActivity() {
             @Suppress("DEPRECATION")
             startActivityForResult(permissionIntent, VPN_PERMISSION_REQUEST)
         } else {
-            val family = AmneziaConfig.resolve(config, protocol)
+            val family = runCatching { AmneziaConfig.resolve(config, protocol) }.getOrNull()
             val coreProtocol = if (family == AmneziaConfig.Family.AMNEZIAWG) NetworkProtocol.AMNEZIAWG else NetworkProtocol.WIREGUARD
             startThroughUnifiedCore(
                 coreProtocol,
@@ -933,7 +933,7 @@ class MainActivity : ComponentActivity() {
             pendingConfig = null
             pendingCallback = null
             if (resultCode == Activity.RESULT_OK && config != null && callback != null) {
-                val family = AmneziaConfig.resolve(config, pendingProtocol)
+                val family = runCatching { AmneziaConfig.resolve(config, pendingProtocol) }.getOrNull()
                 val coreProtocol = if (family == AmneziaConfig.Family.AMNEZIAWG) NetworkProtocol.AMNEZIAWG else NetworkProtocol.WIREGUARD
                 startThroughUnifiedCore(
                     coreProtocol,
