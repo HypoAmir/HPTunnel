@@ -43,17 +43,16 @@ class UnifiedVpnService : VpnService() {
             val mtu = options.getInt(KEY_MTU, DEFAULT_MTU).coerceIn(576, 9000)
             val appMode = options.getString(KEY_APP_MODE, APP_MODE_ALL)
             val packages = options.getStringArrayList(KEY_PACKAGES).orEmpty()
-            require(appMode in setOf(APP_MODE_ALL, APP_MODE_INCLUDE, APP_MODE_EXCLUDE)) {
-                "Invalid application routing mode."
-            }
-            require(appMode == APP_MODE_ALL || packages.isNotEmpty()) {
-                "Application routing requires at least one selected package."
-            }
-
             val builder = Builder().setSession(sessionName).setMtu(mtu)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !options.getBoolean(KEY_METERED, true)) builder.setMetered(false)
             setUnderlyingNetworks(null)
             try {
+                require(appMode in setOf(APP_MODE_ALL, APP_MODE_INCLUDE, APP_MODE_EXCLUDE)) {
+                    "Invalid application routing mode."
+                }
+                require(appMode == APP_MODE_ALL || packages.isNotEmpty()) {
+                    "Application routing requires at least one selected package."
+                }
                 when (appMode) {
                     APP_MODE_INCLUDE -> packages.forEach { builder.addAllowedApplication(it) }
                     APP_MODE_EXCLUDE -> packages.forEach { builder.addDisallowedApplication(it) }
