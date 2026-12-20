@@ -44,7 +44,7 @@ class UnifiedNetworkCoreTest {
             adapters = listOf(
                 FakeAdapter(NetworkProtocol.WIREGUARD, first, events),
                 FakeAdapter(NetworkProtocol.OPENVPN, second, events)
-            ),
+            )
         )
 
         core.connect(NetworkProtocol.WIREGUARD, "wg-profile", NetworkCoreOptions())
