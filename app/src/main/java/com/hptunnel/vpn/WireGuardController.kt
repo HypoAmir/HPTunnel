@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.hptunnel.vpn.core.IUnifiedVpnControl
 import com.hptunnel.vpn.core.UnifiedVpnService
+import com.hptunnel.vpn.core.UnifiedVpnProcessOwner
 import java.io.ByteArrayInputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -176,7 +177,7 @@ class WireGuardController(context: Context) {
                     putString(UnifiedVpnService.KEY_APP_MODE, appMode)
                     putStringArrayList(UnifiedVpnService.KEY_PACKAGES, ArrayList(packages))
                 }
-                val token = api.beginTun(builderOptions, null)
+                val token = api.beginTun(builderOptions, UnifiedVpnProcessOwner.binder)
                 sessionToken = token
 
                 try {
