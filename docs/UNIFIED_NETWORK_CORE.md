@@ -47,7 +47,8 @@ protocol wire formats are interchangeable.
 ## Remaining work
 
 - Move the remaining app-level connection orchestration from `MainActivity` into
-  the unified control-plane coordinator.
+  the unified control-plane coordinator. The `UnifiedNetworkCore` contract currently
+  exists but is not yet the runtime entry point for UI-initiated connections.
 - Add automated lifecycle tests for worker-process death, Android VPN revocation,
   and control-bridge restart behavior.
 - Wire bounded buffer/backpressure primitives into any packet path that can use
