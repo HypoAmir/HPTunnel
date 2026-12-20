@@ -950,6 +950,7 @@ fun HPTunnelApp() {
     }
     val darkGlassMode = visualTheme == "dark_glass"
     val hazeState = remember { HazeState() }
+    val liquidGlassState = remember { GlassState() }
     val clayMode = visualTheme == "clay"
     var darkGlassMotionLevel by remember { mutableStateOf(themePrefs.getInt("dark_glass_motion", 82).coerceIn(0, 100) / 100f) }
     var darkGlassGloss by remember { mutableStateOf(themePrefs.getInt("dark_glass_gloss", 68).coerceIn(0, 100) / 100f) }
@@ -1225,10 +1226,14 @@ fun HPTunnelApp() {
         LocalDarkGlass provides darkGlassMode,
         LocalClay provides clayMode,
         LocalDarkGlassMotion provides darkGlassMotionLevel,
-        LocalDarkGlassGloss provides darkGlassGloss
+        LocalDarkGlassGloss provides darkGlassGloss,
+        LocalLiquidGlassState provides if (clayMode) null else liquidGlassState
     ) {
-        Box(
-            Modifier.fillMaxSize()
+        LiquidGlassRoot(
+            enabled = !clayMode,
+            state = liquidGlassState,
+            profile = if (darkGlassMode) LiquidGlassProfile.Dark else LiquidGlassProfile.Minimal,
+            modifier = Modifier.fillMaxSize()
                 .onGloballyPositioned { appRootWindowOffset = it.positionInWindow() }
                 .drawWithContent {
                     drawContent()
@@ -4430,9 +4435,13 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
     }
     val palette = LocalPalette.current
     val darkGlass = LocalDarkGlass.current
+    val liquidGlassState = LocalLiquidGlassState.current
+    val liquidGlassNavId = remember { Any() }
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
     val clay = LocalClay.current
-    Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(if (clay) 24.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp).then(if (clay) Modifier.claySurface(RoundedCornerShape(24.dp), depth = 11.dp) else Modifier)) {
+    Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(if (clay) 24.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)
+        .then(if (liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, liquidGlassNavId, radius = 26.dp) else Modifier)
+        .then(if (clay) Modifier.claySurface(RoundedCornerShape(24.dp), depth = 11.dp) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             MinimalNavItem(s.navHome, Icons.Default.Home, tab == Tab.HOME, Modifier.weight(1f)) { onTab(Tab.HOME) }
             MinimalNavItem(s.navServers, Icons.Default.Storage, tab == Tab.SERVERS, Modifier.weight(1f)) { onTab(Tab.SERVERS) }
@@ -4620,8 +4629,13 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
         Column(modifier.claySurface(RoundedCornerShape(22.dp), depth = 9.dp).padding(16.dp), content = content)
         return
     }
+    val liquidGlassState = LocalLiquidGlassState.current
+    val liquidGlassId = remember { Any() }
+    val liquidGlassModifier = if (liquidGlassState != null) {
+        Modifier.liquidGlass(liquidGlassState, liquidGlassId, radius = if (minimal) 28.dp else tokens.corner)
+    } else Modifier
     Box(
-        modifier.then(
+        modifier.then(liquidGlassModifier).then(
             if (darkGlass) Modifier
                 .hazeEffect(state = LocalHazeState.current) {
                     // Haze 1.x background blur API; translucent tint follows
@@ -4750,8 +4764,14 @@ private fun SoftButton(
         animationSpec = tween(durationMillis = 105, easing = FastOutSlowInEasing),
         label = "btn-content"
     )
+    val liquidGlassState = LocalLiquidGlassState.current
+    val liquidGlassId = remember { Any() }
+    val liquidGlassModifier = if (!LocalClay.current && liquidGlassState != null) {
+        Modifier.liquidGlass(liquidGlassState, liquidGlassId, radius = 16.dp, pressed = buttonPressed)
+    } else Modifier
     Box(
         modifier
+            .then(liquidGlassModifier)
             .graphicsLayer { scaleX = buttonScale; scaleY = buttonScale }
             .then(
                 if (LocalClay.current) Modifier.claySurface(
