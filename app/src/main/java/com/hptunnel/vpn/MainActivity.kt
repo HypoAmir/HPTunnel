@@ -110,6 +110,13 @@ class MainActivity : ComponentActivity() {
                     else -> callback(Result.failure(IllegalStateException("V2Ray disconnected before the connection was established.")))
                 }
                 pendingV2RayDisconnect = false
+            } else if (!connected) {
+                coreScope.launch {
+                    unifiedNetworkCore.onSessionEnded(
+                        NetworkProtocol.V2RAY,
+                        error ?: "V2Ray worker disconnected unexpectedly."
+                    )
+                }
             }
         }
     }
@@ -179,6 +186,13 @@ class MainActivity : ComponentActivity() {
                     connected || pendingOpenVpnDisconnect -> callback(Result.success(Unit))
                     else -> callback(Result.failure(IllegalStateException("OpenVPN disconnected before connection was established."))) }
                 pendingOpenVpnDisconnect = false
+            } else if (!connected) {
+                coreScope.launch {
+                    unifiedNetworkCore.onSessionEnded(
+                        NetworkProtocol.OPENVPN,
+                        error ?: "OpenVPN worker disconnected unexpectedly."
+                    )
+                }
             }
         }
     }
