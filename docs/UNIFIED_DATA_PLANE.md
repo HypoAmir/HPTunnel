@@ -12,7 +12,10 @@ WireGuard, AmneziaWG, V2Ray/Xray, and OpenVPN 3 have been moved behind that owne
 - OpenVPN 3's JNI Builder callbacks delegate address, route, DNS, MTU, and TUN
   establishment operations to the central service.
 
-The TUN's original descriptor stays owned by the central service. Protocol workers
+Workers bind to a private same-UID control bridge because Android's
+`BIND_VPN_SERVICE` permission is system-only. The bridge starts the protected VPN
+service and forwards session-scoped control operations. The TUN's original
+descriptor stays owned by the central service. Protocol workers
 receive duplicates and close their own copies deterministically. Socket protection
 transfers a duplicated `ParcelFileDescriptor` across Binder; raw integer file
 descriptor values are never treated as cross-process handles.
