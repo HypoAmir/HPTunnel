@@ -4752,7 +4752,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                             Color.White.copy(alpha = 0.16f + 0.36f * gloss)
                         )), shape)
                 }
-                minimal -> Modifier.background(Color(0xC91A1A1B)).border(1.dp, Color(0x552E2E32), shape)
+                minimal -> Modifier.background(Brush.linearGradient(listOf(Color(0x421A2636), Color(0x30101828), accent.copy(alpha = 0.045f)))).border(0.8.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.22f), accent.copy(alpha = 0.12f), Color.White.copy(alpha = 0.08f))), shape)
                 else -> Modifier.background(Brush.linearGradient(listOf(tokens.cardTop, tokens.cardBottom, accent.copy(alpha = 0.10f)))).border(tokens.cardBorderWidth, tokens.cardBorder, shape)
             }
         )
@@ -4901,15 +4901,13 @@ private fun FloatingNavigation(s: Strings, tab: Tab, onTab: (Tab) -> Unit) {
             .fillMaxWidth(0.92f)
             .heightIn(min = 66.dp)
             .clip(barShape)
-            // Opaque deep navy surface intentionally masks scrolling text behind the nav.
+            // Preserve Clay's original opaque navigation; glass themes keep the backdrop visible.
             .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xF21A2636),
-                        Color(0xF50D1726),
-                        Color(0xF7101D2D)
-                    )
-                )
+                if (LocalClay.current) {
+                    Brush.verticalGradient(listOf(Color(0xF21A2636), Color(0xF50D1726), Color(0xF7101D2D)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xA21A2636), Color(0x86101D2D), Color(0x78101D2D)))
+                }
             )
             .border(1.25.dp, tokens.navBorder.copy(alpha = 0.72f), barShape)
             .then(if (!LocalClay.current && liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, liquidGlassId, radius = 50.dp) else Modifier)
