@@ -115,10 +115,10 @@ class WireGuardController(context: Context) {
                         val config = com.wireguard.config.Config.parse(
                             ByteArrayInputStream(effectiveConfig.toByteArray(Charsets.UTF_8))
                         )
-                        awaitResolvedEndpoints(config.peers)
+                        awaitWireGuardEndpoints(config.peers)
                         NativeTunnelProfile(
                             userspaceConfig = config.toWgUserspaceString(),
-                            addresses = config.interface.addresses.map { it.address.hostAddress to it.mask },
+                            addresses = config.getInterface().addresses.map { it.address.hostAddress to it.mask },
                             dnsServers = config.interface.dnsServers.map { it.hostAddress },
                             searchDomains = config.interface.dnsSearchDomains.toList(),
                             mtu = config.interface.mtu.orElse(1280),
@@ -137,7 +137,7 @@ class WireGuardController(context: Context) {
                         } catch (error: org.amnezia.awg.config.BadConfigException) {
                             throw IllegalArgumentException(describeAwgConfigError(error), error)
                         }
-                        awaitResolvedEndpoints(config.peers)
+                        awaitAmneziaEndpoints(config.peers)
                         NativeTunnelProfile(
                             userspaceConfig = config.toAwgUserspaceString(),
                             addresses = config.interface.addresses.map { it.address.hostAddress to it.mask },
@@ -221,10 +221,28 @@ class WireGuardController(context: Context) {
         }
     }
 
-    private fun <T> awaitResolvedEndpoints(peers: Iterable<T>) where T : Any {
-        // The concrete endpoint accessors differ only by package; endpoint resolution is
-        // performed by each config parser before its userspace string is generated.
-        // The native userspace engine can resolve a hostname itself if it remains unresolved.
+    private fun awaitWireGuardEndpoints(peers: Iterable<com.wireguard.config.Peer>) {
+        repeat(10) { attempt ->
+            val unresolved = peers.mapNotNull { it.endpoint.orElse(null) }
+                .firstOrNull { it.resolved.orElse(null) == null }
+            if (unresolved == null) return
+            if (attempt == 9) throw IllegalStateException(
+                "Could not resolve VPN endpoint: ${unresolved.host}"
+            )
+            Thread.sleep(1000)
+        }
+    }
+
+    private fun awaitAmneziaEndpoints(peers: Iterable<org.amnezia.awg.config.Peer>) {
+        repeat(10) { attempt ->
+            val unresolved = peers.mapNotNull { it.endpoint.orElse(null) }
+                .firstOrNull { it.resolved.orElse(null) == null }
+            if (unresolved == null) return
+            if (attempt == 9) throw IllegalStateException(
+                "Could not resolve VPN endpoint: ${unresolved.host}"
+            )
+            Thread.sleep(1000)
+        }
     }
 
     private fun nativeTurnOn(family: AmneziaConfig.Family, fd: Int, config: String): Int =
