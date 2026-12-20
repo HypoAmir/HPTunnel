@@ -12,6 +12,7 @@ import android.content.ComponentName
 import android.content.ServiceConnection
 import android.app.Service
 import android.os.Bundle
+import android.os.Binder
 import android.os.IBinder
 import com.hptunnel.vpn.core.IUnifiedVpnControl
 import com.hptunnel.vpn.core.UnifiedVpnService
@@ -30,6 +31,8 @@ class OpenVpnVpnService : Service() {
     @Volatile private var unifiedControl: IUnifiedVpnControl? = null
     @Volatile private var sessionToken: String? = null
     private val controlReady = CountDownLatch(1)
+    // The central VPN owner closes this TUN session if the OpenVPN worker process dies.
+    private val sessionOwnerToken = Binder()
     private var controlBound = false
     private val sessionRevokedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -141,7 +144,7 @@ class OpenVpnVpnService : Service() {
                 putStringArrayList(UnifiedVpnService.KEY_PACKAGES, routedPackages)
             }
             val api = control()
-            val active = api.beginTun(options, null)
+            val active = api.beginTun(options, sessionOwnerToken)
             sessionToken = active
             customDns.forEach { address ->
                 if (!address.contains(':') || ipv6Enabled) {
