@@ -261,10 +261,13 @@ class WireGuardController(context: Context) {
                     activeHandle = handle
                     activeFamily = family
                     listOf(false, true).forEach { ipv6 ->
-                        runCatching {
-                            val socketFd = nativeSocket(family, handle, ipv6)
-                            if (socketFd >= 0) ParcelFileDescriptor.fromFd(socketFd).use {
+                        val socketFd = nativeSocket(family, handle, ipv6)
+                        if (socketFd >= 0) {
+                            val protected = ParcelFileDescriptor.fromFd(socketFd).use {
                                 api.protectSocket(token, it)
+                            }
+                            check(protected) {
+                                "Android could not exclude the ${if (ipv6) "IPv6" else "IPv4"} tunnel transport socket from the VPN. The connection was stopped to prevent a routing loop."
                             }
                         }
                     }
