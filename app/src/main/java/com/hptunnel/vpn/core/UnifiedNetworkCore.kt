@@ -86,9 +86,8 @@ interface ProtocolSession {
  * competing VPN sessions at once. A single active protocol session is exposed to
  * the rest of the app, regardless of the imported profile format.
  *
- * The Android VPN service/TUN owner and concrete protocol adapters are integrated
- * in subsequent migration steps; this class is deliberately not wired into the UI
- * until every adapter has a tested implementation.
+ * Concrete protocol adapters are supplied by the app integration layer. This
+ * coordinator is intentionally not wired into UI until every adapter is verified.
  */
 class UnifiedNetworkCore(
     adapters: Collection<ProtocolAdapter>,
@@ -114,30 +113,42 @@ class UnifiedNetworkCore(
     suspend fun connect(
         protocol: NetworkProtocol,
         profile: String,
-        options: NetworkCoreOptions,
-        tun: ParcelFileDescriptor
+        options: NetworkCoreOptions
     ) = lifecycleMutex.withLock {
         require(profile.isNotBlank()) { "The imported profile is empty." }
         val adapter = adaptersByProtocol[protocol]
             ?: error("Protocol adapter is not registered: $protocol")
+
+        val previousSession = activeSession
+        if (previousSession != null) {
+            currentStatus = currentStatus.copy(state = CoreConnectionState.DISCONNECTING)
+            try {
+                previousSession.stop()
+            } catch (error: Throwable) {
+                currentStatus = NetworkCoreStatus(
+                    state = CoreConnectionState.FAILED,
+                    protocol = currentStatus.protocol,
+                    error = "Could not stop the previous session: ${error.message ?: error.javaClass.simpleName}"
+                )
+                throw error
+            }
+            activeSession = null
+        }
 
         currentStatus = NetworkCoreStatus(
             state = CoreConnectionState.CONNECTING,
             protocol = protocol
         )
 
-        runCatching {
-            activeSession?.stop()
-            activeSession = null
-            adapter.start(profile, options, control)
-        }.onSuccess { session ->
+        try {
+            val session = adapter.start(profile, options, control)
             activeSession = session
             currentStatus = NetworkCoreStatus(
                 state = CoreConnectionState.CONNECTED,
                 protocol = protocol,
                 sinceEpochMillis = System.currentTimeMillis()
             )
-        }.onFailure { error ->
+        } catch (error: Throwable) {
             activeSession = null
             currentStatus = NetworkCoreStatus(
                 state = CoreConnectionState.FAILED,
@@ -150,17 +161,27 @@ class UnifiedNetworkCore(
 
     suspend fun disconnect() = lifecycleMutex.withLock {
         val session = activeSession
+        if (session == null) {
+            currentStatus = NetworkCoreStatus(CoreConnectionState.DISCONNECTED)
+            return@withLock
+        }
         currentStatus = currentStatus.copy(state = CoreConnectionState.DISCONNECTING)
         try {
-            session?.stop()
-        } finally {
+            session.stop()
             activeSession = null
             currentStatus = NetworkCoreStatus(CoreConnectionState.DISCONNECTED)
+        } catch (error: Throwable) {
+            currentStatus = NetworkCoreStatus(
+                state = CoreConnectionState.FAILED,
+                protocol = currentStatus.protocol,
+                error = "Could not stop the active session: ${error.message ?: error.javaClass.simpleName}"
+            )
+            throw error
         }
     }
 
-    suspend fun readStats(): NetworkTrafficStats {
+    suspend fun readStats(): NetworkTrafficStats = lifecycleMutex.withLock {
         val session = activeSession ?: error("No active HPTunnel session.")
-        return session.readStats()
+        session.readStats()
     }
 }
