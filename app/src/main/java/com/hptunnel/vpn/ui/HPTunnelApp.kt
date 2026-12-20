@@ -4439,7 +4439,7 @@ private fun MinimalNavigation(s: Strings, tab: Tab, connected: Boolean, onTab: (
     val liquidGlassNavId = remember { Any() }
     val navArrowFill by animateFloatAsState(targetValue = if (connected) 1f else 0f, animationSpec = tween(290, easing = FastOutSlowInEasing), label = "minimal-nav-arrow-fill")
     val clay = LocalClay.current
-    Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xE6102034) else Color(0xFF121214), shape = RoundedCornerShape(if (clay) 24.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)
+    Surface(color = if (clay) Color.Transparent else if (darkGlass) Color(0xA6102034) else Color(0xC9121214), shape = RoundedCornerShape(if (clay) 24.dp else 26.dp), border = if (clay) null else androidx.compose.foundation.BorderStroke(1.dp, palette.accent.copy(alpha = if (darkGlass) 0.62f else 0.28f)), modifier = Modifier.fillMaxWidth().height(76.dp)
         .then(if (liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, liquidGlassNavId, radius = 26.dp) else Modifier)
         .then(if (clay) Modifier.claySurface(RoundedCornerShape(24.dp), depth = 11.dp) else Modifier)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4664,7 +4664,7 @@ private fun GlassCard(modifier: Modifier = Modifier, content: @Composable Column
                             Color.White.copy(alpha = 0.16f + 0.36f * gloss)
                         )), shape)
                 }
-                minimal -> Modifier.background(Color(0xFF1A1A1B)).border(1.dp, Color(0xFF2E2E32), shape)
+                minimal -> Modifier.background(Color(0xC91A1A1B)).border(1.dp, Color(0x552E2E32), shape)
                 else -> Modifier.background(Brush.linearGradient(listOf(tokens.cardTop, tokens.cardBottom, accent.copy(alpha = 0.10f)))).border(tokens.cardBorderWidth, tokens.cardBorder, shape)
             }
         )
