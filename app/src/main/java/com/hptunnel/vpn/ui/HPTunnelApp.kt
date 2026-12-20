@@ -2078,13 +2078,26 @@ fun HPTunnelApp() {
             }
         } else {
             Box(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(top = 10.dp, start = 24.dp)) {
-                Surface(color = Color(0x553A5D83), shape = RoundedCornerShape(50), border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .20f))) {
+                val boostGlassState = LocalLiquidGlassState.current
+                val boostGlassId = remember { Any() }
+                Surface(
+                    color = Color(0x553A5D83),
+                    shape = RoundedCornerShape(50),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = .20f)),
+                    modifier = if (boostGlassState != null) Modifier.liquidGlass(boostGlassState, boostGlassId, radius = 50.dp) else Modifier
+                ) {
                     Text("⚡ Boost Now", modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp), color = SoftWhite, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 8.dp, end = 22.dp)) {
                 var menuExpanded by remember { mutableStateOf(false) }
-                Box {
+                val menuGlassState = LocalLiquidGlassState.current
+                val menuGlassId = remember { Any() }
+                Box(
+                    Modifier.size(44.dp).then(
+                        if (menuGlassState != null) Modifier.liquidGlass(menuGlassState, menuGlassId, radius = 16.dp) else Modifier
+                    )
+                ) {
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(Icons.Default.Menu, contentDescription = if (language == "فارسی") "منو" else "Menu", tint = SoftWhite)
                     }
@@ -2105,7 +2118,9 @@ fun HPTunnelApp() {
         if (showOpenVpnCredentials) {
             AlertDialog(
                 onDismissRequest = { showOpenVpnCredentials = false },
-                containerColor = themed(BackgroundMid),
+                containerColor = if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
+                shape = RoundedCornerShape(28.dp),
+                tonalElevation = 12.dp,
                 titleContentColor = SoftWhite,
                 textContentColor = SoftWhite,
                 title = { Text(if (language == "فارسی") "اطلاعات ورود OpenVPN" else "OpenVPN credentials") },
@@ -3452,7 +3467,9 @@ private fun ImportScreen(s: Strings, engineKey: String, onOpenVpnConfig: (String
     if (showPaste) {
         AlertDialog(
             onDismissRequest = { showPaste = false },
-            containerColor = themed(BackgroundMid),
+            containerColor = if (LocalDarkGlass.current) Color(0xD9142A42) else Color(0xE61A1A1D),
+            shape = RoundedCornerShape(28.dp),
+            tonalElevation = 12.dp,
             titleContentColor = SoftWhite,
             textContentColor = SoftWhite,
             title = {
@@ -3503,9 +3520,18 @@ private fun ImportTile(
 ) {
     val shape = RoundedCornerShape(20.dp)
     val clay = LocalClay.current
+    val liquidGlassState = LocalLiquidGlassState.current
+    val liquidGlassId = remember { Any() }
     Row(
         Modifier.fillMaxWidth()
-            .then(if (clay) Modifier.claySurface(shape, depth = 8.dp) else Modifier.clip(shape).background(LocalPalette.current.accent.copy(alpha = 0.10f)).border(1.dp, LocalPalette.current.accent.copy(alpha = 0.24f), shape))
+            .then(
+                if (clay) Modifier.claySurface(shape, depth = 8.dp)
+                else Modifier
+                    .then(if (liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, liquidGlassId, radius = 20.dp) else Modifier)
+                    .clip(shape)
+                    .background(LocalPalette.current.accent.copy(alpha = 0.10f))
+                    .border(1.dp, LocalPalette.current.accent.copy(alpha = 0.24f), shape)
+            )
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(15.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -4296,6 +4322,8 @@ private fun InteractiveConnectButton(
     onClick: () -> Unit
 ) {
     val clay = LocalClay.current
+    val liquidGlassState = LocalLiquidGlassState.current
+    val liquidGlassId = remember { Any() }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val transition = rememberInfiniteTransition(label = "interactive-connect-button")
@@ -4364,6 +4392,7 @@ private fun InteractiveConnectButton(
             .padding(horizontal = 42.dp)
             .height(58.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(if (liquidGlassState != null) Modifier.liquidGlass(liquidGlassState, liquidGlassId, radius = 20.dp, pressed = pressed) else Modifier)
             .clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.linearGradient(
