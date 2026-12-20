@@ -17,6 +17,7 @@ interface IUnifiedVpnControl {
     boolean allowTunFamily(String sessionToken, int family);
     boolean setTunMtu(String sessionToken, int mtu);
     boolean setTunSessionName(String sessionToken, String name);
+    boolean setTunBlocking(String sessionToken, boolean blocking);
     ParcelFileDescriptor establishTun(String sessionToken);
     ParcelFileDescriptor duplicateTun(String sessionToken);
     boolean protectSocket(String sessionToken, int socketFd);
