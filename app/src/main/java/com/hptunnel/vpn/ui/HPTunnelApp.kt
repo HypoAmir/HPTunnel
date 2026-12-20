@@ -2933,7 +2933,7 @@ private fun HomeScreen(
             }
         }
 
-        Spacer(Modifier.height(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             StatCard(s.download, String.format(java.util.Locale.US, "%.2f", download), "Mbps", Modifier.weight(1f))
             StatCard(s.upload, String.format(java.util.Locale.US, "%.2f", upload), "Mbps", Modifier.weight(1f))
         }
