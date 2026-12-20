@@ -48,6 +48,8 @@ class UnifiedVpnService : VpnService() {
             }
 
             val builder = Builder().setSession(sessionName).setMtu(mtu)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
+            setUnderlyingNetworks(null)
             try {
                 when (appMode) {
                     APP_MODE_INCLUDE -> packages.forEach(builder::addAllowedApplication)
