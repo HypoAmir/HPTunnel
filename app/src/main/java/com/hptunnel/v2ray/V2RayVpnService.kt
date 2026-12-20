@@ -17,6 +17,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import com.hptunnel.vpn.core.IUnifiedVpnControl
 import com.hptunnel.vpn.core.UnifiedVpnService
+import com.hptunnel.vpn.core.UnifiedVpnControlService
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import android.net.TrafficStats
@@ -64,7 +65,7 @@ class V2RayVpnService : Service() {
     override fun onCreate() {
         super.onCreate()
         controlBound = bindService(
-            Intent(this, UnifiedVpnService::class.java).setAction(UnifiedVpnService.ACTION_BIND),
+            Intent(this, UnifiedVpnControlService::class.java).setAction(UnifiedVpnControlService.ACTION_BIND),
             unifiedConnection,
             Context.BIND_AUTO_CREATE
         )
