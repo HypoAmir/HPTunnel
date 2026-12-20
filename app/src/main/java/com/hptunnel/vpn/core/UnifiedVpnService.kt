@@ -49,6 +49,9 @@ class UnifiedVpnService : VpnService() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !options.getBoolean(KEY_METERED, true)) builder.setMetered(false)
             setUnderlyingNetworks(null)
             try {
+                require(sessionProtocol in setOf("WIREGUARD", "AMNEZIAWG", "V2RAY", "OPENVPN")) {
+                    "A supported HPTunnel protocol identity is required for every TUN session."
+                }
                 require(appMode in setOf(APP_MODE_ALL, APP_MODE_INCLUDE, APP_MODE_EXCLUDE)) {
                     "Invalid application routing mode."
                 }
@@ -94,7 +97,7 @@ class UnifiedVpnService : VpnService() {
                     ownerToken.linkToDeath(deathRecipient, 0)
                     activeOwnerToken = ownerToken
                     activeOwnerDeathRecipient = deathRecipient
-                } catch (error: RemoteException) {
+                } catch (error: Throwable) {
                     closeTunLocked(token)
                     throw error
                 }
