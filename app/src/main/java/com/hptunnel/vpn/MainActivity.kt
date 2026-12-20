@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
     private var pendingV2RayMtu: Int = 1400
     private var pendingV2RayAppMode: String = "all"
     private var pendingV2RayPackages: ArrayList<String> = arrayListOf()
+    private var pendingV2RayIpv6: Boolean = true
     private var pendingV2RayCallback: ((Result<Unit>) -> Unit)? = null
     private var pendingV2RayDisconnect = false
     private var pendingOpenVpnConfig: String? = null
@@ -261,6 +262,7 @@ class MainActivity : ComponentActivity() {
         mtu: Int = 1400,
         appMode: String = "all",
         packages: List<String> = emptyList(),
+        ipv6Enabled: Boolean = true,
         callback: (Result<Unit>) -> Unit
     ) {
         pendingV2RayConfig = config
@@ -268,6 +270,7 @@ class MainActivity : ComponentActivity() {
         pendingV2RayMtu = mtu
         pendingV2RayAppMode = appMode
         pendingV2RayPackages = ArrayList(packages)
+        pendingV2RayIpv6 = ipv6Enabled
         pendingV2RayCallback = callback
         pendingV2RayDisconnect = false
         getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
@@ -304,6 +307,7 @@ class MainActivity : ComponentActivity() {
                     putExtra(V2RayVpnService.EXTRA_MTU, pendingV2RayMtu)
                     putExtra(V2RayVpnService.EXTRA_APP_MODE, pendingV2RayAppMode)
                     putStringArrayListExtra(V2RayVpnService.EXTRA_PACKAGES, pendingV2RayPackages)
+                    putExtra(V2RayVpnService.EXTRA_IPV6, pendingV2RayIpv6)
                 }
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
             }
