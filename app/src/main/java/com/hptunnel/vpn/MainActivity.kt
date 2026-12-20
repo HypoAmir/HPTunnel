@@ -123,14 +123,32 @@ class MainActivity : ComponentActivity() {
             } else {
                 "Android revoked the HPTunnel VPN session."
             }
-            coreScope.launch { unifiedNetworkCore.onSessionEnded(protocol, reason) }
             when (protocol) {
-                NetworkProtocol.V2RAY -> getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
-                    .putBoolean("connected", false).putBoolean("starting", false).apply()
-                NetworkProtocol.OPENVPN -> getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
-                    .putBoolean("connected", false).putBoolean("starting", false).apply()
+                NetworkProtocol.V2RAY -> {
+                    val callback = pendingV2RayCallback
+                    pendingV2RayCallback = null
+                    if (callback != null) {
+                        val stopping = pendingV2RayDisconnect
+                        callback(if (stopping) Result.success(Unit) else Result.failure(IllegalStateException(reason)))
+                    }
+                    pendingV2RayDisconnect = false
+                    getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
+                        .putBoolean("connected", false).putBoolean("starting", false).apply()
+                }
+                NetworkProtocol.OPENVPN -> {
+                    val callback = pendingOpenVpnCallback
+                    pendingOpenVpnCallback = null
+                    if (callback != null) {
+                        val stopping = pendingOpenVpnDisconnect
+                        callback(if (stopping) Result.success(Unit) else Result.failure(IllegalStateException(reason)))
+                    }
+                    pendingOpenVpnDisconnect = false
+                    getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+                        .putBoolean("connected", false).putBoolean("starting", false).apply()
+                }
                 else -> Unit
             }
+            coreScope.launch { unifiedNetworkCore.onSessionEnded(protocol, reason) }
         }
     }
 
