@@ -114,6 +114,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val coreSessionEndedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val rawProtocol = intent?.getStringExtra(com.hptunnel.vpn.core.UnifiedVpnService.EXTRA_PROTOCOL) ?: return
+            val protocol = runCatching { NetworkProtocol.valueOf(rawProtocol) }.getOrNull() ?: return
+            val reason = if (intent.action == com.hptunnel.vpn.core.UnifiedVpnService.ACTION_OWNER_DIED) {
+                "Protocol worker process exited unexpectedly."
+            } else {
+                "Android revoked the HPTunnel VPN session."
+            }
+            coreScope.launch { unifiedNetworkCore.onSessionEnded(protocol, reason) }
+            when (protocol) {
+                NetworkProtocol.V2RAY -> getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit()
+                    .putBoolean("connected", false).putBoolean("starting", false).apply()
+                NetworkProtocol.OPENVPN -> getSharedPreferences("hptunnel_openvpn_state", Context.MODE_PRIVATE).edit()
+                    .putBoolean("connected", false).putBoolean("starting", false).apply()
+                else -> Unit
+            }
+        }
+    }
+
     private val openVpnStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != OpenVpnVpnService.ACTION_STATUS) return
@@ -150,16 +170,22 @@ class MainActivity : ComponentActivity() {
         wireGuard = WireGuardController(this)
         val statusFilter = IntentFilter(V2RayVpnService.ACTION_STATUS)
         val openVpnFilter = IntentFilter(OpenVpnVpnService.ACTION_STATUS)
+        val coreEndFilter = IntentFilter().apply {
+            addAction(com.hptunnel.vpn.core.UnifiedVpnService.ACTION_SESSION_REVOKED)
+            addAction(com.hptunnel.vpn.core.UnifiedVpnService.ACTION_OWNER_DIED)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(v2RayStatusReceiver, statusFilter, Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(openVpnStatusReceiver, openVpnFilter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(coreSessionEndedReceiver, coreEndFilter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             registerReceiver(v2RayStatusReceiver, statusFilter)
             registerReceiver(v2RayStatsReceiver, IntentFilter(V2RayVpnService.ACTION_STATS))
             registerReceiver(openVpnStatsReceiver, IntentFilter(OpenVpnVpnService.ACTION_STATS))
             registerReceiver(openVpnStatusReceiver, openVpnFilter)
+            registerReceiver(coreSessionEndedReceiver, coreEndFilter)
         }
         val savedCrashReport = getSharedPreferences(CRASH_PREFS, Context.MODE_PRIVATE)
             .getString(CRASH_REPORT_KEY, null)
@@ -665,6 +691,7 @@ class MainActivity : ComponentActivity() {
         runCatching { unregisterReceiver(v2RayStatsReceiver) }
         runCatching { unregisterReceiver(openVpnStatsReceiver) }
         runCatching { unregisterReceiver(openVpnStatusReceiver) }
+        runCatching { unregisterReceiver(coreSessionEndedReceiver) }
         super.onDestroy()
     }
     fun saveOpenVpnProfile(id: String, config: String, displayName: String? = null) = openVpnProfileStore.save(id, config, displayName)
