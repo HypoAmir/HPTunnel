@@ -4,6 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 
 class PacketBufferPoolTest {
     @Test
@@ -50,4 +53,27 @@ class PacketBufferPoolTest {
         assertEquals(true, lease.buffer.isDirect)
         lease.close()
     }
+    @Test
+    fun suspendingAcquireWaitsForReturnedBuffer() = runBlocking {
+        val pool = PacketBufferPool(capacity = 1, bufferSize = 256, direct = false)
+        val first = pool.acquire()
+        var secondAcquired = false
+
+        val waiter = launch {
+            pool.acquire().use {
+                secondAcquired = true
+            }
+        }
+
+        yield()
+        assertEquals(false, secondAcquired)
+        first.close()
+        waiter.join()
+
+        assertEquals(true, secondAcquired)
+        assertEquals(1, pool.snapshot().available)
+        assertEquals(2L, pool.snapshot().acquired)
+        assertEquals(2L, pool.snapshot().returned)
+    }
+
 }
