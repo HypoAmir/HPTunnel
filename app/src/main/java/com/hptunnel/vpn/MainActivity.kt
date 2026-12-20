@@ -116,8 +116,9 @@ class MainActivity : ComponentActivity() {
 
     private val coreSessionEndedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val action = intent?.action ?: return
-            val rawProtocol = intent.getStringExtra(com.hptunnel.vpn.core.UnifiedVpnService.EXTRA_PROTOCOL) ?: return
+            val eventIntent = intent ?: return
+            val action = eventIntent.action ?: return
+            val rawProtocol = eventIntent.getStringExtra(com.hptunnel.vpn.core.UnifiedVpnService.EXTRA_PROTOCOL) ?: return
             val protocol = runCatching { NetworkProtocol.valueOf(rawProtocol) }.getOrNull() ?: return
             val reason = if (action == com.hptunnel.vpn.core.UnifiedVpnService.ACTION_OWNER_DIED) {
                 "Protocol worker process exited unexpectedly."
