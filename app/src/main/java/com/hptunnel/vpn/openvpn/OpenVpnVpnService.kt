@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.IBinder
 import com.hptunnel.vpn.core.IUnifiedVpnControl
 import com.hptunnel.vpn.core.UnifiedVpnService
+import com.hptunnel.vpn.core.UnifiedVpnProcessOwner
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import android.net.TrafficStats
@@ -134,7 +135,7 @@ class OpenVpnVpnService : Service() {
                 putStringArrayList(UnifiedVpnService.KEY_PACKAGES, routedPackages)
             }
             val api = control()
-            val active = api.beginTun(options, null)
+            val active = api.beginTun(options, UnifiedVpnProcessOwner.binder)
             sessionToken = active
             customDns.forEach { address ->
                 if (!address.contains(':') || ipv6Enabled) {
