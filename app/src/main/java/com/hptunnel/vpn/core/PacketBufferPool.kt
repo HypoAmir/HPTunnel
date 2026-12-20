@@ -4,6 +4,7 @@ import java.nio.ByteBuffer
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.sync.Semaphore
 
 /**
  * Fixed-capacity packet buffer pool for the unified data path.
@@ -22,6 +23,7 @@ class PacketBufferPool(
     private val acquired = AtomicLong(0)
     private val returned = AtomicLong(0)
     private val exhausted = AtomicLong(0)
+    private val permits = Semaphore(capacity)
 
     val capacity: Int = capacity
     val bufferSize: Int = bufferSize
@@ -40,17 +42,40 @@ class PacketBufferPool(
      * should suspend packet reads or wait for a lease rather than allocate.
      */
     fun tryAcquire(): Lease? {
-        val buffer = buffers.poll()
-        if (buffer == null) {
+        if (!permits.tryAcquire()) {
             exhausted.incrementAndGet()
             return null
         }
+        val buffer = buffers.poll()
+        if (buffer == null) {
+            permits.release()
+            error("Packet buffer pool permit/queue invariant was violated.")
+        }
+        return createLease(buffer)
+    }
+
+    /**
+     * Suspends until a buffer is returned. This is the preferred backpressure
+     * path for coroutine-based packet pumps; it never allocates a fallback buffer.
+     */
+    suspend fun acquire(): Lease {
+        permits.acquire()
+        val buffer = buffers.poll()
+        if (buffer == null) {
+            permits.release()
+            error("Packet buffer pool permit/queue invariant was violated.")
+        }
+        return createLease(buffer)
+    }
+
+    private fun createLease(buffer: ByteBuffer): Lease {
         buffer.clear()
         acquired.incrementAndGet()
         return Lease(buffer) {
             buffer.clear()
             check(buffers.offer(buffer)) { "Packet buffer pool over-release detected." }
             returned.incrementAndGet()
+            permits.release()
         }
     }
 
