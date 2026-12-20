@@ -292,6 +292,7 @@ class MainActivity : ComponentActivity() {
 
     private fun launchV2RayService() {
         val config = pendingV2RayConfig ?: run {
+            getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit().putBoolean("starting", false).apply()
             pendingV2RayCallback?.invoke(Result.failure(IllegalStateException("V2Ray config is missing.")))
             pendingV2RayCallback = null
             return
@@ -300,6 +301,7 @@ class MainActivity : ComponentActivity() {
         val startXray = {
             wireGuard.disconnect { result ->
                 result.onFailure {
+                    getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit().putBoolean("starting", false).apply()
                     pendingV2RayCallback?.invoke(Result.failure(it))
                     pendingV2RayCallback = null
                     return@disconnect
@@ -321,6 +323,7 @@ class MainActivity : ComponentActivity() {
             disconnectOpenVpn { result ->
                 result.onSuccess { startXray() }
                 result.onFailure {
+                    getSharedPreferences("hptunnel_v2ray_state", Context.MODE_PRIVATE).edit().putBoolean("starting", false).apply()
                     pendingV2RayCallback?.invoke(Result.failure(it))
                     pendingV2RayCallback = null
                 }
