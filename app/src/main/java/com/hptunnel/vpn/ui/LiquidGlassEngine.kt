@@ -1,0 +1,348 @@
+package com.hptunnel.vpn.ui
+
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Native Liquid Glass renderer for Minimal and Dark Glass only.
+ *
+ * The AGSL material combines the supplied Compose implementation with the optical
+ * model and tuning vocabulary from HM-dev3/liquid-glass (IOR, Snell refraction,
+ * chromatic dispersion, Fresnel rim and frost). The upstream WebGL file is a
+ * reference implementation; its browser runtime is intentionally not embedded.
+ */
+private const val MAX_GLASS_SURFACES = 32
+
+data class LiquidGlassProfile(
+    val refraction: Dp,
+    val dispersion: Float,
+    val thickness: Dp,
+    val ior: Float,
+    val frost: Float,
+    val rimStrength: Float
+) {
+    companion object {
+        // Soft daylight-like material for Minimal.
+        val Minimal = LiquidGlassProfile(
+            refraction = 6.dp,
+            dispersion = 0.018f,
+            thickness = 10.dp,
+            ior = 1.72f,
+            frost = 0.42f,
+            rimStrength = 0.34f
+        )
+
+        // Obsidian-inspired material for Dark Glass.
+        val Dark = LiquidGlassProfile(
+            refraction = 13.dp,
+            dispersion = 0.052f,
+            thickness = 16.dp,
+            ior = 2.40f,
+            frost = 0.78f,
+            rimStrength = 0.78f
+        )
+    }
+}
+
+internal class GlassItem(val rect: Rect, val radius: Float, val lift: Float)
+
+class GlassState {
+    internal val items = mutableStateMapOf<Any, GlassItem>()
+    internal var host: LayoutCoordinates? = null
+}
+
+val LocalLiquidGlassState = staticCompositionLocalOf<GlassState?> { null }
+
+private const val LIQUID_GLASS_AGSL = """
+uniform shader content;
+uniform int count;
+uniform float4 rects[32];
+uniform float radii[32];
+uniform float lifts[32];
+uniform float refraction;
+uniform float dispersion;
+uniform float thickness;
+uniform float density;
+uniform float ior;
+uniform float frost;
+uniform float rimStrength;
+
+float sdRoundBox(float2 p, float4 r, float rad) {
+    float2 halfSize = r.zw * 0.5;
+    float2 q = abs(p - r.xy - halfSize) - halfSize + rad;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - rad;
+}
+
+float sceneDistance(float2 p) {
+    float d = 100000.0;
+    for (int i = 0; i < 32; i++) {
+        if (i < count) d = min(d, sdRoundBox(p, rects[i], radii[i]));
+    }
+    return d;
+}
+
+half4 main(float2 fc) {
+    float d = 100000.0;
+    float lift = 0.0;
+    float shadow = 0.0;
+
+    for (int i = 0; i < 32; i++) {
+        if (i < count) {
+            float di = sdRoundBox(fc, rects[i], radii[i]);
+            if (di < d) {
+                d = di;
+                lift = lifts[i];
+            }
+            float ds = sdRoundBox(fc - float2(0.0, 10.0 * density), rects[i], radii[i]);
+            shadow = max(shadow, lifts[i] * (1.0 - smoothstep(-5.0 * density, 22.0 * density, ds)));
+        }
+    }
+
+    half4 base = content.eval(fc);
+    base.rgb *= half(1.0 - 0.34 * shadow);
+    if (d > 1.5) return base;
+
+    float depth = max(-d, 0.0);
+    float edge = 1.0 - clamp(depth / max(thickness, 1.0), 0.0, 1.0);
+    float bevel = edge * edge;
+
+    float2 gradient = float2(
+        sceneDistance(fc + float2(1.0, 0.0)) - sceneDistance(fc - float2(1.0, 0.0)),
+        sceneDistance(fc + float2(0.0, 1.0)) - sceneDistance(fc - float2(0.0, 1.0))
+    );
+    float2 normal2 = normalize(gradient + float2(0.00001, 0.00001));
+
+    // Snell-law refraction with a shallow 3D surface normal.
+    float3 viewDir = normalize(float3(0.0, 0.0, 1.0));
+    float3 normal3 = normalize(float3(normal2 * (0.28 + 0.62 * bevel), 0.72));
+    float dispersionIOR = dispersion * 3.2;
+    float3 refrR = refract(-viewDir, normal3, 1.0 / max(1.01, ior - dispersionIOR));
+    float3 refrG = refract(-viewDir, normal3, 1.0 / max(1.01, ior));
+    float3 refrB = refract(-viewDir, normal3, 1.0 / max(1.01, ior + dispersionIOR));
+
+    float direction = mix(1.0, -1.0, lift);
+    float strength = refraction * bevel * direction;
+    float2 offsetR = refrR.xy * strength;
+    float2 offsetG = refrG.xy * strength;
+    float2 offsetB = refrB.xy * strength;
+
+    half4 glass = half4(
+        content.eval(fc + offsetR).r,
+        content.eval(fc + offsetG).g,
+        content.eval(fc + offsetB).b,
+        1.0
+    );
+
+    // A restrained multi-tap frost approximation keeps text crisp outside the lens.
+    float blurRadius = frost * bevel * density;
+    half4 blur = (
+        content.eval(fc + float2(blurRadius, 0.0)) +
+        content.eval(fc - float2(blurRadius, 0.0)) +
+        content.eval(fc + float2(0.0, blurRadius)) +
+        content.eval(fc - float2(0.0, blurRadius))
+    ) * 0.25;
+    glass.rgb = mix(glass.rgb, blur.rgb, half(clamp(frost * 0.18 * bevel, 0.0, 0.24)));
+
+    float rim = 1.0 - smoothstep(0.0, 3.2 * density, depth);
+    float topLight = max(dot(normal2, float2(0.0, -1.0)), 0.0);
+    float bottomLight = max(dot(normal2, float2(0.0, 1.0)), 0.0);
+    float fresnel = pow(1.0 - max(dot(normal3, viewDir), 0.0), 3.0);
+    float specular = pow(max(dot(normal2, normalize(float2(-0.58, -0.82))), 0.0), 3.0)
+                   + 0.45 * pow(max(dot(normal2, normalize(float2(0.62, 0.78))), 0.0), 4.0);
+
+    glass.rgb = glass.rgb * 0.94 + half(0.025);
+    glass.rgb += half((specular * 0.30 + fresnel * 0.55) * rim * rimStrength);
+    glass.rgb += half((topLight * 0.055 + bottomLight * 0.075) * rimStrength * edge);
+    glass.rgb -= half(lift * 0.20 * bevel * topLight);
+    glass.rgb += half(lift * (0.11 * bottomLight * bevel + 0.035));
+
+    float mask = 1.0 - smoothstep(-1.0, 1.8, d);
+    return mix(base, glass, half(mask));
+}
+"""
+
+@Composable
+fun LiquidGlassRoot(
+    enabled: Boolean,
+    state: GlassState,
+    profile: LiquidGlassProfile,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    if (enabled) {
+        GlassHost(state, profile, modifier, content)
+    } else {
+        Box(modifier, content = content)
+    }
+}
+
+@Composable
+private fun GlassHost(
+    state: GlassState,
+    profile: LiquidGlassProfile,
+    modifier: Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shader = remember {
+        if (Build.VERSION.SDK_INT >= 33) RuntimeShader(LIQUID_GLASS_AGSL) else null
+    }
+
+    Box(
+        modifier
+            .onGloballyPositioned { state.host = it }
+            .graphicsLayer {
+                if (Build.VERSION.SDK_INT < 33 || shader == null) return@graphicsLayer
+                val visibleItems = state.items.values.take(MAX_GLASS_SURFACES)
+                val rects = FloatArray(MAX_GLASS_SURFACES * 4)
+                val radii = FloatArray(MAX_GLASS_SURFACES)
+                val lifts = FloatArray(MAX_GLASS_SURFACES)
+
+                visibleItems.forEachIndexed { index, item ->
+                    rects[index * 4] = item.rect.left
+                    rects[index * 4 + 1] = item.rect.top
+                    rects[index * 4 + 2] = item.rect.width
+                    rects[index * 4 + 3] = item.rect.height
+                    radii[index] = item.radius
+                    lifts[index] = item.lift
+                }
+
+                shader.setIntUniform("count", visibleItems.size)
+                shader.setFloatUniform("rects", rects)
+                shader.setFloatUniform("radii", radii)
+                shader.setFloatUniform("lifts", lifts)
+                shader.setFloatUniform("refraction", with(density) { profile.refraction.toPx() })
+                shader.setFloatUniform("dispersion", profile.dispersion)
+                shader.setFloatUniform("thickness", with(density) { profile.thickness.toPx() })
+                shader.setFloatUniform("density", density)
+                shader.setFloatUniform("ior", profile.ior)
+                shader.setFloatUniform("frost", profile.frost)
+                shader.setFloatUniform("rimStrength", profile.rimStrength)
+                renderEffect = if (visibleItems.isEmpty()) null else {
+                    RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+                }
+            },
+        content = content
+    )
+}
+
+@Composable
+fun Modifier.liquidGlass(
+    state: GlassState,
+    id: Any,
+    radius: Dp,
+    selected: Boolean = false,
+    pressed: Boolean = false,
+    raise: Dp = 6.dp
+): Modifier {
+    val density = LocalDensity.current
+    val raisePx = with(density) { raise.toPx() }
+    val radiusPx = with(density) { radius.toPx() }
+    val lift by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = spring(0.55f, 500f),
+        label = "liquid-glass-lift"
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = spring(0.70f, 800f),
+        label = "liquid-glass-press"
+    )
+    var layoutRect by remember { mutableStateOf<Rect?>(null) }
+    val scale = (1f + 0.035f * lift) * pressScale
+    val translationY = -raisePx * lift
+
+    SideEffect {
+        val rect = layoutRect
+        if (rect != null) {
+            val width = rect.width * scale
+            val height = rect.height * scale
+            val center = rect.center + Offset(0f, translationY)
+            state.items[id] = GlassItem(
+                rect = Rect(
+                    center.x - width / 2f,
+                    center.y - height / 2f,
+                    center.x + width / 2f,
+                    center.y + height / 2f
+                ),
+                radius = minOf(radiusPx * scale, width / 2f, height / 2f),
+                lift = lift.coerceIn(0f, 1f)
+            )
+        }
+    }
+
+    DisposableEffect(id) {
+        onDispose { state.items.remove(id) }
+    }
+
+    return this
+        .onGloballyPositioned { coordinates ->
+            val host = state.host
+            if (host != null && host.isAttached) {
+                layoutRect = host.localBoundingBoxOf(coordinates)
+            }
+        }
+        .graphicsLayer {
+            translationY = this@liquidGlass.let { translationY }
+            scaleX = scale
+            scaleY = scale
+        }
+}
+
+@Composable
+fun LiquidGlassButton(
+    state: GlassState,
+    id: Any,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    radius: Dp = 22.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+
+    Box(
+        modifier
+            .liquidGlass(state, id, radius, selected, pressed)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(radius))
+            .padding(12.dp),
+        content = content
+    )
+}
