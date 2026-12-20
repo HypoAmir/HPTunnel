@@ -20,7 +20,7 @@ interface IUnifiedVpnControl {
     boolean setTunBlocking(String sessionToken, boolean blocking);
     ParcelFileDescriptor establishTun(String sessionToken);
     ParcelFileDescriptor duplicateTun(String sessionToken);
-    boolean protectSocket(String sessionToken, int socketFd);
+    boolean protectSocket(String sessionToken, in ParcelFileDescriptor socketFd);
     boolean isTunEstablished(String sessionToken);
     void closeTun(String sessionToken);
 }
