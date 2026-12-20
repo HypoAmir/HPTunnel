@@ -17,6 +17,10 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -96,7 +100,7 @@ data class LiquidGlassProfile(
     }
 }
 
-internal data class GlassItem(val rect: Rect, val radius: Float, val lift: Float, val pressed: Float)
+internal data class GlassItem(val rect: Rect, val radius: Float, val lift: Float, val pressed: Float, val tiltX: Float, val tiltY: Float, val stretch: Float)
 
 class GlassState {
     internal val items = mutableStateMapOf<Any, GlassItem>()
@@ -112,6 +116,9 @@ uniform float4 rects[32];
 uniform float radii[32];
 uniform float lifts[32];
 uniform float presses[32];
+uniform float tiltXs[32];
+uniform float tiltYs[32];
+uniform float stretches[32];
 uniform float refraction;
 uniform float dispersion;
 uniform float thickness;
@@ -148,6 +155,8 @@ half4 main(float2 fc) {
     float shadow = 0.0;
     float2 rippleCenter = float2(0.0, 0.0);
     float rippleActive = 0.0;
+    float2 pointerTilt = float2(0.0, 0.0);
+    float dragStretch = 0.0;
 
     for (int i = 0; i < 32; i++) {
         if (i >= count) break;
@@ -159,6 +168,8 @@ half4 main(float2 fc) {
         if (presses[i] > 0.5) {
             rippleCenter = rects[i].xy + rects[i].zw * 0.5;
             rippleActive = 1.0;
+            pointerTilt = float2(tiltXs[i], tiltYs[i]);
+            dragStretch = stretches[i];
         }
         float ds = sdRoundBox(fc - float2(0.0, 10.0 * density), rects[i], radii[i]);
         shadow = max(shadow, lifts[i] * (1.0 - smoothstep(-5.0 * density, 22.0 * density, ds)));
@@ -182,7 +193,8 @@ half4 main(float2 fc) {
     // analytical SDF gradient -> curved surface normal -> Snell refraction.
     float interiorFade = 1.0 - smoothstep(0.65, 1.0, edge);
     float slope = pow(max(1.0 - edge, 0.0), 1.35) * interiorFade * 0.90;
-    float3 normal3 = normalize(float3(normal2 * slope, sqrt(max(0.08, 1.0 - slope * slope))));
+    float2 tiltedNormal = normal2 + pointerTilt * 0.22;
+    float3 normal3 = normalize(float3(tiltedNormal * slope, sqrt(max(0.08, 1.0 - slope * slope))));
     float3 viewDir = normalize(float3(0.0, 0.0, 1.0));
     float dispersionIOR = dispersion * 0.055;
     float3 refrR = refract(-viewDir, normal3, 1.0 / max(1.01, ior - dispersionIOR));
@@ -205,9 +217,11 @@ half4 main(float2 fc) {
     float rippleRadius = length(fc - rippleCenter);
     float rippleWave = sin(rippleRadius * 0.16 - time * 5.2) * exp(-rippleRadius * 0.018) * rippleActive;
     float2 rippleOffset = normalize(fc - rippleCenter + float2(0.001, 0.001)) * rippleWave * rippleStrength * motion * 2.2;
-    offsetR += zoomOffset + rippleOffset;
-    offsetG += zoomOffset + rippleOffset;
-    offsetB += zoomOffset + rippleOffset;
+    float2 stretchAxis = normalize(pointerTilt + float2(0.001, 0.001));
+    float2 stretchOffset = stretchAxis * dragStretch * 3.0 * (1.0 - edge) * rippleActive;
+    offsetR += zoomOffset + rippleOffset + stretchOffset;
+    offsetG += zoomOffset + rippleOffset + stretchOffset;
+    offsetB += zoomOffset + rippleOffset + stretchOffset;
 
     half4 glass = half4(
         content.eval(fc + offsetR).r,
@@ -310,6 +324,9 @@ private fun GlassHost(
                 val radii = FloatArray(MAX_GLASS_SURFACES)
                 val lifts = FloatArray(MAX_GLASS_SURFACES)
                 val presses = FloatArray(MAX_GLASS_SURFACES)
+                val tiltXs = FloatArray(MAX_GLASS_SURFACES)
+                val tiltYs = FloatArray(MAX_GLASS_SURFACES)
+                val stretches = FloatArray(MAX_GLASS_SURFACES)
 
                 visibleItems.forEachIndexed { index, item ->
                     rects[index * 4] = item.rect.left
@@ -319,6 +336,9 @@ private fun GlassHost(
                     radii[index] = item.radius
                     lifts[index] = item.lift
                     presses[index] = item.pressed
+                    tiltXs[index] = item.tiltX
+                    tiltYs[index] = item.tiltY
+                    stretches[index] = item.stretch
                 }
 
                 shader.setIntUniform("count", visibleItems.size)
@@ -326,6 +346,9 @@ private fun GlassHost(
                 shader.setFloatUniform("radii", radii)
                 shader.setFloatUniform("lifts", lifts)
                 shader.setFloatUniform("presses", presses)
+                shader.setFloatUniform("tiltXs", tiltXs)
+                shader.setFloatUniform("tiltYs", tiltYs)
+                shader.setFloatUniform("stretches", stretches)
                 shader.setFloatUniform("refraction", with(localDensity) { profile.refraction.toPx() })
                 shader.setFloatUniform("dispersion", profile.dispersion)
                 shader.setFloatUniform("thickness", with(localDensity) { profile.thickness.toPx() })
@@ -369,6 +392,7 @@ fun Modifier.liquidGlass(
         label = "liquid-glass-press"
     )
     var layoutRect by remember { mutableStateOf<Rect?>(null) }
+    var pointerPosition by remember(id) { mutableStateOf<Offset?>(null) }
     val scale = (1f + 0.035f * lift) * pressScale
     val translationYpx = -raisePx * lift
 
@@ -389,7 +413,10 @@ fun Modifier.liquidGlass(
                 ),
                 radius = minOf(radiusPx * scale, width / 2f, height / 2f),
                 lift = lift.coerceIn(0f, 1f),
-                pressed = if (pressed) 1f else 0f
+                pressed = if (pressed) 1f else 0f,
+                tiltX = pointerPosition?.let { ((it.x / rect.width.coerceAtLeast(1f)) - 0.5f) * 2f }?.coerceIn(-1f, 1f) ?: 0f,
+                tiltY = pointerPosition?.let { ((it.y / rect.height.coerceAtLeast(1f)) - 0.5f) * 2f }?.coerceIn(-1f, 1f) ?: 0f,
+                stretch = if (pressed && pointerPosition != null) 1f else 0f
             )
             if (state.items[id] != nextItem) state.items[id] = nextItem
         }
@@ -400,6 +427,18 @@ fun Modifier.liquidGlass(
     }
 
     return this
+        .pointerInput(id) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                pointerPosition = down.position
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    pointerPosition = change.position
+                } while (event.changes.any { it.id == down.id && it.pressed })
+                pointerPosition = null
+            }
+        }
         .onGloballyPositioned { coordinates ->
             val host = state.host
             if (host != null && host.isAttached) {
