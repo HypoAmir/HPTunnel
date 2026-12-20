@@ -210,6 +210,7 @@ class WireGuardController(context: Context) {
                 }
                 val builderOptions = Bundle().apply {
                     putString(UnifiedVpnService.KEY_SESSION, "HPTunnel")
+                    putString(UnifiedVpnService.KEY_PROTOCOL, family.name)
                     putInt(UnifiedVpnService.KEY_MTU, profile.mtu.coerceIn(576, 9000))
                     putStringArrayList(UnifiedVpnService.KEY_DNS, ArrayList(profile.dnsServers))
                     putString(UnifiedVpnService.KEY_APP_MODE, appMode)
