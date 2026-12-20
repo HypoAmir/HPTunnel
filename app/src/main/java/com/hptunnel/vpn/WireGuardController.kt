@@ -62,6 +62,9 @@ class WireGuardController(context: Context) {
 
         override fun onServiceDisconnected(name: ComponentName?) {
             unifiedControl = null
+            if (activeHandle >= 0 || sessionToken != null) {
+                scope.launch { disconnectInternal() }
+            }
         }
     }
 
