@@ -72,8 +72,7 @@ interface ProtocolAdapter {
 
     suspend fun start(
         profile: String,
-        options: NetworkCoreOptions,
-    
+        options: NetworkCoreOptions
     ): ProtocolSession
 }
 
@@ -87,8 +86,8 @@ interface ProtocolSession {
  * competing VPN sessions at once. A single active protocol session is exposed to
  * the rest of the app, regardless of the imported profile format.
  *
- * Concrete protocol adapters are supplied by the app integration layer. This
- * coordinator is intentionally not wired into UI until every adapter is verified.
+ * The Android activity supplies concrete adapters that bridge the existing native
+ * protocol workers into this serialized lifecycle coordinator.
  */
 class UnifiedNetworkCore(
     adapters: Collection<ProtocolAdapter>
