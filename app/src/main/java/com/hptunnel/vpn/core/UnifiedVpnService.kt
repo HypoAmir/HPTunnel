@@ -158,7 +158,15 @@ class UnifiedVpnService : VpnService() {
         if (intent?.action == SERVICE_INTERFACE) super.onBind(intent) else control
 
     override fun onRevoke() {
-        synchronized(tunLock) { activeSessionToken?.let(::closeTunLocked) }
+        val token = synchronized(tunLock) { activeSessionToken }
+        if (token != null) {
+            sendBroadcast(
+                Intent(ACTION_SESSION_REVOKED)
+                    .setPackage(packageName)
+                    .putExtra(EXTRA_SESSION_TOKEN, token)
+            )
+            synchronized(tunLock) { closeTunLocked(token) }
+        }
         super.onRevoke()
     }
 
@@ -193,6 +201,8 @@ class UnifiedVpnService : VpnService() {
 
     companion object {
         const val ACTION_BIND = "com.hptunnel.vpn.core.BIND_UNIFIED_VPN"
+        const val ACTION_SESSION_REVOKED = "com.hptunnel.vpn.core.SESSION_REVOKED"
+        const val EXTRA_SESSION_TOKEN = "session_token"
         const val KEY_SESSION = "session"
         const val KEY_MTU = "mtu"
         const val KEY_DNS = "dns_servers"
